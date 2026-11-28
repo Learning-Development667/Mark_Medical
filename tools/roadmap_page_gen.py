@@ -8,8 +8,8 @@ asked for a paste-ready prompt on every step.
 """
 import html, json, re, datetime
 
-VERSION = '405'
-UPDATED = '2 November 2026'
+VERSION = '492'
+UPDATED = '28 November 2026'
 REPO = 'learning-development667/mark_medical'
 
 # Each action: (id, title, who, note, prompt, state). who: 'Claude', 'Mark', 'Mark to decide', 'Testers', 'Both'.
@@ -29,7 +29,7 @@ store = [
  ('Quick checks on the phone', 'Mark', 'Three things built but never confirmed: a morning weigh-in arriving from Apple Health by itself; Scan a barcode on a few real UK products; a real physio plan through Add from a photo or PDF.', 'Help me do three quick checks on my phone and tell you what I see: a weigh-in arriving from Apple Health, Scan a barcode on three real products, and a real physio plan through Add from a photo or PDF of the plan. Fix anything that misbehaves.', 'open'),
  ('Before testing: accessibility re-check', 'Claude', 'axe-core on every screen and sheet in both colour schemes, the hand checks, and the date on the Settings App card renewed. Last full check: 28 September.', 'Run axe-core over every screen, tab, report and sheet in light and dark at 390 and 320 wide, plus the hand checks in CLAUDE.md (focus order, every sheet a real dialog, 44px targets, nothing off the edge). Fix every violation, then renew the date on the App card and in About.', 'open'),
  ('Before testing: security', 'Claude', 'Parts 1 and 2 of the review are done (v291, v329 to v331). Left: pdf.js 4 now; the operator’s own key once the iPhone app reads Apple Health; the admin tool in a private repository once the GitHub organisation exists; a review before TestFlight.', 'Move the letter reader from pdf.js 3.11 to pdf.js 4 in vendor/ (the CSP and the worker path), test a PDF letter, and list what else on the security checklist in ROADMAP.md can be done now and what must wait.', 'open'),
- ('Testing, then both stores', 'Both', 'TestFlight on the iPhone and Google Play testing on Android: you and Shelley first, then a small group (a US university’s testers could come in here), then both stores together as Health & Fitness, a journal and report tool. Then the Beta label comes off.', 'Plan the App Store and Google Play submission with me: the listing words (Health & Fitness, a journal and report tool for patients and carers to share with their team, never monitoring), the screenshots, the privacy answers (ICO ZC275185), the reviewer’s demo login, TestFlight groups, and the Google Play account.', 'later'),
+ ('Testing, then both stores', 'Both', 'Decided 28 November 2026: Daybook launches free, and goes live quietly on both stores as soon as each one approves (aiming for before Apple’s holiday break on 23 December), with no announcement until Kate’s on 4 February. The dates, owners and checklist are in the Claude Doc “Daybook launch plan”. Then the Beta label comes off.', 'Plan the App Store and Google Play submission with me: the listing words (Health & Fitness, a journal and report tool for patients and carers to share with their team, never monitoring), the screenshots, the privacy answers (ICO ZC275185), the reviewer’s demo login, TestFlight groups, and the Google Play account.', 'now'),
  ('Trade mark for My Medical Daybook', 'Mark', 'An IPO search in classes 9, 42 and 44, then about £170 for one class. Best before the stores if you can; it does not hold them up.', 'Walk me through a UK IPO trade mark search for "My Medical Daybook" in classes 9, 42 and 44, and the application for one class.', 'open'),
 ]
 
