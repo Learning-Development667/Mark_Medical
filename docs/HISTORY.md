@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v495: the privacy page on observers (2 December 2026)
+The privacy page said a read-only member sees everything; now that one may be limited (v494) it says so, and that the database enforces it. Dated 2 December; the website's privacy.html matches. Flagged to Mark.
+
 ### v494: choose what each observer sees, and invites waiting (2 December 2026)
 Mark: "we also need to be able to set what observers see, we might not want them seeing wellbeing"; "go with your recommendations, build it, and also build a guide". The mock-up: https://claude.ai/artifact/XtLTYs48vBV7Fvt3RoScVu.
 - **Eight groups** (`SEE_GROUPS` in the app and the bridge): Medicines (med; medicines), Treatment (days), Readings (temp, vitals, weight, sleep, nap, exercise; exercise), Pain and symptoms (pain, symptom, bowel, track, checkinpart), Food and drink (food, drink; meals, nutrition), Wellbeing (mood), Notes and questions (note, question, call, sent; recordings), Letters and results (result; documents). A read-only member's record carries `see` (the groups), `seeTypes` and `seeCols`, written only by the bridge; none, or all eight, is everything, as before (Hayley is unchanged). Family always see everything.
