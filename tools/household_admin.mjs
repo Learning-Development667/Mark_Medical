@@ -217,7 +217,7 @@ if (action === 'create') {
   const ms = await fs.list(`households/${hid}/members`);
   for (const m of ms) {
     const by = fieldString(m.fields, 'addedBy');
-    const how = by === 'workflow' ? 'added by the admin tool' : by === 'sign-up' ? 'made the circle at sign-up' : by === 'invite' ? 'joined with an invite' : by ? 'joined with an invite or request from ' + hidden(by) : 'no record of how';
+    const how = by === 'workflow' ? 'added by the admin tool' : by === 'sign-up' ? 'made the circle at sign-up' : by === 'invite' ? 'joined with an invite' : by === 'migration' ? 'moved across when circles began (v75)' : by ? 'joined with an invite or request from ' + hidden(by) : 'no record of how';
     const at = m.fields.addedAt && m.fields.addedAt.timestampValue ? m.fields.addedAt.timestampValue.slice(0, 10) : 'no date';
     const ptr = await fs.get('users/' + m.id);
     const inUse = ptr && fieldString(ptr, 'household') === hid ? 'this circle is the one in use' : 'another circle is in use on this sign-in';
