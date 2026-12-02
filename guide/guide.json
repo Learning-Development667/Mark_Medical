@@ -1,5 +1,5 @@
 {
- "made": "2026-11-26",
+ "made": "2026-12-02",
  "width": 390,
  "height": 844,
  "topics": [
@@ -762,7 +762,7 @@
      "caption": "What Daybook is for shows the conditions ticked, and holds the set-up.",
      "tap": {
       "x": 0.5,
-      "y": 0.813
+      "y": 0.435
      }
     },
     {
@@ -776,6 +776,78 @@
     {
      "file": "contacts-7.webp",
      "caption": "The Set-up: what Daybook is for, your name on the reports, a contact, the Home Screen and Tap to speak. Run it again any time from More, What Daybook is for."
+    }
+   ]
+  },
+  {
+   "key": "whosees",
+   "title": "Who sees what in your circle",
+   "sub": "Invite family and friends, and choose what each one sees.",
+   "intro": "Family see everything. Someone who is read only sees only what you tick, and can never change anything. The patient, and whoever set the circle up, choose.",
+   "steps": [
+    {
+     "file": "whosees-1.webp",
+     "caption": "On More, open your care circle.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.707
+     }
+    },
+    {
+     "file": "whosees-2.webp",
+     "caption": "Everyone in the circle, and what each can do. Jamie is read only, and wellbeing is not shown to Jamie.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.568
+     }
+    },
+    {
+     "file": "whosees-3.webp",
+     "caption": "Change what Jamie sees opens the eight groups. Each says what is in it. Wellbeing is off, so mood and how you feel stay private.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.554
+     }
+    },
+    {
+     "file": "whosees-4.webp",
+     "caption": "Untick anything else they should not see, here Food and drink, then Save. It changes at once, everywhere, reports and Trends included.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.867
+     }
+    },
+    {
+     "file": "whosees-5.webp",
+     "caption": "The circle says what Jamie sees now. Change it again whenever you like.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.568
+     }
+    },
+    {
+     "file": "whosees-6.webp",
+     "caption": "To invite someone new, put their name and choose Read only. The same ticks appear, all on to start with. Untick what they should not see, here Wellbeing.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.55
+     }
+    },
+    {
+     "file": "whosees-7.webp",
+     "caption": "Make the invite link, then share it by message or email. It works once, for a week.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.967
+     }
+    },
+    {
+     "file": "whosees-8.webp",
+     "caption": "Until they open it, the invite waits under Waiting to join: send the link again, or cancel it. Once they join, you are told, and they move up into the circle.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.71
+     }
     }
    ]
   },

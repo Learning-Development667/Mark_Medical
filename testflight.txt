@@ -1,6 +1,11 @@
 Thank you for testing Daybook. In this version:
 
-Fixed
-- Forgotten your password now sends Daybook's own email. Its link opens a screen to choose a new password and signs you straight in.
+New
+- Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.
+- Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.
+
+Improved
+- The name at the top of the screen is the patient's name.
+- The Guide has a new topic, Who sees what in your circle.
 
 You are welcome to use Daybook for real. It is still in Beta, so keep your own copy of anything vital. Anything confusing or broken, tell us through Provide feedback under More, Help and what's new.

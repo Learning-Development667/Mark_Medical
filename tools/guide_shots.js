@@ -413,8 +413,33 @@ const QUALITY = 0.8;
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#reports-show-reports').catch(() => {}); await tab('today');
 
+  /* who sees what (v494, Mark: "build a guide for this so people know how to set the restrictions") */
+  begin('whosees', 'Who sees what in your circle', 'Invite family and friends, and choose what each one sees.', 'Family see everything. Someone who is read only sees only what you tick, and can never change anything. The patient, and whoever set the circle up, choose.');
+  await tab('more'); if (await page.$('#sheet:not([hidden])')) await closeSheet();
+  await shot('On More, open your care circle.', '#more-circle');
+  await page.click('#more-circle'); await settle(900);
+  await shot('Everyone in the circle, and what each can do. Jamie is read only, and wellbeing is not shown to Jamie.', page.locator('#settings-members .member:has-text("Jamie")'));
+  await page.click('text=Change what Jamie sees'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
+  await shot('Change what Jamie sees opens the eight groups. Each says what is in it. Wellbeing is off, so mood and how you feel stay private.', '#sheet .see-list');
+  await page.click('#sheet .see-row:nth-child(5)'); await settle(300);
+  await shot('Untick anything else they should not see, here Food and drink, then Save. It changes at once, everywhere, reports and Trends included.', '#sheet-body .btn-primary');
+  await page.click('#sheet-body .btn-primary'); await settle(900);
+  await shot('The circle says what Jamie sees now. Change it again whenever you like.', page.locator('#settings-members .member:has-text("Jamie")'));
+  await page.click('#settings-invite'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
+  await page.fill('#sheet-body input[type="text"]', 'Robin');
+  await page.click('#sheet .preset:has-text("Read only")'); await settle(300);
+  await page.click('#sheet .see-row:nth-child(6)'); await settle(300); // Wellbeing off
+  await page.locator('#sheet .see-row:nth-child(6)').scrollIntoViewIfNeeded().catch(() => {}); await settle(300);
+  await shot('To invite someone new, put their name and choose Read only. The same ticks appear, all on to start with. Untick what they should not see, here Wellbeing.', '#sheet .see-row:nth-child(6)');
+  await page.click('#sheet-body button:has-text("Make the invite link")'); await settle(800);
+  await shot('Make the invite link, then share it by message or email. It works once, for a week.', page.locator('#sheet-body button:has-text("Share the invite")'));
+  await page.click('#sheet-body button:has-text("Done")'); await settle(900);
+  await shot('Until they open it, the invite waits under Waiting to join: send the link again, or cancel it. Once they join, you are told, and they move up into the circle.', '#settings-invites');
+  await page.evaluate(() => { const st = window.daybookPreview.state; st.demoMembers = null; st.demoInvites = []; }); // the next run starts from the made-up circle again
+  await tab('today');
+
   /* the order on More > Guide (the website plays the story first whatever the order) */
-  const ORDER = ['reading', 'owntrack', 'checkin', 'meds', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'contacts', 'carer', 'story'];
+  const ORDER = ['reading', 'owntrack', 'checkin', 'meds', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'contacts', 'whosees', 'carer', 'story'];
   topics.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
 
   fs.writeFileSync(path.join(OUT, 'guide.json'), JSON.stringify({ made: new Date().toISOString().slice(0, 10), width: 390, height: 844, topics }, null, 1));

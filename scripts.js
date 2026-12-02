@@ -3401,10 +3401,10 @@ function seeWords(m) {
   if (m.role !== 'readonly') return '';
   const see = Array.isArray(m.see) ? m.see : null;
   if (!see) return 'read only, sees everything';
+  /* the group names hold "and" themselves (Food and drink), so a plain list reads clearest */
   const off = SEE_GROUPS.filter(([k]) => !see.includes(k)).map(([, l]) => l.toLowerCase());
   const on = SEE_GROUPS.filter(([k]) => see.includes(k)).map(([, l]) => l.toLowerCase());
-  const and = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || 'nothing');
-  return 'read only: ' + (off.length <= 3 ? 'everything except ' + and(off) : and(on));
+  return off.length <= 4 ? 'read only, not shown: ' + off.join(', ') : 'read only, shown: ' + on.join(', ');
 }
 /* Change what someone sees (v494): the patient, or whoever set the circle up, for a read-only member */
 function openSeeSheet(m) {
@@ -3417,7 +3417,7 @@ function openSeeSheet(m) {
       if (state.demo) { const dm = (state.demoMembers || []).find((x) => x.uid === m.uid); if (dm) { dm.role = 'readonly'; dm.see = see; } }
       else await bridgeCall('/member-see', { uid: m.uid, see: see || SEE_KEYS }, 'Could not save that just now. Try again.');
       closeSheet({ force: true });
-      toast('Saved. ' + (m.name || 'They') + ' ' + (see ? 'now sees ' + seeWords({ role: 'readonly', see }).replace(/^read only: /, '') : 'now sees everything') + '.');
+      toast('Saved. ' + (m.name || 'They') + (see ? ' is ' + seeWords({ role: 'readonly', see }) : ' now sees everything') + '.');
       syncHouseholdCard();
     } catch (e) { save.disabled = false; toast(e.message); }
   } }, 'Save');
@@ -3443,7 +3443,7 @@ function demoInvite(name, role, relation, see) {
   demoCircle();
   const code = 'example' + (state.demoInvites.length + 1);
   const now = new Date();
-  state.demoInvites.unshift({ code, name, role, relation, see, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 7 * 864e5).toISOString(), ranOut: false, url: location.origin + location.pathname + '?invite=' + code });
+  state.demoInvites.unshift({ code, name, role, relation, see, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 7 * 864e5).toISOString(), ranOut: false, url: 'https://app.mymedicaldaybook.co.uk/?invite=' + code }); // the real address with a made-up code, never this machine's
   return { url: state.demoInvites[0].url, fromRelation: 'patient', patientName: state.patientName || 'Sam' };
 }
 $('settings-invite').addEventListener('click', () => openInviteSheet());
@@ -4731,6 +4731,12 @@ $('feedback-row').addEventListener('click', () => openFeedbackSheet());
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-02', items: [
+    { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
+    { tag: 'new', text: 'Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.' },
+    { tag: 'improved', text: 'The name at the top of the screen is the patient\'s name.' },
+    { tag: 'improved', text: 'The Guide has a new topic, Who sees what in your circle.' }
+  ] },
   { id: '2026-11-28', items: [
     { tag: 'fixed', text: 'Forgotten your password now sends Daybook\'s own email. Its link opens a screen to choose a new password and signs you straight in.' }
   ] },
