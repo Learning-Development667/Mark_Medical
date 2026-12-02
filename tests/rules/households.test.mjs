@@ -7,7 +7,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where } from 'firebase/firestore';
 
 const A = 'houseA', B = 'houseB';
-const MARK = 'uid-mark', SHELLEY = 'uid-shelley', HAYLEY = 'uid-hayley', VIV = 'uid-viv', JANE = 'uid-jane', SAM = 'uid-sam';
+const MARK = 'uid-mark', SHELLEY = 'uid-shelley', HAYLEY = 'uid-hayley', VIV = 'uid-viv', JANE = 'uid-jane', SAM = 'uid-sam', OLLIE = 'uid-ollie';
 let env;
 
 before(async () => {
@@ -29,13 +29,17 @@ beforeEach(async () => {
     await put(`households/${A}/members/${SHELLEY}`, { name: 'Shelley', role: 'family', relation: 'carer' });
     await put(`households/${A}/members/${HAYLEY}`, { name: 'Hayley', role: 'readonly', relation: '' });
     await put(`households/${A}/members/${VIV}`, { name: 'Viv', role: 'viewer', relation: '' });
+    /* (v494) a read-only member with chosen groups: medicines, treatment, pain and symptoms; no wellbeing, food, notes or letters */
+    await put(`households/${A}/members/${OLLIE}`, { name: 'Ollie', role: 'readonly', relation: '', see: ['medicines', 'treatment', 'pain'], seeTypes: ['med', 'pain', 'symptom', 'bowel', 'checkinpart'], seeCols: ['medicines', 'days'] });
     await put(`households/${B}`, { name: 'Jane', owner: JANE });
     await put(`households/${B}/members/${JANE}`, { name: 'Jane', role: 'family', relation: 'patient' });
-    for (const [uid, hid] of [[MARK, A], [SHELLEY, A], [HAYLEY, A], [VIV, A], [JANE, B]]) await put(`users/${uid}`, { household: hid });
+    for (const [uid, hid] of [[MARK, A], [SHELLEY, A], [HAYLEY, A], [VIV, A], [OLLIE, A], [JANE, B]]) await put(`users/${uid}`, { household: hid });
     await put(`users/${SAM}`, { household: 'nowhere' });
     await put(`households/${A}/entries/e-med`, { type: 'med', day: '2026-09-29', medName: 'Creon', addedBy: 'Mark' });
     await put(`households/${A}/entries/e-food`, { type: 'food', day: '2026-09-29', note: 'Toast', addedBy: 'Mark' });
     await put(`households/${A}/entries/e-note`, { type: 'note', day: '2026-09-29', note: 'Tired', addedBy: 'Mark' });
+    await put(`households/${A}/entries/2026-09-29_morning`, { type: 'checkin', slot: 'morning', day: '2026-09-29', pain: 3, mood: 4, uid: MARK });
+    await put(`households/${A}/entries/2026-09-29_morning_part`, { type: 'checkinpart', slot: 'morning', day: '2026-09-29', pain: 3, uid: MARK });
     await put(`households/${A}/medicines/m1`, { name: 'Creon', dose: '2 capsules', kind: 'scheduled', active: true });
     await put(`households/${A}/documents/d1`, { title: 'Clinic letter', docDate: '2026-09-20', kind: 'text', text: 'Hello' });
     await put(`households/${A}/documents/d1/pages/1`, { data: 'abc', width: 1, height: 1 });
@@ -164,6 +168,40 @@ test('a viewer sees medicines, the calendar and readings, nothing else', async (
   await assertFails(read(VIV, `households/${A}/recordings/r1`));
   await assertFails(write(VIV, `households/${A}/entries/v1`, { type: 'med' }));
   await assertFails(write(VIV, `households/${A}/medicines/m1`, { name: 'x' }));
+});
+
+/* ---- (v494) a read-only member who sees only what was ticked ---- */
+test('a read-only member with chosen groups sees only those, and the check-in without how they feel', async () => {
+  await assertSucceeds(read(OLLIE, `households/${A}/entries/e-med`));
+  await assertSucceeds(read(OLLIE, `households/${A}/entries/2026-09-29_morning_part`));
+  await assertFails(read(OLLIE, `households/${A}/entries/2026-09-29_morning`));
+  await assertFails(read(OLLIE, `households/${A}/entries/e-food`));
+  await assertFails(read(OLLIE, `households/${A}/entries/e-note`));
+  await assertFails(list(OLLIE, `households/${A}/entries`));
+  await assertSucceeds(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'pain', 'symptom', 'bowel', 'checkinpart']), where('day', '>=', '2026-09-01'))));
+  await assertFails(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'food']))));
+  await assertSucceeds(read(OLLIE, `households/${A}/medicines/m1`));
+  await assertSucceeds(read(OLLIE, `households/${A}/days/2026-09-29`));
+  await assertSucceeds(read(OLLIE, `households/${A}/profile/main`));
+  await assertFails(read(OLLIE, `households/${A}/documents/d1`));
+  await assertFails(read(OLLIE, `households/${A}/documents/d1/pages/1`));
+  await assertFails(read(OLLIE, `households/${A}/meals/meal1`));
+  await assertFails(read(OLLIE, `households/${A}/nutrition/2026-09-29`));
+  await assertFails(read(OLLIE, `households/${A}/exercise/2026-09-29`));
+  await assertFails(read(OLLIE, `households/${A}/recordings/r1`));
+  await assertFails(write(OLLIE, `households/${A}/entries/o1`, { type: 'med' }));
+  /* everyone else is unchanged: Hayley, read only with no choices made, still sees everything */
+  await assertSucceeds(read(HAYLEY, `households/${A}/entries/2026-09-29_morning`));
+  await assertSucceeds(read(HAYLEY, `households/${A}/meals/meal1`));
+});
+
+test("a check-in's copy without how they feel belongs to whoever filled it in (v494)", async () => {
+  await assertSucceeds(write(MARK, `households/${A}/entries/2026-09-30_morning_part`, { type: 'checkinpart', slot: 'morning', day: '2026-09-30', pain: 2, uid: MARK }));
+  await assertFails(write(SHELLEY, `households/${A}/entries/2026-10-01_morning_part`, { type: 'checkinpart', slot: 'morning', day: '2026-10-01', pain: 2, uid: MARK }));
+  await assertFails(updateDoc(doc(as(SHELLEY), `households/${A}/entries/2026-09-29_morning_part`), { pain: 9 }));
+  await assertFails(deleteDoc(doc(as(SHELLEY), `households/${A}/entries/2026-09-29_morning_part`)));
+  await assertFails(updateDoc(doc(as(MARK), `households/${A}/entries/2026-09-29_morning_part`), { type: 'note' }));
+  await assertSucceeds(updateDoc(doc(as(MARK), `households/${A}/entries/2026-09-29_morning_part`), { pain: 4 }));
 });
 
 /* ---- the records that decide access ---- */
