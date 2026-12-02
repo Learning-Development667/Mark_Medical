@@ -399,7 +399,7 @@ const QUALITY = 0.8;
   await page.click('#sheet-body .btn-primary'); await settle(800);
   await shot('The tile shows the latest. The evening check-in counts it as done, so you are not asked again.', '.qa-own');
   await page.click('#today-tiles'); await settle(800);
-  await shot('Choose tiles turns any of your own things into a tile, or back again, on this phone. A carer chooses their own tiles on theirs.', '#settings-owntiles');
+  await shot('Choose tiles turns any of your own things into a tile, or back again, on this phone. Hide a tile and the check-ins stop asking about it. A carer chooses their own tiles on theirs.', '#settings-owntiles');
   /* a week of Fatigue for the Trends picture, as if logged on its tile on the days before (made-up, the preview only) */
   await page.evaluate(() => { const st = window.daybookPreview.state; const tr = (st.profile.tracks || []).find((x) => x.name === 'Fatigue'); if (!tr) return; const vals = [4, 5, 7, 6, 5, 4]; vals.forEach((v, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); d.setHours(15, 0, 0, 0); const day = d.toISOString().slice(0, 10); st.recentEntries.push({ id: 'gtrack' + i, type: 'track', trackId: tr.id, name: tr.name, kind: 'score', unit: '', combine: 'add', v, note: '', day, at: { toDate: () => d, seconds: Math.floor(d / 1000) }, addedBy: st.name }); }); });
   await page.emulateMedia({ reducedMotion: 'reduce' }); // charts draw at once rather than as they come into view

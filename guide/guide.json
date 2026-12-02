@@ -275,7 +275,7 @@
     },
     {
      "file": "owntrack-6.webp",
-     "caption": "Choose tiles turns any of your own things into a tile, or back again, on this phone. A carer chooses their own tiles on theirs.",
+     "caption": "Choose tiles turns any of your own things into a tile, or back again, on this phone. Hide a tile and the check-ins stop asking about it. A carer chooses their own tiles on theirs.",
      "tap": {
       "x": 0.5,
       "y": 0.747

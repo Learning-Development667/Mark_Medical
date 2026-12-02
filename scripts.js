@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '495';
+const APP_VERSION = '496';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4735,7 +4735,8 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
     { tag: 'new', text: 'Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.' },
     { tag: 'improved', text: 'The name at the top of the screen is the patient\'s name.' },
-    { tag: 'improved', text: 'The Guide has a new topic, Who sees what in your circle.' }
+    { tag: 'improved', text: 'The Guide has a new topic, Who sees what in your circle.' },
+    { tag: 'improved', text: 'The check-ins follow your tiles. Hide a tile on Today, Pain or Sleep, say, and the morning and evening check-ins stop asking about it. Choose tiles is on Today and in Settings.' }
   ] },
   { id: '2026-11-28', items: [
     { tag: 'fixed', text: 'Forgotten your password now sends Daybook\'s own email. Its link opens a screen to choose a new password and signs you straight in.' }
@@ -12058,7 +12059,7 @@ function checkinOpenSet() { if (!state.openCheckins) state.openCheckins = new Se
 function checkinCard(c, inEntry) {
   const open = checkinOpenSet().has(c.id);
   const bodyId = 'cc-' + String(c.id).replace(/[^\w-]/g, '') + (inEntry ? '-t' : '-s');
-  const rows = (CHECKIN_QUESTIONS[c.slot] || []).filter((q) => (q.kind !== 'ticks' && q.kind !== 'sidefx' && !q.pack) || c[q.key] !== undefined).filter((q) => (q.key === 'wb' || q.key === 'journal' || q.key === 'own') ? c[q.key] !== undefined : true).map((q) => {
+  const rows = (CHECKIN_QUESTIONS[c.slot] || []).filter((q) => (q.kind !== 'ticks' && q.kind !== 'sidefx' && !q.pack) || c[q.key] !== undefined).filter((q) => (q.key === 'wb' || q.key === 'journal' || q.key === 'own' || CHECKIN_TILES[q.key]) ? c[q.key] !== undefined : true).map((q) => { // v496: a question not asked (its tile hidden) is left out, not shown as Skipped
     const v = c[q.key];
     let node;
     if (q.kind === 'ticks') node = h('dd', { class: 'cc-v' + (v == null ? ' is-empty' : ''), text: v == null ? 'Skipped' : outsideText(v) });
@@ -12259,7 +12260,24 @@ function sliderBlock(q, current, onChange) {
 /* The check-in is a wellness check, not an exercise check (v83): the morning one ends with a signpost to the Exercise tab, never a tick list */
 /* A pack's questions show only with that pack on; a weekly one only when it was not answered in the six days before
    (or when the check-in being edited already has it) */
+/* v496 (Mark: "if you pick tiles to track, the morning and evening check-in questions change to match"): a question that
+   belongs to a Today tile is asked only while that tile is shown on this phone (Settings, Quick add); one with two tiles
+   while either is. Energy, side effects, sickness, fasting, your own things and the words are always asked. An answer
+   already saved is always shown. If hiding would leave a check-in empty, it asks everything as before. */
+const CHECKIN_TILES = { sleep: ['sleep'], symptoms: ['symptom'], settled: ['symptom'], pain: ['pain'], worstPain: ['pain'], painStop: ['pain'], reliefHelp: ['pain'],
+  gutPain: ['pain', 'bowel'], nightToilet: ['bowel'], gutStop: ['bowel'], appetite: ['food'], mood: ['mood'], wb: ['mood'] };
+function checkinTileOff(slot, key, off) {
+  if (slot !== 'morning' && slot !== 'evening') return false;
+  const t = CHECKIN_TILES[key];
+  return !!t && t.every((k) => off.has(k));
+}
 function checkinSteps(slot, day, existing) {
+  const all = checkinStepsAll(slot, day, existing), off = hiddenTiles();
+  if (!off.size) return all;
+  const kept = all.filter((q) => (existing && existing[q.key] !== undefined) || !checkinTileOff(slot, q.key, off));
+  return kept.length ? kept : all;
+}
+function checkinStepsAll(slot, day, existing) {
   return CHECKIN_QUESTIONS[slot].filter((q) => {
     if (existing && existing[q.key] !== undefined) return true;
     if (q.pack && !(Array.isArray(q.pack) ? q.pack.some(packOn) : packOn(q.pack))) return false;

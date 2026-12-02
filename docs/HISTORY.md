@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v496: the check-ins follow the tiles (2 December 2026)
+Mark: "if you pick tiles to track, the morning and evening check-in questions change to match what you're tracking." On the phone where the tiles are chosen (Settings, Quick add, `hiddenTiles()`), a check-in question that belongs to a hidden tile is not asked: `CHECKIN_TILES` maps question keys to tiles (sleep to Sleep; symptoms, settled to Symptom; pain, worstPain, painStop, reliefHelp to Pain; gutPain to Pain or Bowels; nightToilet, gutStop to Bowels; appetite to Food; mood, wb to Mood). `checkinSteps()` filters `checkinStepsAll()` (the old function) for the morning and evening slots only; carer and week slots are untouched. Always asked: energy, sickness, side effects, fasting, Crohn's weekly ticks, your own things, the words (journal, one good thing). An answer already saved is always shown; if hiding would empty a check-in, everything is asked. Kept per phone, as the tiles are (the smaller reading of the request; no circle-wide setting). A question not asked is left off the saved check-in's card (`checkinCard()`), not shown as Skipped; asked and skipped stays `null`. Settings' Quick add hint and the owntrack Guide caption (owntrack-6) say so. Tested in both demos' evening check-ins (Sam 13 to 5 questions, Jo 12 to 5); the demos' morning is always already filled in, so the morning was checked by reading the code (same filter). The website's #track line can now say "The check-ins ask about what you track".
+
 ### v495: the privacy page on observers (2 December 2026)
 The privacy page said a read-only member sees everything; now that one may be limited (v494) it says so, and that the database enforces it. Dated 2 December; the website's privacy.html matches. Flagged to Mark.
 
