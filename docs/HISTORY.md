@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v493: the circle chip shows the patient's name (2 December 2026)
+Mark: "the chip in the corner should just be the patient's name". With more than one circle, the chip, the band ("You are in ... care circle") and Your care circles show each circle's `name` from the bridge's `/circles` list, which was `patientName` or else the circle's own name. Mark's circle came across in the v75 move with no `patientName`, so it read "Mark and Shelley", which looked like a list of who is in it (Hayley, read only, is in it too). `handleCircles` now falls back to the patient member's own name (`members` where `relation` is patient) before the circle's name. Nothing stored changes. Also on 2 December: Household admin's `members-check` (how each member of one circle got in and when; Mark's three came across in the v75 move on 29 September).
+
 ### v492: the reset limit counts only real resets; What's new words without approval (28 November 2026)
 Mark asked whether the password reset is secure. Checked: the link carries Google's own one-time code (an hour, single use), the app takes it out of the address bar at once, the new password goes from the browser straight to Firebase (Daybook never sees it), the email goes only to the sign-in's own address, and the answer is the same whether or not an address has a sign-in. One weak spot fixed: `RESET_ALL_A_DAY` counted every request, so made-up addresses could use up the day and leave a real person with no email. Now only resets actually sent count, and a full day answers 429 so the app asks Google to send its own instead. Test added (60 made-up addresses leave the count alone; a full day says 429).
 Mark, the same day: What's new words no longer need his approval (CLAUDE.md). Batch `2026-11-28`: the password reset fix.

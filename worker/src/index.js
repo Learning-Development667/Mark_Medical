@@ -1887,7 +1887,11 @@ async function handleCircles(request, env) {
       if (!mem) continue;
       const house = await fs.get('households/' + hid);
       if (!house) continue;
-      out.push({ hid, name: f(house.fields, 'patientName') || f(house.fields, 'name') || 'Care circle', role: f(mem.fields, 'role') || '', relation: f(mem.fields, 'relation') || '', owner: f(house.fields, 'owner') === who.uid, current: hid === cur });
+      /* (v493, Mark: the chip should be the patient's name) a circle made before patientName was kept (Mark's own, from the
+         v75 move) fell back to the circle's name, "Mark and Shelley"; the patient member's own name comes first now */
+      let pname = f(house.fields, 'patientName') || '';
+      if (!pname) { try { const pt = await fs.query(hp(hid, 'members'), { relation: 'patient' }); pname = (pt[0] && f(pt[0].fields, 'name')) || ''; } catch (e) { pname = ''; } }
+      out.push({ hid, name: pname || f(house.fields, 'name') || 'Care circle', role: f(mem.fields, 'role') || '', relation: f(mem.fields, 'relation') || '', owner: f(house.fields, 'owner') === who.uid, current: hid === cur });
     }
     if (out.length !== list.length) await setCircles(fs, who.uid, out.map((c) => c.hid), out.some((c) => c.current) ? cur : (out[0] && out[0].hid)).catch(() => {});
     return json({ ok: true, circles: out });
