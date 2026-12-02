@@ -208,6 +208,32 @@ if (action === 'create') {
   if (!c || fieldString(c, 'status') !== 'authority') { console.error('That circle has no legal authority recorded.'); process.exit(1); }
   await fs.merge('households/' + hid, { consent: { mapValue: { fields: { ...c, authorityChecked: { booleanValue: true }, authorityCheckedAt: ts() } } } });
   console.log(`Authority marked as checked for household ${hid}`);
+} else if (action === 'checkin-parts-check' || action === 'checkin-parts') {
+  /* (v494) every morning, evening and carer check-in gets its copy without how they feel (type checkinpart, id + '_part'),
+     the one a read-only member who may not see Wellbeing reads. Run once after v494; the app writes them from then on.
+     Counts only. HOUSEHOLD_ID limits it to one circle. */
+  const apply = action === 'checkin-parts';
+  const WELL = ['mood', 'moodNote', 'lookingForward', 'wb', 'journal', 'goodThing', 'noticed'];
+  const only = env('HOUSEHOLD_ID');
+  const hs = only ? [{ id: only }] : await fs.list('households', { namesOnly: true });
+  let made = 0, had = 0, skipped = 0;
+  for (const hh of hs) {
+    const rows = await fs.run(`households/${hh.id}/entries`, { where: { fieldFilter: { field: { fieldPath: 'type' }, op: 'IN', value: { arrayValue: { values: [{ stringValue: 'checkin' }, { stringValue: 'checkinpart' }] } } } } });
+    const parts = new Set(rows.filter((r) => fieldString(r.fields, 'type') === 'checkinpart').map((r) => r.id));
+    const docs = [];
+    for (const r of rows) {
+      if (fieldString(r.fields, 'type') !== 'checkin') continue;
+      if (!['morning', 'evening', 'carer'].includes(fieldString(r.fields, 'slot'))) { skipped++; continue; }
+      if (parts.has(r.id + '_part')) { had++; continue; }
+      const fields = {};
+      for (const [k, v] of Object.entries(r.fields)) if (!WELL.includes(k) && !/^mood/i.test(k)) fields[k] = v;
+      fields.type = str('checkinpart');
+      docs.push({ path: `households/${hh.id}/entries/${r.id}_part`, fields });
+    }
+    if (apply && docs.length) await fs.putMany(docs);
+    made += docs.length;
+  }
+  console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'}: ${made} check-in copies ${apply ? 'made' : 'to make'}, ${had} already there, ${skipped} with nothing but how they feel (Your week, the carer's mood rows)`);
 } else if (action === 'members-check') {
   /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
      the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
@@ -234,6 +260,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, checkin-parts-check, checkin-parts, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }

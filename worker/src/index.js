@@ -37,6 +37,8 @@ export default {
       if (url.pathname === '/invite' && request.method === 'POST') return withCors(request, await handleInvite(request, env));
       if (url.pathname === '/invite-info' && request.method === 'GET') return withCors(request, await handleInviteInfo(url, env));
       if (url.pathname === '/join' && request.method === 'POST') return withCors(request, await handleJoin(request, env));
+      if (url.pathname === '/invites' && request.method === 'POST') return withCors(request, await handleInvites(request, env));
+      if (url.pathname === '/member-see' && request.method === 'POST') return withCors(request, await handleMemberSee(request, env));
       if (url.pathname === '/circles' && request.method === 'POST') return withCors(request, await handleCircles(request, env));
       if (url.pathname === '/consent' && request.method === 'POST') return withCors(request, await handleConsent(request, env));
       if (url.pathname === '/member-remove' && request.method === 'POST') return withCors(request, await handleRemoveMember(request, env));
@@ -991,6 +993,35 @@ async function whoIs(request, env) {
 async function readJson(request) { try { return await request.json(); } catch (e) { return null; } }
 const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const ROLES = ['family', 'readonly', 'viewer'];
+/* (v494, Mark: "we might not want them seeing wellbeing") what a read-only member may see, in eight groups. The member record
+   keeps `see` (the groups) and, for the database rules, `seeTypes` (the kinds of entry) and `seeCols` (the collections). All
+   eight, or none chosen, is no limit at all, as before. A check-in holds sleep, pain and how they feel together: the whole
+   check-in needs Pain and Wellbeing; Pain alone gets its copy without how they feel (type checkinpart, saved beside it). */
+const SEE_GROUPS = {
+  medicines: { types: ['med'], cols: ['medicines'] },
+  treatment: { types: [], cols: ['days'] },
+  readings: { types: ['temp', 'vitals', 'weight', 'sleep', 'nap', 'exercise'], cols: ['exercise'] },
+  pain: { types: ['pain', 'symptom', 'bowel', 'track', 'checkinpart'], cols: [] },
+  food: { types: ['food', 'drink'], cols: ['meals', 'nutrition'] },
+  wellbeing: { types: ['mood'], cols: [] },
+  notes: { types: ['note', 'question', 'call', 'sent'], cols: ['recordings'] },
+  letters: { types: ['result'], cols: ['documents'] }
+};
+const SEE_KEYS = Object.keys(SEE_GROUPS);
+/* the groups chosen, in order, or null for everything */
+function cleanSee(x) {
+  if (!Array.isArray(x)) return null;
+  const see = SEE_KEYS.filter((k) => x.includes(k));
+  return see.length === SEE_KEYS.length ? null : see;
+}
+function seeFieldsOf(see) {
+  const types = new Set(), cols = new Set();
+  see.forEach((k) => { SEE_GROUPS[k].types.forEach((t) => types.add(t)); SEE_GROUPS[k].cols.forEach((c) => cols.add(c)); });
+  if (see.includes('pain') && see.includes('wellbeing')) types.add('checkin');
+  const arr = (list) => ({ arrayValue: { values: [...list].map((v) => strVal(v)) } });
+  return { see: arr(see), seeTypes: arr(types.size ? types : ['none']), seeCols: arr(cols) };
+}
+const seeOfFields = (fields) => (fields && fields.see && fields.see.arrayValue ? (fields.see.arrayValue.values || []).map((v) => v.stringValue) : null);
 const relationOf = (r) => (['patient', 'carer'].includes(r) ? r : '');
 const INVITE_DAYS = 7;
 const BETA_TRIES_A_DAY = 8;  // wrong Beta codes a sign-in may try in a day (v431)
@@ -1770,12 +1801,13 @@ async function handleInvite(request, env) {
   if (!runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can invite someone.' }, 403);
   const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
   const role = ROLES.includes(body.role) ? body.role : 'readonly';
+  const see = role === 'readonly' ? cleanSee(body.see) : null;
   const name = clean(body.name, 40);
   const relation = relationOf(body.relation);
   if (relation === 'patient' && circle.patientUid) return json({ error: 'bad-request', message: 'This circle already has its patient.' }, 400);
   const code = randomCode();
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400000).toISOString();
-  await fs.set(hp(me.hid, 'invites/' + code), { name: strVal(name), role: strVal(role), relation: strVal(relation), createdBy: strVal(who.uid), createdByName: strVal(me.name || ''), createdByRelation: strVal(me.relation || ''), createdAt: nowTs(), expiresAt: { timestampValue: expiresAt }, used: { booleanValue: false } });
+  await fs.set(hp(me.hid, 'invites/' + code), { name: strVal(name), role: strVal(role), relation: strVal(relation), createdBy: strVal(who.uid), createdByName: strVal(me.name || ''), createdByRelation: strVal(me.relation || ''), createdAt: nowTs(), expiresAt: { timestampValue: expiresAt }, used: { booleanValue: false }, ...(see ? { see: seeFieldsOf(see).see } : {}) });
   await fs.set('inviteCodes/' + code, { household: strVal(me.hid), expiresAt: { timestampValue: expiresAt } });
   return json({ ok: true, code, url: appUrl() + '?invite=' + code, expiresAt, householdName: circle.patientName, patientName: circle.patientName, fromRelation: me.relation || '' });
 }
@@ -1836,6 +1868,71 @@ async function handleConsent(request, env) {
 }
 
 /* POST /join { code, name? }: a sign-in with no household joins the one the invite is for */
+/* (v494) whoever sent an invite hears when it is used: a push to their own phones (Settings' private notifications keep the name off the lock screen) */
+const ROLE_WORDS = { family: 'family', readonly: 'read only', viewer: 'medicines and treatment only' };
+async function tellInviter(env, fs, hid, inviter, name, role) {
+  if (!inviter || !env.VAPID_PRIVATE_KEY) return;
+  const subs = (await fs.list(hp(hid, 'pushSubs'))).filter((s) => f(s.fields, 'uid') === inviter);
+  for (const sub of subs) {
+    const priv = sub.fields.private && sub.fields.private.booleanValue === true;
+    await sendPush(env, fs, sub, { title: 'Daybook', body: priv ? 'Someone has joined your care circle.' : name + ' has joined your care circle (' + (ROLE_WORDS[role] || role) + ').', tag: 'joined', url: appUrl() }).catch(() => {});
+  }
+}
+/* POST /invites { what: list | cancel | clear, code } (v494): the patient, or whoever set the circle up, sees the circle's invites not
+   used yet, cancels one still working, or clears one that ran out. Used invites are not listed (they are in the members); one that
+   ran out more than 30 days ago is removed as it is listed. */
+const INVITE_KEEP_DAYS = 30;
+async function handleInvites(request, env) {
+  const a = await whoIs(request, env); if (a.error) return a.error;
+  if (a.demo) return json({ error: 'demo', message: 'Invites are not available in the demo.' }, 403);
+  const { who, fs } = a;
+  const me = await memberOf(fs, who.uid);
+  const circle = me.hid ? await circleOf(fs, me.hid) : null;
+  if (!me.hid || me.role !== 'family' || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can see the invites.' }, 403);
+  const body = (await readJson(request)) || {};
+  const code = clean(body.code, 40).replace(/[^A-Za-z0-9_-]/g, '');
+  if (body.what === 'cancel' || body.what === 'clear') {
+    if (!code) return json({ error: 'bad-request', message: 'Which invite?' }, 400);
+    const inv = await fs.get(hp(me.hid, 'invites/' + code));
+    if (!inv || (inv.fields.used && inv.fields.used.booleanValue)) return json({ ok: true });
+    await fs.remove(hp(me.hid, 'invites/' + code));
+    await fs.remove('inviteCodes/' + code).catch(() => {});
+    return json({ ok: true });
+  }
+  const now = Date.now();
+  const out = [];
+  for (const d of await fs.list(hp(me.hid, 'invites'))) {
+    if (d.fields.used && d.fields.used.booleanValue) continue;
+    const exp = Date.parse(f(d.fields, 'expiresAt') || '') || 0;
+    if (exp && now - exp > INVITE_KEEP_DAYS * 86400000) { await fs.remove(hp(me.hid, 'invites/' + d.id)).catch(() => {}); continue; }
+    const ran = !exp || exp <= now;
+    out.push({ code: d.id, name: f(d.fields, 'name') || '', role: f(d.fields, 'role') || 'readonly', relation: f(d.fields, 'relation') || '', see: seeOfFields(d.fields), createdAt: f(d.fields, 'createdAt') || '', expiresAt: f(d.fields, 'expiresAt') || '', ranOut: ran, url: ran ? '' : appUrl() + '?invite=' + d.id });
+  }
+  out.sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)));
+  return json({ ok: true, invites: out });
+}
+/* POST /member-see { uid, see } (v494): the patient, or whoever set the circle up, changes what a read-only member sees (a
+   medicines-and-treatment-only member becomes read only with their choice). All eight groups is everything again. */
+async function handleMemberSee(request, env) {
+  const a = await whoIs(request, env); if (a.error) return a.error;
+  if (a.demo) return json({ error: 'demo', message: 'Not available in the demo.' }, 403);
+  const { who, fs } = a;
+  const me = await memberOf(fs, who.uid);
+  const circle = me.hid ? await circleOf(fs, me.hid) : null;
+  if (!me.hid || me.role !== 'family' || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can change what someone sees.' }, 403);
+  const body = (await readJson(request)) || {};
+  const uid = clean(body.uid, 128);
+  const path = hp(me.hid, 'members/' + uid);
+  const mem = uid ? await fs.get(path) : null;
+  if (!mem) return json({ error: 'not-found', message: 'That person is not in this care circle.' }, 404);
+  const role = f(mem.fields, 'role');
+  if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'Family see everything. Only someone who is read only can be limited.' }, 400);
+  const see = cleanSee(body.see);
+  if (see && !see.length) return json({ error: 'bad-request', message: 'Tick at least one thing they can see, or remove them from the circle.' }, 400);
+  if (see) await fs.mergePaths(path, { role: strVal('readonly'), ...seeFieldsOf(see) }, ['role', 'see', 'seeTypes', 'seeCols']);
+  else await fs.mergePaths(path, { role: strVal('readonly') }, ['role', 'see', 'seeTypes', 'seeCols']);
+  return json({ ok: true, see });
+}
 async function handleJoin(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   if (a.demo) return json({ error: 'demo', message: 'Invites are not available in the demo.' }, 403);
@@ -1858,7 +1955,10 @@ async function handleJoin(request, env) {
   if (body.consent && f(inv.fields, 'relation') === 'patient' && (joinCons.agreed !== true || !consentWords(joinCons))) return json({ error: 'consent', message: 'Please tick the box to agree to Daybook keeping your health information.' }, 400);
   const got = await fs.mergeIf(hp(inv.hid, 'invites/' + code), { used: { booleanValue: true }, usedBy: strVal(who.uid), usedAt: nowTs() }, inv.updateTime);
   if (!got) return json({ error: 'invite', message: 'That invite link has already been used.' }, 400);
-  await fs.set(hp(inv.hid, 'members/' + who.uid), { name: strVal(name), role: strVal(f(inv.fields, 'role') || 'readonly'), relation: strVal(f(inv.fields, 'relation') || ''), addedBy: strVal(f(inv.fields, 'createdBy') || 'invite'), addedAt: nowTs() });
+  const invRole = f(inv.fields, 'role') || 'readonly';
+  const invSee = invRole === 'readonly' ? cleanSee(seeOfFields(inv.fields)) : null;
+  await fs.set(hp(inv.hid, 'members/' + who.uid), { name: strVal(name), role: strVal(invRole), relation: strVal(f(inv.fields, 'relation') || ''), addedBy: strVal(f(inv.fields, 'createdBy') || 'invite'), addedAt: nowTs(), ...(invSee ? seeFieldsOf(invSee) : {}) });
+  await tellInviter(env, fs, inv.hid, f(inv.fields, 'createdBy'), name, invRole).catch((e) => console.error('join: tell', e && e.message));
   await setCircles(fs, who.uid, [...circleList(urecJoin), inv.hid], inv.hid, name);
   await fs.remove('inviteCodes/' + code);
   if (body.consent && f(inv.fields, 'relation') === 'patient') await recordConsent(fs, inv.hid, consentRecord(who, name, 'given', 'invite', joinCons));

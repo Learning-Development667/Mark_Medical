@@ -30,7 +30,7 @@ beforeEach(async () => {
     await put(`households/${A}/members/${HAYLEY}`, { name: 'Hayley', role: 'readonly', relation: '' });
     await put(`households/${A}/members/${VIV}`, { name: 'Viv', role: 'viewer', relation: '' });
     /* (v494) a read-only member with chosen groups: medicines, treatment, pain and symptoms; no wellbeing, food, notes or letters */
-    await put(`households/${A}/members/${OLLIE}`, { name: 'Ollie', role: 'readonly', relation: '', see: ['medicines', 'treatment', 'pain'], seeTypes: ['med', 'pain', 'symptom', 'bowel', 'checkinpart'], seeCols: ['medicines', 'days'] });
+    await put(`households/${A}/members/${OLLIE}`, { name: 'Ollie', role: 'readonly', relation: '', see: ['medicines', 'treatment', 'pain'], seeTypes: ['med', 'pain', 'symptom', 'bowel', 'track', 'checkinpart'], seeCols: ['medicines', 'days'] });
     await put(`households/${B}`, { name: 'Jane', owner: JANE });
     await put(`households/${B}/members/${JANE}`, { name: 'Jane', role: 'family', relation: 'patient' });
     for (const [uid, hid] of [[MARK, A], [SHELLEY, A], [HAYLEY, A], [VIV, A], [OLLIE, A], [JANE, B]]) await put(`users/${uid}`, { household: hid });
@@ -178,7 +178,7 @@ test('a read-only member with chosen groups sees only those, and the check-in wi
   await assertFails(read(OLLIE, `households/${A}/entries/e-food`));
   await assertFails(read(OLLIE, `households/${A}/entries/e-note`));
   await assertFails(list(OLLIE, `households/${A}/entries`));
-  await assertSucceeds(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'pain', 'symptom', 'bowel', 'checkinpart']), where('day', '>=', '2026-09-01'))));
+  await assertSucceeds(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'pain', 'symptom', 'bowel', 'track', 'checkinpart']), where('day', '>=', '2026-09-01'))));
   await assertFails(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'food']))));
   await assertSucceeds(read(OLLIE, `households/${A}/medicines/m1`));
   await assertSucceeds(read(OLLIE, `households/${A}/days/2026-09-29`));

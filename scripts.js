@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '493';
+const APP_VERSION = '494';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -859,6 +859,7 @@ async function loadAccount(user) {
         if (mem.exists()) {
           const d = mem.data();
           const account = { name: d.name || (user.email || '').split('@')[0] || 'Unknown', role: d.role || 'family', relation: d.relation || '', household };
+          if (Array.isArray(d.seeTypes)) { account.see = Array.isArray(d.see) ? d.see : []; account.seeTypes = d.seeTypes; account.seeCols = Array.isArray(d.seeCols) ? d.seeCols : []; } // (v494) what a read-only member may see
           try { localStorage.setItem(cacheKey, JSON.stringify(account)); } catch (e) { /* storage full or blocked: nothing lost */ }
           return account;
         }
@@ -926,6 +927,7 @@ const state = {
   demoPages: {},
   demoRecordings: [],
   viewer: false,
+  see: null, seeTypes: null, seeCols: null, // (v494) what a read-only member may see: null is everything
   readOnly: false
 };
 
@@ -1474,6 +1476,7 @@ async function enterApp(user) {
     setTimeout(() => { reassertFcm(); }, 4000);
     setTimeout(() => { afterSignInCircles(); }, 600);
     state.viewer = account.role === 'viewer';
+    setSeeFrom(account);
     state.readOnly = account.role === 'readonly';
     $('signin-error').hidden = true;
     $('signin').hidden = true; $('signup').hidden = true; $('nohousehold').hidden = true; // (v295) never left over the app
@@ -1515,7 +1518,7 @@ async function enterApp(user) {
     state.user = null;
     state.account = null;
     state.household = null;
-    state.viewer = false;
+    state.viewer = false; setSeeFrom(null);
     state.readOnly = false;
     setViewerMode(false);
     setReadOnlyMode(false);
@@ -1549,7 +1552,7 @@ function setReadOnlyMode(on) {
 function enterPreview(pack) {
   state.demo = true;
   state.name = 'Guest';
-  state.viewer = false;
+  state.viewer = false; setSeeFrom(null);
   state.readOnly = false;
   setViewerMode(false);
   setReadOnlyMode(false);
@@ -1755,17 +1758,18 @@ async function offerCircle() {
   } catch (e) { /* nothing to offer */ }
 }
 async function startData() {
-  watchMedicines();
+  /* (v494) a read-only member limited to some groups is never asked for what the database would refuse them */
+  if (seesCol('medicines')) watchMedicines();
   watchRecent();
   watchDay();
-  watchDays();
+  if (seesCol('days')) watchDays();
   if (state.viewer) return; // Meds, Chemo (via watchDays above) and Trends only, nothing else, no writes
-  watchDocuments();
+  if (seesCol('documents')) watchDocuments();
   watchProfile();
-  watchExercise();
-  watchNutrition();
-  watchMeals();
-  watchQuestions();
+  if (seesCol('exercise')) watchExercise();
+  if (seesCol('nutrition')) watchNutrition();
+  if (seesCol('meals')) watchMeals();
+  if (seesType('question')) watchQuestions();
 }
 
 function stopData() {
@@ -2364,14 +2368,99 @@ function watchMedicines() {
    blind to anything older than yesterday). Seven days of entries per cold start; the phone's own cache
    means a listener resumed within half an hour is billed only for what changed. */
 const RECENT_DAYS = 6;
+/* ------------------------------------------------------------------ */
+/* What this sign-in may read (v494, Mark: "we might not want them seeing wellbeing"). A read-only member may carry the     */
+/* groups ticked for them (see), and with them the kinds of entry (seeTypes) and collections (seeCols) the database rules  */
+/* let them read; a medicines-and-treatment-only member has the old fixed list. The rules refuse any search that could     */
+/* return something else, so every read of entries goes through entryQuery(), which adds where('type', 'in', ...) for them. */
+/* A check-in holds sleep, pain and how they feel together: one who may not see Wellbeing reads its copy without how they */
+/* feel (type checkinpart, id + '_part'), shown as the check-in; everyone else never sees the copies.                       */
+/* ------------------------------------------------------------------ */
+const SEE_GROUPS = [
+  ['medicines', 'Medicines', 'What is taken and when, and the reminders'],
+  ['treatment', 'Treatment', 'Sessions, cycles and how the days after went'],
+  ['readings', 'Readings', 'Temperature, blood pressure, weight, sleep and exercise'],
+  ['pain', 'Pain and symptoms', 'Pain, symptoms, side effects and your own tracked things'],
+  ['food', 'Food and drink', 'Meals, drinks and the food diary'],
+  ['wellbeing', 'Wellbeing', 'Mood, how you feel in the check-ins, and Your week'],
+  ['notes', 'Notes and questions', 'Your own notes, and questions for the team'],
+  ['letters', 'Letters and results', 'Letters and test results kept in Daybook']
+];
+const SEE_KEYS = SEE_GROUPS.map((g) => g[0]);
+const VIEWER_TYPES = ['med', 'temp', 'vitals', 'weight', 'sleep', 'drink'];
+const NO_DOCS = { docs: [], empty: true, size: 0, forEach() {} };
+function setSeeFrom(account) {
+  state.see = null; state.seeTypes = null; state.seeCols = null;
+  if (!account) { applySeeToReports(); return; }
+  if (account.role === 'viewer') { state.seeTypes = VIEWER_TYPES; state.seeCols = ['medicines', 'days']; return; }
+  if (account.role === 'readonly' && Array.isArray(account.seeTypes)) {
+    state.see = Array.isArray(account.see) ? account.see : null;
+    state.seeTypes = account.seeTypes; state.seeCols = Array.isArray(account.seeCols) ? account.seeCols : [];
+  }
+  applySeeToReports();
+}
+/* reports about something a member may not see are not offered to them */
+function applySeeToReports() {
+  [['rep-pain', 'pain'], ['rep-ibd', 'pain'], ['rep-food', 'food'], ['rep-mood', 'wellbeing'], ['rep-docs', 'letters'], ['rep-results', 'letters']].forEach(([id, g]) => { const b = document.getElementById(id); if (b) b.classList.toggle('see-off', !seesGroup(g)); });
+}
+function seesType(t) { return !state.seeTypes || state.seeTypes.includes(t); }
+function seesCol(c) { return !state.seeCols || state.seeCols.includes(c); }
+function seesGroup(g) { return !state.seeTypes || (state.see ? state.see.includes(g) : g === 'medicines' || g === 'treatment' || g === 'readings'); }
+/* filters are [field, op, value] triples; null when this sign-in may not read that kind of entry at all */
+function entryQuery(filters, noIndex) {
+  let fl = filters.map((x) => x.slice());
+  const types = state.seeTypes;
+  if (types) {
+    const eq = fl.find(([fd, op]) => fd === 'type' && op === '==');
+    if (eq) {
+      if (eq[2] === 'checkin' && !types.includes('checkin') && types.includes('checkinpart')) eq[2] = 'checkinpart';
+      else if (!types.includes(eq[2])) return null;
+    } else fl.push(['type', 'in', types.slice(0, 30)]);
+    if (noIndex) fl = fl.filter(([fd]) => fd === 'type');
+  }
+  return query(hcol('entries'), ...fl.map(([fd, op, v]) => where(fd, op, v)));
+}
+function entryMatches(e, filters) {
+  return filters.every(([fd, op, v]) => fd === 'type' || (op === '==' ? e[fd] === v : op === '>=' ? e[fd] >= v : op === '<=' ? e[fd] <= v : op === 'in' ? v.includes(e[fd]) : true));
+}
+/* check-in copies: shown as the check-in to one who may not see the whole, hidden from everyone else */
+function fixEntries(list) {
+  const full = seesType('checkin');
+  return list.filter((e) => e.type !== 'checkinpart' || !full).map((e) => (e.type === 'checkinpart' ? { ...e, id: String(e.id).replace(/_part$/, ''), type: 'checkin', partOnly: true } : e));
+}
+const indexMissing = (e) => Boolean(state.seeTypes) && /failed-precondition|index/i.test(String((e && e.code) || '') + ' ' + String((e && e.message) || ''));
+async function getEntryDocs(...filters) {
+  const q = entryQuery(filters);
+  if (!q) return [];
+  try { return fixEntries((await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }))); }
+  catch (e) {
+    if (!indexMissing(e)) throw e;
+    return fixEntries((await getDocs(entryQuery(filters, true))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => entryMatches(x, filters)));
+  }
+}
+function watchEntries(filters, next, onErr) {
+  const q = entryQuery(filters);
+  if (!q) { next([]); return () => {}; }
+  let unsub = null, stopped = false;
+  const listen = (qq, clientFilter) => onSnapshot(qq, (snap) => {
+    let list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (clientFilter) list = list.filter((x) => entryMatches(x, filters));
+    next(fixEntries(list));
+  }, (e) => {
+    if (!clientFilter && indexMissing(e) && !stopped) { unsub = listen(entryQuery(filters, true), true); return; }
+    (onErr || console.error)(e);
+  });
+  unsub = listen(q, false);
+  return () => { stopped = true; if (unsub) unsub(); };
+}
+
 function watchRecent() {
   const from = addDays(todayStr(), -RECENT_DAYS);
   if (state.recentFrom === from) return;
   state.recentFrom = from;
   if (state.unsub.recent) state.unsub.recent();
-  const q = query(hcol('entries'), where('day', '>=', from));
-  state.unsub.recent = onSnapshot(q, (snap) => {
-    state.recentEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.unsub.recent = watchEntries([['day', '>=', from]], (list) => {
+    state.recentEntries = list;
     state.recentLoaded = true;
     sortEntries(state.recentEntries);
     if (state.selectedDay >= state.recentFrom) {
@@ -2393,9 +2482,8 @@ function watchDay() {
   }
   state.dayEntries = [];
   renderToday();
-  const q = query(hcol('entries'), where('day', '==', state.selectedDay));
-  state.unsub.day = onSnapshot(q, (snap) => {
-    state.dayEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.unsub.day = watchEntries([['day', '==', state.selectedDay]], (list) => {
+    state.dayEntries = list;
     sortEntries(state.dayEntries);
     renderToday();
   }, (e) => console.error(e));
@@ -2918,25 +3006,25 @@ function runsCircle(owner) {
 async function syncHouseholdCard() {
   const card = $('settings-household');
   if (!card) return;
-  const show = !!BRIDGE && !!state.household && !state.demo && !state.demoLive && !state.readOnly && !state.viewer && !(IS_ANDROID_APP && !HEALTH_ANDROID);
+  const show = state.demo || (!!BRIDGE && !!state.household && !state.demoLive && !state.readOnly && !state.viewer && !(IS_ANDROID_APP && !HEALTH_ANDROID)); // (v494) the preview shows a made-up circle
   card.hidden = !show;
   $('more-circle-section').hidden = !show;
   if (!show) return;
   const list = $('settings-members');
   try {
-    const house = await getDoc(doc(db, 'households', state.household));
+    const house = state.demo ? { exists: () => true, data: () => ({ owner: 'demo-patient', patientName: state.patientName || 'Sam' }) } : await getDoc(doc(db, 'households', state.household));
     const owner = house.exists() ? house.data().owner : '';
-    const snap = await getDocs(hcol('members'));
-    const me = state.user ? state.user.uid : '';
+    const me = state.demo ? 'demo-patient' : state.user ? state.user.uid : '';
     const roleWord = { family: 'family', readonly: 'read only', viewer: 'medicines and treatment only' };
-    const rows = snap.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => (a.relation === 'patient' ? -1 : b.relation === 'patient' ? 1 : 0) || (a.uid === owner ? -1 : b.uid === owner ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+    const fetched = state.demo ? demoCircle().map((m) => ({ ...m })) : (await getDocs(hcol('members'))).docs.map((d) => ({ uid: d.id, ...d.data() }));
+    const rows = fetched.sort((a, b) => (a.relation === 'patient' ? -1 : b.relation === 'patient' ? 1 : 0) || (a.uid === owner ? -1 : b.uid === owner ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
     const patient = rows.find((m) => m.relation === 'patient');
     const patientName = (patient && patient.name) || (house.exists() && (house.data().patientName || house.data().name)) || '';
     if (patientName && !state.patientName) state.patientName = patientName;
     $('settings-household-name').textContent = patientName ? patientName + '\'s care circle' : 'Your care circle';
     $('more-circle-title').textContent = patientName ? patientName + '\'s care circle' : 'Your care circle';
     $('more-circle-sub').textContent = rows.length === 1 ? 'Just you so far. Invite someone' : rows.length + ' people. Invite someone, or see who is in';
-    const canRun = runsCircle(owner);
+    const canRun = state.demo || runsCircle(owner);
     $('settings-invite').hidden = !canRun;
     $('settings-invite-hint').textContent = canRun
       ? 'An invite is a link that works once and expires in a week. Family can add and change everything; read only sees everything and changes nothing; medicines and treatment only sees just that. Only the patient, and whoever set the circle up, can invite or remove people.'
@@ -2957,7 +3045,7 @@ async function syncHouseholdCard() {
       } }, 'Take charge of your circle'), h('p', { class: 'hint', text: 'Someone set this circle up for you. Take charge and only you decide who is in it; they keep full access.' }));
     }
     list.replaceChildren(...rows.map((m) => {
-      const sub = [roleWord[m.role] || m.role, m.relation === 'patient' ? 'the patient' : m.relation, m.uid === owner ? (m.relation === 'patient' ? 'runs the circle' : 'set it up') : '', m.uid === me ? 'you' : ''].filter(Boolean).join(', ');
+      const sub = [seeWords(m) || roleWord[m.role] || m.role, m.relation === 'patient' ? 'the patient' : m.relation, m.uid === owner ? (m.relation === 'patient' ? 'runs the circle' : 'set it up') : '', m.uid === me ? 'you' : ''].filter(Boolean).join(', ');
       const row = h('li', { class: 'member' }, h('div', { class: 'member-main' }, h('div', { class: 'member-name', text: m.name || 'Member' }), h('div', { class: 'member-sub', text: sub })));
       if (canRun && m.uid !== me && m.uid !== owner && !(m.relation === 'patient' && state.account.relation !== 'patient')) {
         const del = h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Remove ' + (m.name || 'this member') }, 'Remove');
@@ -2968,9 +3056,62 @@ async function syncHouseholdCard() {
         });
         row.append(del);
       }
+      /* (v494) choose what a read-only member sees */
+      if (canRun && m.uid !== me && (m.role === 'readonly' || m.role === 'viewer')) {
+        row.append(h('button', { class: 'btn btn-secondary btn-small see-link', type: 'button', onclick: () => openSeeSheet(m) }, 'Change what ' + (m.name || 'they') + ' sees'));
+      }
       return row;
     }));
+    if (canRun) { noticeJoiners(rows, me); drawInvites(rows.length); }
+    else { const w = $('settings-invites'); if (w) w.replaceChildren(); }
   } catch (e) { console.warn(e); list.replaceChildren(h('li', { class: 'muted', text: 'Could not load the members.' })); }
+}
+/* Waiting to join (v494, Mark: Hayley's invite left no trace): invites sent and not used, for the two who can invite. A link
+   still working can be shared again or cancelled; one that ran out can be made again or cleared, and drops off after 30 days. */
+const shortDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+async function drawInvites(people) {
+  const box = $('settings-invites');
+  if (!box) return;
+  let invites = [];
+  try { invites = state.demo ? (demoCircle(), state.demoInvites) : ((await bridgeCall('/invites', { what: 'list' })).invites || []); }
+  catch (e) { box.replaceChildren(); return; }
+  const waiting = invites.filter((i) => !i.ranOut).length;
+  $('more-circle-sub').textContent = (people === 1 ? 'Just you' : people + ' people') + (waiting ? ', ' + waiting + ' invite' + (waiting === 1 ? '' : 's') + ' waiting' : people === 1 ? ' so far. Invite someone' : '. Invite someone, or see who is in');
+  if (!invites.length) { box.replaceChildren(); return; }
+  const act = async (what, code, done) => {
+    try { if (state.demo) state.demoInvites = state.demoInvites.filter((i) => i.code !== code); else await bridgeCall('/invites', { what, code }); toast(done); } catch (e) { toast(e.message); }
+    drawInvites(people);
+  };
+  box.replaceChildren(h('h2', { class: 'invites-h', text: 'Waiting to join' }),
+    h('p', { class: 'hint', text: 'Invites sent but not used yet. They join the list above when they open the link.' }),
+    h('ul', { class: 'members' }, ...invites.map((i) => {
+      const what = seeWords({ role: i.role, see: i.see }) || (i.role === 'family' ? 'family' : i.role);
+      const sub = i.ranOut ? what + ', invited ' + shortDay(i.createdAt) + '. The link ran out on ' + shortDay(i.expiresAt) + ', unused.' : what + ', invited ' + shortDay(i.createdAt) + '. The link works until ' + shortDay(i.expiresAt) + '.';
+      const acts = h('div', { class: 'invite-acts' });
+      if (!i.ranOut) {
+        acts.append(h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: async () => {
+          const text = inviteWords({ from: state.name, fromRelation: state.account && state.account.relation, patientName: state.patientName, role: i.role }, 'you ') + ` Open this link, then create an account or sign in: ${i.url}`;
+          if (navigator.share) { try { await navigator.share({ title: 'Daybook invite', text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+          try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it into a message.'); } catch (e) { toast('Could not copy it. Make a new invite instead.'); }
+        } }, 'Send the link again'),
+        h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => act('cancel', i.code, 'Invite cancelled. The link no longer works.') }, 'Cancel the invite'));
+      } else {
+        acts.append(h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: () => { act('clear', i.code, 'Cleared'); openInviteSheet(); } }, 'Invite again'),
+          h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => act('clear', i.code, 'Cleared') }, 'Clear'));
+      }
+      return h('li', { class: 'member is-invite' + (i.ranOut ? ' is-ran-out' : '') }, h('div', { class: 'member-main' }, h('div', { class: 'member-name', text: i.name || 'Someone' }), h('div', { class: 'member-sub', text: sub })), acts);
+    })));
+}
+/* "Jamie has joined your care circle (read only)": once, to the two who can invite, the first time they open Daybook after someone joins */
+function noticeJoiners(rows, me) {
+  if (state.demo || !state.household) return;
+  const key = 'daybook.members.seen.' + state.household;
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { seen = null; }
+  const now = rows.map((m) => m.uid);
+  try { localStorage.setItem(key, JSON.stringify(now)); } catch (e) { /* nothing kept */ }
+  if (!Array.isArray(seen)) return; // the first look: nothing to compare with
+  rows.filter((m) => !seen.includes(m.uid) && m.uid !== me).slice(0, 2).forEach((m, i) => setTimeout(() => toast((m.name || 'Someone') + ' has joined your care circle (' + (seeWords(m) || ({ family: 'family', readonly: 'read only' })[m.role] || m.role) + ').', { label: 'OK', onClick() {} }), 400 + i * 4500));
 }
 /* Your records (v295, ROADMAP action 8): Download all the records (any member who can read them all: family and read only), and
    Delete. The patient, or whoever set the circle up, can delete the whole circle; anyone else can leave and delete their own
@@ -3198,16 +3339,28 @@ function openInviteSheet(opts = {}) {
   const relRow = h('div', { class: 'chips', role: 'group', 'aria-label': 'Who they are' });
   const chip = (label, on, onclick) => h('button', { class: 'preset' + (on ? ' is-active' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick }, label);
   const roleHint = h('p', { class: 'hint' });
-  const ROLE_HINTS = { family: 'Can add, change and delete everything.', readonly: 'Sees everything, changes nothing.', viewer: 'Sees only medicines, the treatment plan and the trend charts.' };
-  const drawRole = () => { roleRow.replaceChildren(chip('Family', role === 'family', () => { role = 'family'; drawRole(); }), chip('Read only', role === 'readonly', () => { role = 'readonly'; drawRole(); }), chip('Medicines and treatment only', role === 'viewer', () => { role = 'viewer'; drawRole(); })); roleHint.textContent = ROLE_HINTS[role]; };
+  /* (v494) Read only and Medicines and treatment only both make a read-only member, with the groups ticked below; the second
+     just starts with Medicines, Treatment and Readings */
+  const ROLE_HINTS = { family: 'Can add, change and delete everything.', readonly: 'Sees what you tick below and changes nothing.', viewer: 'Read only, with just medicines, treatment and readings ticked. Change the ticks if you like.' };
+  const ticks = seeTicks(null);
+  const seeBox = h('div', { class: 'see-box' }, h('p', { class: 'fieldlabel see-h', text: 'What they can see' }), ticks.el,
+    h('p', { class: 'hint', text: 'Reports and Trends show them only what is ticked. You can change this at any time.' }));
+  const drawRole = () => {
+    roleRow.replaceChildren(chip('Family', role === 'family', () => { role = 'family'; drawRole(); }), chip('Read only', role === 'readonly', () => { role = 'readonly'; ticks.set(null); drawRole(); }), chip('Medicines and treatment only', role === 'viewer', () => { role = 'viewer'; ticks.set(['medicines', 'treatment', 'readings']); drawRole(); }));
+    roleHint.textContent = ROLE_HINTS[role];
+    seeBox.hidden = role === 'family';
+  };
   const drawRel = () => relRow.replaceChildren(chip('A carer', relation === 'carer', () => { relation = 'carer'; drawRel(); }), chip('Family or friend', relation === '', () => { relation = ''; drawRel(); }), chip('The patient', relation === 'patient', () => { relation = 'patient'; drawRel(); }));
   drawRole(); drawRel();
   const result = h('div', { class: 'invitebox' });
   const makeBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
     if (!name.value.trim()) { missing(name, 'Their first name, please'); return; }
+    const see = role === 'family' || forPatient ? null : ticks.value();
+    if (see && !see.length) { missing(ticks.el, 'Tick at least one thing they can see.'); return; }
     makeBtn.disabled = true;
     try {
-      const inv = await bridgeCall('/invite', { name: name.value.trim(), role, relation });
+      const sendRole = role === 'viewer' ? 'readonly' : role;
+      const inv = state.demo ? demoInvite(name.value.trim(), sendRole, relation, see) : await bridgeCall('/invite', { name: name.value.trim(), role: sendRole, relation, see: see || undefined });
       const link = h('p', { class: 'mono keybox', text: inv.url });
       const share = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
         const text = inviteWords({ from: state.name, fromRelation: inv.fromRelation, patientName: inv.patientName, role }, 'you ') + ` Open this link, then create an account or sign in: ${inv.url}`;
@@ -3221,11 +3374,77 @@ function openInviteSheet(opts = {}) {
   const body = h('div', null,
     field('Their first name', name),
     forPatient ? h('p', { class: 'hint', text: 'As the patient. When they join, they are asked to agree to keeping their health information, and then the circle opens.' }) : null,
-    forPatient ? null : h('p', { class: 'hint', text: 'What they can do' }), forPatient ? null : roleRow, forPatient ? null : roleHint,
+    forPatient ? null : h('p', { class: 'hint', text: 'What they can do' }), forPatient ? null : roleRow, forPatient ? null : roleHint, forPatient ? null : seeBox,
     forPatient ? null : h('p', { class: 'hint', text: 'Who they are' }), forPatient ? null : relRow,
     makeBtn, result,
-    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Done'));
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet(); syncHouseholdCard(); } }, 'Done'));
   openSheet(forPatient ? 'Invite ' + (opts.name || 'the patient') : 'Invite someone', body);
+}
+/* (v494) the eight groups as ticks; value() is the groups ticked, or null when all eight are (sees everything) */
+function seeTicks(initial) {
+  const boxes = {};
+  const list = h('div', { class: 'see-list', role: 'group', 'aria-label': 'What they can see' });
+  SEE_GROUPS.forEach(([key, label, sub]) => {
+    const cb = h('input', { type: 'checkbox' });
+    const row = h('label', { class: 'see-row' }, cb, h('span', { class: 'see-txt' }, h('b', { text: label }), h('span', { text: sub })));
+    cb.addEventListener('change', () => { row.classList.toggle('is-off', !cb.checked); markMissing(list, false); });
+    boxes[key] = { cb, row };
+    list.append(row);
+  });
+  const set = (see) => SEE_KEYS.forEach((k) => { const on = !see || see.includes(k); boxes[k].cb.checked = on; boxes[k].row.classList.toggle('is-off', !on); });
+  set(initial);
+  return { el: list, set, value: () => { const v = SEE_KEYS.filter((k) => boxes[k].cb.checked); return v.length === SEE_KEYS.length ? null : v; } };
+}
+/* what a member sees, in words for the circle list */
+function seeWords(m) {
+  if (m.role === 'viewer') return 'medicines and treatment only';
+  if (m.role !== 'readonly') return '';
+  const see = Array.isArray(m.see) ? m.see : null;
+  if (!see) return 'read only, sees everything';
+  const off = SEE_GROUPS.filter(([k]) => !see.includes(k)).map(([, l]) => l.toLowerCase());
+  const on = SEE_GROUPS.filter(([k]) => see.includes(k)).map(([, l]) => l.toLowerCase());
+  const and = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || 'nothing');
+  return 'read only: ' + (off.length <= 3 ? 'everything except ' + and(off) : and(on));
+}
+/* Change what someone sees (v494): the patient, or whoever set the circle up, for a read-only member */
+function openSeeSheet(m) {
+  const ticks = seeTicks(m.role === 'viewer' ? ['medicines', 'treatment', 'readings'] : (Array.isArray(m.see) ? m.see : null));
+  const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+    const see = ticks.value();
+    if (see && !see.length) { missing(ticks.el, 'Tick at least one thing they can see, or remove them from the circle.'); return; }
+    save.disabled = true;
+    try {
+      if (state.demo) { const dm = (state.demoMembers || []).find((x) => x.uid === m.uid); if (dm) { dm.role = 'readonly'; dm.see = see; } }
+      else await bridgeCall('/member-see', { uid: m.uid, see: see || SEE_KEYS }, 'Could not save that just now. Try again.');
+      closeSheet({ force: true });
+      toast('Saved. ' + (m.name || 'They') + ' ' + (see ? 'now sees ' + seeWords({ role: 'readonly', see }).replace(/^read only: /, '') : 'now sees everything') + '.');
+      syncHouseholdCard();
+    } catch (e) { save.disabled = false; toast(e.message); }
+  } }, 'Save');
+  openSheet('What ' + (m.name || 'they') + ' sees', h('div', null,
+    h('p', { class: 'hint', text: 'Untick anything you would rather ' + (m.name || 'they') + ' did not see. It changes at once, everywhere, and they can never change anything.' }),
+    ticks.el, save,
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet() }, 'Cancel')));
+}
+/* the made-up preview's circle and invites, so the Guide can show all of this without a sign-in */
+function demoCircle() {
+  if (!state.demoMembers) {
+    const patient = state.patientName || 'Sam';
+    state.demoMembers = [
+      { uid: 'demo-patient', name: patient, role: 'family', relation: 'patient' },
+      { uid: 'demo-carer', name: 'Alex', role: 'family', relation: 'carer' },
+      { uid: 'demo-friend', name: 'Jamie', role: 'readonly', relation: '', see: SEE_KEYS.filter((k) => k !== 'wellbeing') }
+    ];
+    state.demoInvites = [];
+  }
+  return state.demoMembers;
+}
+function demoInvite(name, role, relation, see) {
+  demoCircle();
+  const code = 'example' + (state.demoInvites.length + 1);
+  const now = new Date();
+  state.demoInvites.unshift({ code, name, role, relation, see, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 7 * 864e5).toISOString(), ranOut: false, url: location.origin + location.pathname + '?invite=' + code });
+  return { url: state.demoInvites[0].url, fromRelation: 'patient', patientName: state.patientName || 'Sam' };
 }
 $('settings-invite').addEventListener('click', () => openInviteSheet());
 
@@ -3711,6 +3930,8 @@ function deleteEntry(id) {
     renderMeds();
     return Promise.resolve();
   }
+  /* (v494) a check-in's copy without how they feel goes with it; ids ending _morning, _evening or _carer (and a carer's id) have one */
+  if (/_(morning|evening|carer)(_[A-Za-z0-9]{20,40})?$/.test(String(id))) deleteDoc(hdoc('entries', id + '_part')).catch(() => {});
   return deleteDoc(hdoc('entries', id));
 }
 
@@ -3913,8 +4134,8 @@ async function loggedDaysIn(month) {
   if (state.demo || (state.recentFrom && month + '-01' >= state.recentFrom)) return set;
   if (!loggedMonths[month]) {
     try {
-      const snap = await getDocs(query(hcol('entries'), where('day', '>=', month + '-01'), where('day', '<=', month + '-31')));
-      loggedMonths[month] = new Set(snap.docs.map((d) => d.data().day));
+      const list = await getEntryDocs(['day', '>=', month + '-01'], ['day', '<=', month + '-31']);
+      loggedMonths[month] = new Set(list.map((d) => d.day));
     } catch (e) { console.error(e); return set; }
   }
   loggedMonths[month].forEach((d) => set.add(d));
@@ -7789,7 +8010,7 @@ async function lastWeightBefore(day) {
   if (state.demo) list = (state.recentEntries || []).filter((e) => e.type === 'weight');
   else {
     if (!weightCache || Date.now() - weightCacheAt > 300000) {
-      try { const snap = await getDocs(query(hcol('entries'), where('type', '==', 'weight'))); weightCache = snap.docs.map((d) => ({ id: d.id, ...d.data() })); weightCacheAt = Date.now(); }
+      try { weightCache = await getEntryDocs(['type', '==', 'weight']); weightCacheAt = Date.now(); }
       catch (e) { console.error(e); return null; }
     }
     list = weightCache;
@@ -7799,8 +8020,7 @@ async function lastWeightBefore(day) {
 async function loadEntriesFrom(from) {
   if (state.demo) return state.recentEntries.filter((e) => e.day >= from);
   try {
-    const snap = await getDocs(query(hcol('entries'), where('day', '>=', from)));
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return await getEntryDocs(['day', '>=', from]);
   } catch (e) { console.error(e); return null; }
 }
 
@@ -11232,8 +11452,7 @@ function moodWordsToTeam() { return Boolean(state.profile && state.profile.moodW
 async function loadQuestions() {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'question');
   try {
-    const snap = await getDocs(query(hcol('entries'), where('type', '==', 'question')));
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return await getEntryDocs(['type', '==', 'question']);
   } catch (e) { console.error(e); return []; }
 }
 
@@ -11961,8 +12180,8 @@ function renderCarerMoodRows() {
 }
 /* Open questions for the team: a live list, so the Today row can say how many are waiting */
 function watchQuestions() {
-  state.unsub.questions = onSnapshot(query(hcol('entries'), where('type', '==', 'question')), (snap) => {
-    state.questions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.unsub.questions = watchEntries([['type', '==', 'question']], (list) => {
+    state.questions = list;
     renderCheckins();
     /* an edit, answer or delete from either phone shows on an open report at once */
     if (!$('view-notes').hidden) renderNotesReport();
@@ -12400,6 +12619,16 @@ function openCheckin(slot, initialDay) {
 /* opts (v166): { quiet } saves with no toast and no "edited" stamp on a check still being filled in (Your week saves as it
    goes); { done } is written as the entry's done flag (false while unfinished; a check saved before v166 has none and counts
    as done). Returns what was written, or null when nothing changed. */
+/* (v494) the copy of a check-in an observer who may not see Wellbeing reads: everything but how they feel. Your week and the
+   carer's mood rows are how they feel, so they have none. */
+const PART_SLOTS = ['morning', 'evening', 'carer'];
+const WELLBEING_KEYS = ['mood', 'moodNote', 'lookingForward', 'wb', 'journal', 'goodThing', 'noticed'];
+function checkinPart(data) {
+  const part = {};
+  Object.keys(data).forEach((k) => { if (!WELLBEING_KEYS.includes(k) && !/^mood/i.test(k)) part[k] = data[k]; });
+  part.type = 'checkinpart';
+  return part;
+}
 async function saveCheckin(slot, day, answers, existing, opts = {}) {
   const id = existing && existing.id ? existing.id : checkinId(day, slot); // v386: an old carer check-in keeps its own id
   const today = todayStr();
@@ -12446,6 +12675,10 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
       updatedAt: serverTimestamp(),
       ...(existing && !inProgress ? { editedAt: serverTimestamp() } : {})
     });
+    if (PART_SLOTS.includes(slot)) {
+      try { await setDoc(hdoc('entries', id + '_part'), { ...checkinPart(data), at: Timestamp.fromDate(at), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); }
+      catch (e) { console.warn('check-in copy', e); } // never stops the check-in itself
+    }
     if (Object.keys(mirror).length) await setDoc(hdoc('days', day), { ...mirror, updatedBy: state.name, updatedAt: serverTimestamp() }, { merge: true });
     if ('sidefx' in data) { try { await syncFxEntries(slot, day, data.sidefx, at, data.addedBy); } catch (e) { console.error(e); toast('Check-in saved, but the side effects could not be filed'); } }
     state.cycleFetched = 0;
@@ -12590,7 +12823,7 @@ async function loadFlareExtra() {
   const results = await loadResults().catch(() => []);
   let calls = (state.recentEntries || []).filter((e) => e.type === 'call');
   if (!state.demo) {
-    try { const snap = await getDocs(query(hcol('entries'), where('type', '==', 'call'))); calls = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }
+    try { calls = await getEntryDocs(['type', '==', 'call']); }
     catch (e) { console.error(e); }
   }
   flareExtra = { at: Date.now(), results, calls };
@@ -12855,8 +13088,7 @@ function sortResults(list) { return list.slice().sort((a, b) => a.day.localeComp
 /* Every result the circle has recorded, oldest first; the preview reads its own list */
 async function loadResults() {
   if (state.demo) return sortResults((state.recentEntries || []).filter((e) => e.type === 'result'));
-  const snap = await getDocs(query(hcol('entries'), where('type', '==', 'result')));
-  return sortResults(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  return sortResults(await getEntryDocs(['type', '==', 'result']));
 }
 function resultsByTest(list) {
   const groups = new Map();
@@ -13518,8 +13750,7 @@ function symptomLevel(e) { return (e.what || 'Symptom') + (e.grade != null && FX
 /* Every side effect ever logged (a symptom with a cause), one single-field query like the dose history */
 async function loadSideEffects() {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'symptom' && causeOf(e));
-  const snap = await getDocs(query(hcol('entries'), where('type', '==', 'symptom')));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => causeOf(e));
+  return (await getEntryDocs(['type', '==', 'symptom'])).filter((e) => causeOf(e));
 }
 /* The rows for a list of side effects, newest first: "Sickness 6/10", the cause, the day and the words; tap for options */
 function sideEffectRows(list, showCause) {
@@ -13541,8 +13772,7 @@ function logSideEffect(cause) {
 }
 async function loadMedDoses(m) {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'med' && e.medId === m.id);
-  const snap = await getDocs(query(hcol('entries'), where('type', '==', 'med'), where('medId', '==', m.id)));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return getEntryDocs(['type', '==', 'med'], ['medId', '==', m.id]);
 }
 /* ---------- Mood and wellbeing (v155, rebuilt v156) ----------
    Mark, before a therapy session (12 October 2026): a report like the others, for a therapist, counsellor or GP.
@@ -14462,8 +14692,7 @@ function openMedHistoryList() {
    amount. Doses given in hospital with no medicine on the list are grouped by name at the end. */
 async function loadAllMedDoses() {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'med');
-  const snap = await getDocs(query(hcol('entries'), where('type', '==', 'med')));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return getEntryDocs(['type', '==', 'med']);
 }
 function buildMedsReport(doses, sideFx = []) {
   const today = todayStr();
@@ -17764,6 +17993,7 @@ async function saveRecording(q, blob, mime, seconds) {
 }
 async function loadRecordings(questionId) {
   if (state.demo) return state.demoRecordings.filter((r) => r.questionId === questionId || (r.questionIds || []).includes(questionId)).sort((a, b) => entryDate(a) - entryDate(b));
+  if (!seesCol('recordings')) return []; // (v494)
   /* a question's own recordings, then any appointment recording with an answer marked for it
      (two single-field queries, no composite index) */
   const [own, appts] = await Promise.all([
@@ -17805,6 +18035,7 @@ async function saveAppointmentRecording(blob, mime, seconds, marks) {
 async function loadAppointmentRecordings(from, to) {
   let list;
   if (state.demo) list = state.demoRecordings.filter((r) => r.kind === 'appointment');
+  else if (!seesCol('recordings')) list = []; // (v494)
   else {
     const snap = await getDocs(query(hcol('recordings'), where('kind', '==', 'appointment')));
     list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -18519,8 +18750,7 @@ async function cycleEntries() {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'checkin' && e.day >= from);
   if (state.cycleEntries && state.cycleFrom === from && Date.now() - state.cycleFetched < 60000) return state.cycleEntries;
   try {
-    const snap = await getDocs(query(hcol('entries'), where('type', '==', 'checkin')));
-    state.cycleEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => e.day >= from);
+    state.cycleEntries = (await getEntryDocs(['type', '==', 'checkin'])).filter((e) => e.day >= from);
     state.cycleFrom = from;
     state.cycleFetched = Date.now();
     return state.cycleEntries;

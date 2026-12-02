@@ -2890,3 +2890,22 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 /* v491: Choose a new password (?reset=CODE) sits over everything until it is saved or closed */
 .reset-screen { position: fixed; inset: 0; z-index: 950; overflow-y: auto; }
 .reset-title { font-family: var(--font-head); font-weight: 600; font-size: 22px; margin: var(--s-3) 0 var(--s-1); text-align: center; }
+
+/* v494: choosing what an observer sees, and invites waiting to join */
+.see-box { margin-top: var(--s-2); }
+.see-h { font-weight: 600; margin: var(--s-3) 0 0; }
+.see-list { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); }
+.see-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-sunken); border: 1px solid transparent; cursor: pointer; min-height: 48px; }
+.see-row input { width: 26px; height: 26px; flex: none; margin: 2px 0 0; accent-color: var(--teal); }
+.see-txt { min-width: 0; }
+.see-txt b { display: block; font-weight: 600; }
+.see-txt span { display: block; font-size: 15px; color: var(--text-secondary); }
+.see-row.is-off { background: transparent; border: 1px dashed var(--border-subtle); }
+.see-list.is-missing { background: var(--warn-bg); border: 2px solid var(--warn-border); border-radius: var(--r-sm); padding: var(--s-2); }
+.member .see-link { width: 100%; margin: 0; }
+.invites-h { font-family: var(--font-head); font-weight: 600; font-size: 20px; margin: var(--s-4) 0 0; }
+.member.is-invite { background: transparent; border: 1px dashed var(--text-muted); }
+.member.is-invite.is-ran-out { border-color: var(--border-subtle); }
+.invite-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); width: 100%; }
+.invite-acts .btn { margin: 0; flex: 1 1 140px; }
+.see-off { display: none !important; }
