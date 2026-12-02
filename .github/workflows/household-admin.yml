@@ -29,6 +29,7 @@ on:
           - dose-use-check
           - dose-use
           - authority-checked
+          - members-check
       code:
         description: "Beta code to make or switch off (beta-code): letters and digits, e.g. WARD1"
         required: false

@@ -208,6 +208,21 @@ if (action === 'create') {
   if (!c || fieldString(c, 'status') !== 'authority') { console.error('That circle has no legal authority recorded.'); process.exit(1); }
   await fs.merge('households/' + hid, { consent: { mapValue: { fields: { ...c, authorityChecked: { booleanValue: true }, authorityCheckedAt: ts() } } } });
   console.log(`Authority marked as checked for household ${hid}`);
+} else if (action === 'members-check') {
+  /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
+     the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
+  const hid = env('HOUSEHOLD_ID');
+  if (!hid) { console.error('HOUSEHOLD_ID is required (from list)'); process.exit(1); }
+  await household(hid);
+  const ms = await fs.list(`households/${hid}/members`);
+  for (const m of ms) {
+    const by = fieldString(m.fields, 'addedBy');
+    const how = by === 'workflow' ? 'added by the admin tool' : by === 'sign-up' ? 'made the circle at sign-up' : by === 'invite' ? 'joined with an invite' : by ? 'joined with an invite or request from ' + hidden(by) : 'no record of how';
+    const at = m.fields.addedAt && m.fields.addedAt.timestampValue ? m.fields.addedAt.timestampValue.slice(0, 10) : 'no date';
+    const ptr = await fs.get('users/' + m.id);
+    const inUse = ptr && fieldString(ptr, 'household') === hid ? 'this circle is the one in use' : 'another circle is in use on this sign-in';
+    console.log(`   ${hidden(m.id)}  ${fieldString(m.fields, 'role')}${fieldString(m.fields, 'relation') ? ', ' + fieldString(m.fields, 'relation') : ''}  ${how}, ${at}; has a name: ${fieldString(m.fields, 'name') ? 'yes' : 'no'}; ${inUse}`);
+  }
 } else if (action === 'list') {
   const hs = await fs.list('households');
   for (const h of hs) {
@@ -219,6 +234,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }
