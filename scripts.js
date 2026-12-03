@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '496';
+const APP_VERSION = '497';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4731,6 +4731,10 @@ $('feedback-row').addEventListener('click', () => openFeedbackSheet());
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-03', items: [
+    { tag: 'improved', text: 'Notes for the team no longer says Steady. It says Within the fixed lines and names what had nothing past them, and the weight chart gives the change itself, up or down so many kg.' },
+    { tag: 'fixed', text: 'Notes for the team opens again when you track two or more things of your own.' }
+  ] },
   { id: '2026-12-02', items: [
     { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
     { tag: 'new', text: 'Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.' },
@@ -9722,7 +9726,7 @@ function twoPageCharts(entries, days) {
   let wLo = wv.length ? Math.floor(Math.min(...wv) - 1) : 70, wHi = wv.length ? Math.ceil(Math.max(...wv) + 1) : 80;
   if (wHi - wLo < 4) { const extra = 4 - (wHi - wLo); wLo -= Math.floor(extra / 2); wHi += Math.ceil(extra / 2); }
   const wStep = Math.max(1, Math.round((wHi - wLo) / 4));
-  charts.push({ key: 'weight', title: 'Weight (kg)', stat: !wv.length ? 'No readings' : wGain ? 'Up ' + wGain.up.toFixed(1) + ' kg in ' + plural(Math.max(1, dayGap(wGain.a.day, wGain.b.day)), 'day') : wDrop >= 2 ? 'Down ' + wDrop.toFixed(1) + ' kg' : 'Steady', tone: !wv.length ? '' : toneOf(wDrop >= 4, wDrop >= 2 || !!wGain),
+  charts.push({ key: 'weight', title: 'Weight (kg)', stat: !wv.length ? 'No readings' : wGain ? 'Up ' + wGain.up.toFixed(1) + ' kg in ' + plural(Math.max(1, dayGap(wGain.a.day, wGain.b.day)), 'day') : wSorted.length < 2 ? 'One reading' : Math.abs(wDrop) < 0.05 ? 'No change' : (wDrop > 0 ? 'Down ' : 'Up ') + Math.abs(wDrop).toFixed(1) + ' kg', tone: !wv.length ? '' : toneOf(wDrop >= 4, wDrop >= 2 || !!wGain),
     min: wLo, max: wHi, ticks: [wLo + wStep, wLo + 2 * wStep, wLo + 3 * wStep].filter((t) => t < wHi), series: [{ d: wt, c: ink }] });
 
   const nights = entries.filter((e) => e.type === 'sleep' && Number(e.value) > 0);
@@ -9765,7 +9769,7 @@ function twoPageCharts(entries, days) {
   const moodBetween = days.map((d) => { const l = entries.filter((e) => e.type === 'mood' && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value)); return l.length ? Math.min(...l) : null; });
   const moodBetweenN = entries.filter((e) => e.type === 'mood' && days.includes(e.day)).length;
   const lowMood = days.filter((d, i) => (state.days[d] && state.days[d].mood && state.days[d].mood <= 2) || moodScores[i].some((v) => v <= 4));
-  charts.push({ key: 'mood', title: 'Mood (1 to 10)', stat: !vals(moodDay).length && !lowMood.length ? 'No scores' : lowMood.length ? 'Low on ' + plural(lowMood.length, 'day') : 'Steady',
+  charts.push({ key: 'mood', title: 'Mood (1 to 10)', stat: !vals(moodDay).length && !lowMood.length ? 'No scores' : lowMood.length ? 'Low on ' + plural(lowMood.length, 'day') : 'No low days',
     tone: !vals(moodDay).length && !lowMood.length ? '' : lowMood.length ? 'amber' : 'green', min: 0, max: 10, ticks: [0, 5, 10],
     series: [{ d: moodDay, c: teal }].concat(moodBetweenN ? [{ d: moodBetween, c: REPORT_WARM, hollow: true }] : []),
     legend: [{ c: teal, t: moodBetweenN ? "The day's average, every score" : "The day's check-in average", line: true }].concat(moodBetweenN ? [{ c: REPORT_WARM, t: 'Lowest between check-ins', ring: true }] : []) });
@@ -10266,9 +10270,9 @@ function buildTwoPage(n) {
   const tiles = twoPageTiles(entries, from, to, facts);
   const { meds, hospital } = twoPageMeds(entries, from, to);
   const fxLog = afterTreatmentLog(entries, from, to);
-  /* Steady: the areas outside the tiles that the app's checks did not flag */
+  /* Within the fixed lines (v497, was Steady): the areas outside the tiles with nothing past the app's fixed lines */
   const fine = (report.glance.fine || []).filter((t) => !/^(temperature|heart rate|blood pressure|oxygen|pain|sleep|eating|mood)$/i.test(t));
-  const steady = fine.length ? capFirst(joinAnd(fine)) + (fine.length === 1 ? ' showed' : ' showed') + ' no flags in the app\'s checks.' : null;
+  const steady = fine.length ? capFirst(joinAnd(fine)) + ' had nothing past the app\'s fixed lines.' : null; // v497: named as a fact, not "Steady" (the review: no reassurance)
   const qs = report.questions.map((q) => ({ team: q.teamLabel, text: capFirst(fixMedWords((ai && ai.questions[q.id]) || q.text).trim()), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   /* the latest symptom comes from the records themselves, with or without the Assistant's tidy-up (v447): the words as written */
   const latestRaw = latestSymptom(entries, report, to);
@@ -11839,7 +11843,7 @@ function trackSeries(entries, from, to) {
 }
 /* each tracked thing over a period, from its tile and the patient's evening check-ins: one plain line each, never judged */
 function ownTally(entries, from, to) {
-  return trackSeries(entries, from, to).map((t) => [t.id, t]).sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)).map(([, t]) => {
+  return trackSeries(entries, from, to).map((t) => { // v497: already in the tiles' order (a stray sort here named an undefined `order` and stopped the report with two or more)
     const n = t.list.length, days = plural(n, 'day') + ' answered';
     const yesDays = t.kind === 'yesno' ? t.list.filter((x) => x.v).map((x) => x.day) : [];
     if (t.kind === 'yesno') { const y = yesDays.length; return { name: t.name, text: `${t.name}: yes on ${y} of ${days}${y && y <= 12 ? ' (' + listDays(yesDays) + ')' : ''}.`, short: `${t.name}: yes on ${y} of ${plural(n, 'day')}${y && y <= 12 ? ' (' + listDays(yesDays) + ')' : ''}` }; }
@@ -14033,7 +14037,7 @@ function buildMoodReport(n) {
   ];
   const chart = { mood: daysFull.map((d) => d.mood), pain: daysFull.map((d) => d.pain), sleep: daysFull.map((d) => d.sleep), sessions: daysFull.map((d, i) => (d.session ? i : -1)).filter((i) => i >= 0),
     hospital: daysFull.map((d, i) => (d.hospital ? i : -1)).filter((i) => i >= 0), low: daysFull.map((d, i) => (lowDays.includes(d) ? i : -1)).filter((i) => i >= 0),
-    stat: !scored.length ? 'No scores' : lowDays.length ? 'Low on ' + plural(lowDays.length, 'day') : 'Steady', tone: !scored.length ? '' : lowDays.length ? 'amber' : 'green' };
+    stat: !scored.length ? 'No scores' : lowDays.length ? 'Low on ' + plural(lowDays.length, 'day') : 'No low days', tone: !scored.length ? '' : lowDays.length ? 'amber' : 'green' };
   const dayLabels = days.map((d, i) => (days.length > 31 || i === 0 || i === days.length - 1 || parseDay(d).getDate() === 1 ? rDay(d) : String(parseDay(d).getDate())));
   /* the weeks: seven-day blocks counted back from the last day, as the other reports */
   const wkChecks = entries.filter((e) => e.type === 'checkin' && e.slot === 'week');

@@ -1,7 +1,7 @@
 /* The Notes for the team report (since v117), from the approved design
    (clinical-summary-report.html, October 2026). reportHtml(R) turns the data the app prepares
    (buildTwoPage() in scripts.js) into a complete A4 HTML document: page 1 the latest new symptom,
-   eight tiles, the medicines strip, Steady and the questions with room to write; page 2 the
+   eight tiles, the medicines strip, Within the fixed lines and the questions with room to write; page 2 the
    charts and the weekly cards. Nothing in here works anything out from the readings: every
    number arrives in R already calculated. fitReport() writes it into an iframe and checks that the
    pages fit. Since v236 nothing is ever cut short or left out: what page 1 or page 2 cannot hold
@@ -395,7 +395,7 @@ export function reportHtml(R) {
   if (R.results) strip.push(`<div data-sec="Results"><b>Results, as the team gave them.</b> ${esc(R.results)}</div>`);
   if (R.flares) strip.push(`<div data-sec="Flares and steroids"><b>Flares and steroids.</b> ${esc(R.flares)}</div>`);
   if (R.own) strip.push(`<div data-sec="Things tracked"><b>Things tracked.</b> ${esc(R.own)}</div>`);
-  if (R.steady) strip.push(`<div class="steady" data-sec="Steady"><b>Steady.</b> ${esc(R.steady)}</div>`);
+  if (R.steady) strip.push(`<div class="steady" data-sec="Steady"><b>Within the fixed lines.</b> ${esc(R.steady)}</div>`);
   const qs = R.questions.map((q, i) => questionHtml({ ...q, i: i + 1, lines: R.lines }, false));
   /* No "Other points from today" card since v272 (Mark: not needed); an odd last question takes the full width */
   if (qs.length % 2) qs[qs.length - 1] = qs[qs.length - 1].replace('class="q"', 'class="q wide"');
