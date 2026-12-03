@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '499';
+const APP_VERSION = '500';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4746,16 +4746,17 @@ $('feedback-row').addEventListener('click', () => openFeedbackSheet());
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  /* 2 December's items folded in here (v500) so the phone build's store notes cover everything since build v491 */
   { id: '2026-12-03', items: [
-    { tag: 'improved', text: 'Notes for the team no longer says Steady. It says Within the fixed lines and names what had nothing past them, and the weight chart gives the change itself, up or down so many kg.' },
-    { tag: 'fixed', text: 'Notes for the team opens again when you track two or more things of your own.' }
-  ] },
-  { id: '2026-12-02', items: [
     { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
     { tag: 'new', text: 'Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.' },
+    { tag: 'improved', text: 'The check-ins follow your tiles. Hide a tile on Today, Pain or Sleep, say, and the morning and evening check-ins stop asking about it. Choose tiles is on Today and in Settings.' },
+    { tag: 'improved', text: 'Notes for the team no longer says Steady. It says Within the fixed lines and names what had nothing past them, and the weight chart gives the change itself, up or down so many kg.' },
+    { tag: 'improved', text: 'The mood marks on the Treatment calendar are seen only by those in your circle who may see Wellbeing.' },
     { tag: 'improved', text: 'The name at the top of the screen is the patient\'s name.' },
     { tag: 'improved', text: 'The Guide has a new topic, Who sees what in your circle.' },
-    { tag: 'improved', text: 'The check-ins follow your tiles. Hide a tile on Today, Pain or Sleep, say, and the morning and evening check-ins stop asking about it. Choose tiles is on Today and in Settings.' }
+    { tag: 'improved', text: 'The privacy page and terms are updated, dated 3 December 2026.' },
+    { tag: 'fixed', text: 'Notes for the team opens again when you track two or more things of your own.' }
   ] },
   { id: '2026-11-28', items: [
     { tag: 'fixed', text: 'Forgotten your password now sends Daybook\'s own email. Its link opens a screen to choose a new password and signs you straight in.' }

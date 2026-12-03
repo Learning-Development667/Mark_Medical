@@ -5,7 +5,14 @@ New
 - Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.
 
 Improved
+- The check-ins follow your tiles. Hide a tile on Today, Pain or Sleep, say, and the morning and evening check-ins stop asking about it. Choose tiles is on Today and in Settings.
+- Notes for the team no longer says Steady. It says Within the fixed lines and names what had nothing past them, and the weight chart gives the change itself, up or down so many kg.
+- The mood marks on the Treatment calendar are seen only by those in your circle who may see Wellbeing.
 - The name at the top of the screen is the patient's name.
 - The Guide has a new topic, Who sees what in your circle.
+- The privacy page and terms are updated, dated 3 December 2026.
+
+Fixed
+- Notes for the team opens again when you track two or more things of your own.
 
 You are welcome to use Daybook for real. It is still in Beta, so keep your own copy of anything vital. Anything confusing or broken, tell us through Provide feedback under More, Help and what's new.
