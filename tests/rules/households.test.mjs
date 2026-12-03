@@ -7,7 +7,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where } from 'firebase/firestore';
 
 const A = 'houseA', B = 'houseB';
-const MARK = 'uid-mark', SHELLEY = 'uid-shelley', HAYLEY = 'uid-hayley', VIV = 'uid-viv', JANE = 'uid-jane', SAM = 'uid-sam', OLLIE = 'uid-ollie';
+const MARK = 'uid-mark', SHELLEY = 'uid-shelley', HAYLEY = 'uid-hayley', VIV = 'uid-viv', JANE = 'uid-jane', SAM = 'uid-sam', OLLIE = 'uid-ollie', PIP = 'uid-pip';
 let env;
 
 before(async () => {
@@ -31,9 +31,11 @@ beforeEach(async () => {
     await put(`households/${A}/members/${VIV}`, { name: 'Viv', role: 'viewer', relation: '' });
     /* (v494) a read-only member with chosen groups: medicines, treatment, pain and symptoms; no wellbeing, food, notes or letters */
     await put(`households/${A}/members/${OLLIE}`, { name: 'Ollie', role: 'readonly', relation: '', see: ['medicines', 'treatment', 'pain'], seeTypes: ['med', 'pain', 'symptom', 'bowel', 'track', 'checkinpart'], seeCols: ['medicines', 'days'] });
+    /* (v498) one who may see Wellbeing only: the day's mood mark is theirs to read, the treatment is not */
+    await put(`households/${A}/members/${PIP}`, { name: 'Pip', role: 'readonly', relation: '', see: ['wellbeing'], seeTypes: ['mood'], seeCols: ['daymood'] });
     await put(`households/${B}`, { name: 'Jane', owner: JANE });
     await put(`households/${B}/members/${JANE}`, { name: 'Jane', role: 'family', relation: 'patient' });
-    for (const [uid, hid] of [[MARK, A], [SHELLEY, A], [HAYLEY, A], [VIV, A], [OLLIE, A], [JANE, B]]) await put(`users/${uid}`, { household: hid });
+    for (const [uid, hid] of [[MARK, A], [SHELLEY, A], [HAYLEY, A], [VIV, A], [OLLIE, A], [PIP, A], [JANE, B]]) await put(`users/${uid}`, { household: hid });
     await put(`users/${SAM}`, { household: 'nowhere' });
     await put(`households/${A}/entries/e-med`, { type: 'med', day: '2026-09-29', medName: 'Creon', addedBy: 'Mark' });
     await put(`households/${A}/entries/e-food`, { type: 'food', day: '2026-09-29', note: 'Toast', addedBy: 'Mark' });
@@ -44,7 +46,8 @@ beforeEach(async () => {
     await put(`households/${A}/documents/d1`, { title: 'Clinic letter', docDate: '2026-09-20', kind: 'text', text: 'Hello' });
     await put(`households/${A}/documents/d1/pages/1`, { data: 'abc', width: 1, height: 1 });
     await put(`households/${A}/profile/main`, { calls: [] });
-    await put(`households/${A}/days/2026-09-29`, { chemo: true, mood: 4 });
+    await put(`households/${A}/days/2026-09-29`, { chemo: true });
+    await put(`households/${A}/daymood/2026-09-29`, { mood: 4 });
     await put(`households/${A}/exercise/2026-09-29`, { day: '2026-09-29', steps: 1200 });
     await put(`households/${A}/meals/meal1`, { name: 'Porridge' });
     await put(`households/${A}/nutrition/2026-09-29`, { kcal: 1800 });
@@ -193,6 +196,23 @@ test('a read-only member with chosen groups sees only those, and the check-in wi
   /* everyone else is unchanged: Hayley, read only with no choices made, still sees everything */
   await assertSucceeds(read(HAYLEY, `households/${A}/entries/2026-09-29_morning`));
   await assertSucceeds(read(HAYLEY, `households/${A}/meals/meal1`));
+});
+
+test("the day's mood mark follows Wellbeing, never Treatment (v498)", async () => {
+  await assertFails(read(OLLIE, `households/${A}/daymood/2026-09-29`));
+  await assertFails(list(OLLIE, `households/${A}/daymood`));
+  await assertFails(read(VIV, `households/${A}/daymood/2026-09-29`));
+  await assertSucceeds(read(PIP, `households/${A}/daymood/2026-09-29`));
+  await assertSucceeds(list(PIP, `households/${A}/daymood`));
+  await assertFails(read(PIP, `households/${A}/days/2026-09-29`));
+  await assertSucceeds(read(HAYLEY, `households/${A}/daymood/2026-09-29`));
+  await assertSucceeds(read(SHELLEY, `households/${A}/daymood/2026-09-29`));
+  await assertSucceeds(write(MARK, `households/${A}/daymood/2026-09-30`, { mood: 3 }));
+  await assertFails(write(MARK, `households/${A}/daymood/2026-10-01`, { mood: 6 }));
+  await assertFails(write(MARK, `households/${A}/daymood/2026-10-01`, { mood: 3, note: 'low' }));
+  await assertFails(write(HAYLEY, `households/${A}/daymood/2026-10-01`, { mood: 3 }));
+  await assertFails(write(PIP, `households/${A}/daymood/2026-10-01`, { mood: 3 }));
+  await assertFails(read(JANE, `households/${A}/daymood/2026-09-29`));
 });
 
 test("a check-in's copy without how they feel belongs to whoever filled it in (v494)", async () => {

@@ -234,6 +234,36 @@ if (action === 'create') {
     made += docs.length;
   }
   console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'}: ${made} check-in copies ${apply ? 'made' : 'to make'}, ${had} already there, ${skipped} with nothing but how they feel (Your week, the carer's mood rows)`);
+} else if (action === 'daymood-check' || action === 'daymood-move') {
+  /* (v498, the website review) the calendar's day mood mark moves from days/{day}.mood, which a member limited to Treatment
+     may read, to daymood/{day}, which only those who may see Wellbeing read; and a member already given Wellbeing gets the
+     new collection in seeCols. Run once after v498; the app writes daymood from then on. Counts only. HOUSEHOLD_ID limits it. */
+  const apply = action === 'daymood-move';
+  const only = env('HOUSEHOLD_ID');
+  const hs = only ? [{ id: only }] : await fs.list('households', { namesOnly: true });
+  let moved = 0, members = 0;
+  for (const hh of hs) {
+    const days = await fs.list(`households/${hh.id}/days`);
+    const docs = [], strip = [];
+    for (const d of days) {
+      const m = d.fields.mood;
+      if (!m) continue;
+      const v = Math.round(Number(m.integerValue != null ? m.integerValue : m.doubleValue));
+      if (v >= 1 && v <= 5) docs.push({ path: `households/${hh.id}/daymood/${d.id}`, fields: { mood: { integerValue: String(v) }, updatedAt: ts() } });
+      strip.push(`households/${hh.id}/days/${d.id}`);
+    }
+    if (apply && docs.length) await fs.putMany(docs);
+    if (apply) for (const path of strip) await fs.unset(path, ['mood']);
+    moved += strip.length;
+    const ms = await fs.list(`households/${hh.id}/members`);
+    for (const m of ms) {
+      const arr = (k) => (m.fields[k] && m.fields[k].arrayValue && m.fields[k].arrayValue.values || []).map((x) => x.stringValue);
+      if (!m.fields.seeCols || !arr('see').includes('wellbeing') || arr('seeCols').includes('daymood')) continue;
+      members++;
+      if (apply) await fs.merge(`households/${hh.id}/members/${m.id}`, { seeCols: { arrayValue: { values: [...arr('seeCols'), 'daymood'].map((c) => str(c)) } } });
+    }
+  }
+  console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'}: ${moved} day mood mark${moved === 1 ? '' : 's'} ${apply ? 'moved' : 'to move'}, ${members} member${members === 1 ? '' : 's'} given Wellbeing ${apply ? 'given' : 'to give'} the new collection`);
 } else if (action === 'members-check') {
   /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
      the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
@@ -260,6 +290,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, checkin-parts-check, checkin-parts, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, checkin-parts-check, checkin-parts, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }

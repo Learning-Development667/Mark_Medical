@@ -154,11 +154,22 @@ service cloud.firestore {
         allow write: if isFamily(hid);
       }
 
-      // Treatment plan: one document per calendar day (session, done, mood, one good thing)
+      // Treatment plan: one document per calendar day (session, done; mood moved to daymood in v498, one good thing to the check-in in v434)
       match /days/{dayId} {
         allow read: if seesCol(hid, 'days') || isViewer(hid);
         allow delete: if isFamily(hid);
         allow create, update: if isFamily(hid) && notWaiting(hid);
+      }
+
+      // (v498, the website review) the day's mood mark, 1 to 5, mirrored from the patient's check-in for the calendar and the
+      // reports. Its own collection so it follows Wellbeing: a member limited to Treatment reads days/{day}, never this.
+      // Not for the medicines-and-treatment viewer either.
+      match /daymood/{dayId} {
+        allow read: if seesCol(hid, 'daymood');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid)
+          && request.resource.data.keys().hasOnly(['mood', 'updatedAt'])
+          && request.resource.data.mood is int && request.resource.data.mood >= 1 && request.resource.data.mood <= 5;
       }
 
       // Exercise: one document per day (steps, which programme items were done, workouts)

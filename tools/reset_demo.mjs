@@ -61,7 +61,7 @@ async function deleteAll(names) {
    pre-v75 top-level layout too. Subcollections first (document pages, recording parts), then the
    collections. users is left alone: the guest's record, if any. */
 let total = 0;
-const COLLECTIONS = ['entries', 'medicines', 'documents', 'recordings', 'profile', 'days', 'cheers', 'exercise', 'meals', 'nutrition', 'bridge', 'pushSubs', 'reminders', 'private'];
+const COLLECTIONS = ['entries', 'medicines', 'documents', 'recordings', 'profile', 'days', 'daymood', 'cheers', 'exercise', 'meals', 'nutrition', 'bridge', 'pushSubs', 'reminders', 'private'];
 for (const prefix of ['households/demo/', '']) {
   for (const [parent, sub] of [['documents', 'pages'], ['recordings', 'parts']]) {
     for (const name of await listNames(prefix + parent)) {

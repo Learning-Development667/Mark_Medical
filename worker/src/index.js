@@ -1003,7 +1003,7 @@ const SEE_GROUPS = {
   readings: { types: ['temp', 'vitals', 'weight', 'sleep', 'nap', 'exercise'], cols: ['exercise'] },
   pain: { types: ['pain', 'symptom', 'bowel', 'track', 'checkinpart'], cols: [] },
   food: { types: ['food', 'drink'], cols: ['meals', 'nutrition'] },
-  wellbeing: { types: ['mood'], cols: [] },
+  wellbeing: { types: ['mood'], cols: ['daymood'] }, // v498: the calendar's day mood mark
   notes: { types: ['note', 'question', 'call', 'sent'], cols: ['recordings'] },
   letters: { types: ['result'], cols: ['documents'] }
 };

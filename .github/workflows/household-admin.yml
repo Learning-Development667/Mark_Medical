@@ -32,6 +32,8 @@ on:
           - members-check
           - checkin-parts-check
           - checkin-parts
+          - daymood-check
+          - daymood-move
       code:
         description: "Beta code to make or switch off (beta-code): letters and digits, e.g. WARD1"
         required: false

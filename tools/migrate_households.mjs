@@ -14,7 +14,7 @@
    Environment: FIREBASE_SERVICE_ACCOUNT, ACTION, HOUSEHOLD_ID?, HOUSEHOLD_NAME?, BRIDGE_KEY?, CONFIRM? */
 import { loadServiceAccount, connect, str, ts, fieldString, newId, sha256Hex } from './lib/firestore_rest.mjs';
 
-const COLLECTIONS = ['entries', 'medicines', 'documents', 'recordings', 'profile', 'days', 'exercise', 'meals', 'nutrition', 'pushSubs', 'reminders'];
+const COLLECTIONS = ['entries', 'medicines', 'documents', 'recordings', 'profile', 'days', 'daymood', 'exercise', 'meals', 'nutrition', 'pushSubs', 'reminders'];
 const SUBS = { documents: 'pages', recordings: 'parts' };
 const BIG = new Set(['pages', 'parts']); // up to 900 KB each: list them in small pages
 

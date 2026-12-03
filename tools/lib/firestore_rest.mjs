@@ -67,6 +67,12 @@ export async function connect(sa) {
       const res = await fetch(`${base}/${path}?${mask}`, { method: 'PATCH', headers, body: JSON.stringify({ fields }) });
       if (!res.ok) throw new Error(`Merge ${path} failed: ${res.status} ${await res.text()}`);
     },
+    /* (v498) take fields off a document that exists, leaving the rest */
+    async unset(path, keys) {
+      const mask = keys.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+      const res = await fetch(`${base}/${path}?${mask}&currentDocument.exists=true`, { method: 'PATCH', headers, body: JSON.stringify({ fields: {} }) });
+      if (!res.ok) throw new Error(`Unset ${path} failed: ${res.status} ${await res.text()}`);
+    },
     /* Copy whole documents in batches, keeping under Firestore's 10 MB request limit (document pages are big) */
     async putMany(docs) {
       let batch = [], bytes = 0;
