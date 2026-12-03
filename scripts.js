@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '497';
+const APP_VERSION = '498';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -916,6 +916,7 @@ const state = {
   docsReturn: 'more',
   reportReturn: 'vitals',
   days: {},
+  dayMood: {},
   exercise: {},
   nutrition: {},
   exerciseDay: todayStr(),
@@ -1678,7 +1679,7 @@ async function topUpDemo() {
   const fixture = buildDemoFixture();
   const writes = [];
   fixture.entries.filter((e) => e.type === 'checkin').forEach((e) => { const { id, ...data } = e; writes.push(['entries', id, data]); });
-  Object.entries(fixture.days).forEach(([k, d]) => { if (d.chemo) writes.push(['days', k, d]); });
+  Object.entries(fixture.days).forEach(([k, d]) => { const { mood, ...rest } = d; if (d.chemo) writes.push(['days', k, rest]); if (mood) writes.push(['daymood', k, { mood }]); });
   await writeDemo(writes);
 }
 async function seedDemoIfEmpty() {
@@ -1689,7 +1690,7 @@ async function seedDemoIfEmpty() {
   DEMO_MEDICINES.forEach((m, i) => { const { id, ...data } = m; writes.push(['medicines', id, { ...data, active: true, order: i + 1 }]); });
   fixture.entries.forEach((e) => { const { id, ...data } = e; writes.push(['entries', id, data]); });
   fixture.documents.forEach((d) => { const { id, ...data } = d; writes.push(['documents', id, { ...data, pageCount: 0 }]); });
-  Object.entries(fixture.days).forEach(([k, d]) => writes.push(['days', k, d]));
+  Object.entries(fixture.days).forEach(([k, d]) => { const { mood, ...rest } = d; writes.push(['days', k, rest]); if (mood) writes.push(['daymood', k, { mood }]); });
   Object.entries(fixture.exercise).forEach(([k, d]) => writes.push(['exercise', k, { ...d, addedBy: 'Mark' }]));
   fixture.meals.forEach((m) => { const { id, ...data } = m; writes.push(['meals', id, data]); });
   writes.push(['profile', 'main', fixture.profile]);
@@ -1764,6 +1765,7 @@ async function startData() {
   watchDay();
   if (seesCol('days')) watchDays();
   if (state.viewer) return; // Meds, Chemo (via watchDays above) and Trends only, nothing else, no writes
+  if (seesCol('daymood')) watchDayMood();
   if (seesCol('documents')) watchDocuments();
   watchProfile();
   if (seesCol('exercise')) watchExercise();
@@ -2338,6 +2340,7 @@ function startDemoData(pack) {
   state.demoPages = {};
   state.demoRecordings = [];
   state.days = fixture.days;
+  state.dayMood = Object.fromEntries(Object.entries(fixture.days).filter(([, d]) => d.mood).map(([k, d]) => [k, d.mood]));
   state.exercise = fixture.exercise;
   state.profile = fixture.profile;
   state.meals = fixture.meals;
@@ -2405,6 +2408,9 @@ function applySeeToReports() {
 }
 function seesType(t) { return !state.seeTypes || state.seeTypes.includes(t); }
 function seesCol(c) { return !state.seeCols || state.seeCols.includes(c); }
+/* (v498, the website review) the day's mood mark (1 to 5) lives in daymood/{day}, readable only by those who may see
+   Wellbeing; days/{day} keeps the treatment, which a member limited to Treatment may read */
+function dayMoodOf(day) { return (state.dayMood && state.dayMood[day]) || null; }
 function seesGroup(g) { return !state.seeTypes || (state.see ? state.see.includes(g) : g === 'medicines' || g === 'treatment' || g === 'readings'); }
 /* filters are [field, op, value] triples; null when this sign-in may not read that kind of entry at all */
 function entryQuery(filters, noIndex) {
@@ -3228,7 +3234,7 @@ async function exportRecords() {
     const read = async (...path) => (await getDocs(hcol(...path))).docs.map((d) => ({ id: d.id, ...plain(d.data()) }));
     const safe = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'untitled';
     const counts = {};
-    for (const c of ['entries', 'medicines', 'profile', 'days', 'exercise', 'meals', 'nutrition']) {
+    for (const c of ['entries', 'medicines', 'profile', 'days', 'daymood', 'exercise', 'meals', 'nutrition']) {
       const rows = await read(c); counts[c] = rows.length;
       zip.file('records/' + c + '.json', JSON.stringify(rows, null, 2));
       if (c === 'entries') {
@@ -3826,6 +3832,15 @@ function watchDays() {
     state.days = days;
     renderChemo();
     renderMeds();
+  }, (e) => console.error(e));
+}
+
+function watchDayMood() {
+  state.unsub.dayMood = onSnapshot(hcol('daymood'), (snap) => {
+    const m = {};
+    snap.docs.forEach((d) => { const v = Number(d.data().mood); if (v >= 1 && v <= 5) m[d.id] = v; });
+    state.dayMood = m;
+    renderChemo();
   }, (e) => console.error(e));
 }
 
@@ -9768,7 +9783,7 @@ function twoPageCharts(entries, days) {
   const moodDay = moodScores.map((l) => (l.length ? Math.round(l.reduce((t, v) => t + v, 0) / l.length * 10) / 10 : null));
   const moodBetween = days.map((d) => { const l = entries.filter((e) => e.type === 'mood' && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value)); return l.length ? Math.min(...l) : null; });
   const moodBetweenN = entries.filter((e) => e.type === 'mood' && days.includes(e.day)).length;
-  const lowMood = days.filter((d, i) => (state.days[d] && state.days[d].mood && state.days[d].mood <= 2) || moodScores[i].some((v) => v <= 4));
+  const lowMood = days.filter((d, i) => (dayMoodOf(d) && dayMoodOf(d) <= 2) || moodScores[i].some((v) => v <= 4));
   charts.push({ key: 'mood', title: 'Mood (1 to 10)', stat: !vals(moodDay).length && !lowMood.length ? 'No scores' : lowMood.length ? 'Low on ' + plural(lowMood.length, 'day') : 'No low days',
     tone: !vals(moodDay).length && !lowMood.length ? '' : lowMood.length ? 'amber' : 'green', min: 0, max: 10, ticks: [0, 5, 10],
     series: [{ d: moodDay, c: teal }].concat(moodBetweenN ? [{ d: moodBetween, c: REPORT_WARM, hollow: true }] : []),
@@ -11355,9 +11370,9 @@ function summaryRows(entries, from, to) {
 
   /* v306: a Mood tile reading of 4 or under between the check-ins makes a low day too */
   const moodReads = entries.filter((e) => e.type === 'mood' && e.day >= from && e.day <= to && e.value != null);
-  const moodDays = [...new Set(Object.keys(state.days).filter((d) => d >= from && d <= to && state.days[d].mood).concat(moodReads.map((e) => e.day)))].sort();
+  const moodDays = [...new Set(Object.keys(state.dayMood || {}).filter((d) => d >= from && d <= to).concat(moodReads.map((e) => e.day)))].sort();
   if (moodDays.length) {
-    const low = moodDays.filter((d) => (state.days[d] && state.days[d].mood && state.days[d].mood <= 2) || moodReads.some((e) => e.day === d && Number(e.value) <= 4));
+    const low = moodDays.filter((d) => (dayMoodOf(d) && dayMoodOf(d) <= 2) || moodReads.some((e) => e.day === d && Number(e.value) <= 4));
     if (low.length) push('amber', 'Mood', `Mood rough or low on ${plural(low.length, 'day')} of the ${moodDays.length} recorded: ${listDays(low)}.`, low.length === 1 ? `a low mood day on ${fmtDayShort(low[0])}` : null, `Mood low on ${plural(low.length, 'day')}`);
     else fine.push('mood');
   }
@@ -11658,7 +11673,7 @@ async function renderNotesReport() {
 /* Stored in entries as {day}_{slot} (type "checkin", one field per      */
 /* answer; a skipped slider is null, skipped text is ""), so a day and    */
 /* slot can only ever have one document and reopening edits it. Mood is   */
-/* mirrored to days/{day}.mood (1 to 5) so the Chemo calendar, the report */
+/* mirrored to daymood/{day}.mood (1 to 5, v498; days/{day} until then) so the calendar, the report */
 /* and the flags keep working unchanged.                                  */
 /* ------------------------------------------------------------------ */
 
@@ -12688,7 +12703,7 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
     state.recentEntries.push(entry);
     sortEntries(state.recentEntries);
     state.dayEntries = state.recentEntries.filter((e) => e.day === state.selectedDay);
-    if (Object.keys(mirror).length) state.days[day] = { ...(state.days[day] || {}), ...mirror };
+    if (mirror.mood) state.dayMood = { ...(state.dayMood || {}), [day]: mirror.mood };
     if ('sidefx' in data) await syncFxEntries(slot, day, data.sidefx, at, data.addedBy);
     renderToday(); renderChemo();
     if (!$('view-vitals').hidden) renderVitals();
@@ -12707,7 +12722,7 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
       try { await setDoc(hdoc('entries', id + '_part'), { ...checkinPart(data), at: Timestamp.fromDate(at), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); }
       catch (e) { console.warn('check-in copy', e); } // never stops the check-in itself
     }
-    if (Object.keys(mirror).length) await setDoc(hdoc('days', day), { ...mirror, updatedBy: state.name, updatedAt: serverTimestamp() }, { merge: true });
+    if (mirror.mood) await setDoc(hdoc('daymood', day), { mood: mirror.mood, updatedAt: serverTimestamp() }, { merge: true }); // v498: never on days/{day}
     if ('sidefx' in data) { try { await syncFxEntries(slot, day, data.sidefx, at, data.addedBy); } catch (e) { console.error(e); toast('Check-in saved, but the side effects could not be filed'); } }
     state.cycleFetched = 0;
     if (!$('view-chemo').hidden) renderChemo();
@@ -18856,11 +18871,11 @@ function renderCalendar() {
       info.chemo && ci && ci.session ? cycleWords(ci).toLowerCase() : null, !info.chemo && ci && ci.rest ? 'rest week of cycle ' + ci.index : null,
       steroids.length ? 'on a steroid course (' + steroids.map((m) => m.name).join(', ') + ')' : null,
       info.flare ? 'flare day' : null,
-      info.mood ? 'mood ' + MOODS[info.mood - 1].label : null].filter(Boolean).join(', ');
+      dayMoodOf(key) ? 'mood ' + MOODS[dayMoodOf(key) - 1].label : null].filter(Boolean).join(', ');
     cells.push(h('button', { class: cls.join(' '), type: 'button', 'aria-label': label, style: info.chemo ? '--laser-delay:-' + (Math.random() * 1.8).toFixed(2) + 's' : null, disabled: state.viewer, onclick: () => openDaySheet(key) },
       info.chemo ? h('span', { class: 'cal-type' + (type.letter.length > 1 ? ' is-long' : ''), 'aria-hidden': 'true', text: type.letter }) : null,
       h('span', { class: 'cal-num', text: String(d) }),
-      info.mood ? moodMark(info.mood) : null
+      dayMoodOf(key) ? moodMark(dayMoodOf(key)) : null
     ));
   }
   $('cal-grid').replaceChildren(...cells);
@@ -18951,7 +18966,7 @@ function openDaySheet(key) {
   if (state.readOnly) {
     const chemoStatus = info.chemo ? treatmentOf(info).label + (info.chemoDone ? ' session, done' : info.notGiven ? ' session, not given' + (info.notGivenWhy ? ': ' + info.notGivenWhy : '') : ' session planned') : 'No treatment session this day';
     const good = dayGoodWords(key, info);
-    const moodInfo = info.mood ? 'Mood that day: ' + MOODS[info.mood - 1].label.toLowerCase() + (good ? '. ' + good + (/[.!?]$/.test(good.trim()) ? '' : '.') : '.') : '';
+    const moodInfo = dayMoodOf(key) ? 'Mood that day: ' + MOODS[dayMoodOf(key) - 1].label.toLowerCase() + (good ? '. ' + good + (/[.!?]$/.test(good.trim()) ? '' : '.') : '.') : '';
     openSheet(fmtDayLong(key), h('div', null,
       h('p', { text: chemoStatus }),
       moodInfo ? h('p', { class: 'hint', text: moodInfo }) : null,
@@ -19021,7 +19036,7 @@ function openDaySheet(key) {
   const moveBtn = h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => openMoveSheet(key) }, 'Move to another day');
 
   const good = dayGoodWords(key, info);
-  const moodInfo = info.mood ? 'Mood that day: ' + MOODS[info.mood - 1].label.toLowerCase() + (good ? '. ' + good + (/[.!?]$/.test(good.trim()) ? '' : '.') : '.') : '';
+  const moodInfo = dayMoodOf(key) ? 'Mood that day: ' + MOODS[dayMoodOf(key) - 1].label.toLowerCase() + (good ? '. ' + good + (/[.!?]$/.test(good.trim()) ? '' : '.') : '.') : '';
   const cbFlare = h('input', { type: 'checkbox', checked: !!info.flare });
   /* v382 (review item 22): flare days for Something else too (lupus, RA, MS flare); the flare sheet itself stays Crohn's own */
   const flareRow = packOn('ibd') || packOn('general') || info.flare ? h('label', { class: 'check' }, cbFlare, h('span', { text: 'A flare day' })) : null;
