@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '498';
+const APP_VERSION = '499';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4709,7 +4709,7 @@ document.querySelectorAll('.qa').forEach((b) => b.addEventListener('click', () =
    preview or the shared demo. The sheet: eight questions about getting started until sent once from this phone (no clock on
    them: Mark, 12 October 2026, "the feedback shouldn't be timed"), then a box with Tap to speak, a picture from Photos, and
    two ways out: Save for later (kept on this phone, daybook.feedback.draft.{uid}, added to next time) or Send to Mark.
-   Everything sent goes through the bridge (POST /feedback) to a collection only Mark reads, with the screen, the version and
+   Everything sent goes through the bridge (POST /feedback) to a collection the operator reads (and the company inbox, by Resend), with the screen, the version and
    the phone, and Mark's phone gets a push. What this phone has sent is kept in localStorage only; nothing is written to the household. */
 const FEEDBACK_EMAIL = 'support@mymedicaldaybook.co.uk';
 const FIRST_DAY_QUESTIONS = [
@@ -4939,7 +4939,7 @@ function openFeedbackSheet() {
     } catch (e) { toast(e.message || 'Could not send. Try again in a moment.'); }
   };
   const saveDraft = (patch) => { const d = { ...fbRead('draft', {}), ...patch, at: Date.now() }; for (const k of Object.keys(d)) if (d[k] == null || d[k] === '' || (Array.isArray(d[k]) && !d[k].length)) delete d[k]; fbWrite('draft', Object.keys(d).length > 1 ? d : null); renderFeedbackRow(); };
-  body.append(h('p', { class: 'hint', text: 'Anything confusing, wrong or not what you expected. Mark reads every one. Nothing here reaches your care team.' }));
+  body.append(h('p', { class: 'hint', text: 'Anything confusing, wrong or not what you expected. It goes to the Mark 1 Apps inbox, where every one is read. Nothing here reaches your care team.' }));
   /* the getting-started questions, until sent once from this phone; no clock on them */
   if (!fbRead('survey', null)) {
     const was = draft.answers || {};
