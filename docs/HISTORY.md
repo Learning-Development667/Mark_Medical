@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v501: Edit vitals shows the temperature (4 December 2026)
+Mark: "when i click edit vitals, temperature is never in them". A temperature and the vitals saved with it are two entries (`temp`, `vitals`), and since v105 editing one showed only its own boxes. `openAdd('vitals', editEntry)` now finds the partner, the nearest entry of the other kind on the same day within ten minutes (`partner`, from `state.recentEntries`), and shows both blocks filled in; the sheet is always "Edit vitals". `getData` returns `{ _ops }`: each reading is changed, removed when its boxes are emptied, or added at the sheet's date and time when there was none; both empty is refused in place. The note stays with the entry opened, or moves to the one kept. The save handler's edit branch runs the ops (`updateEntry`, `deleteEntry`, `addEntry`). Weight still has its own edit. Test: scratchpad `t/v501.cjs`, cancer 390 light and Crohn's 320 dark.
+
 ### v500: What's new folded for the phone build (3 December 2026)
 The 2 December batch is folded into 3 December's, new first, with two more lines (the calendar's mood marks follow Wellbeing, v498; the privacy page and terms, v499), so `tools/release_notes.mjs`, which reads only the newest batch, gives TestFlight and Google Play everything since build v491. The 26 and 28 November batches were already in v491. No code change.
 

@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '500';
+const APP_VERSION = '501';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4747,6 +4747,9 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   /* 2 December's items folded in here (v500) so the phone build's store notes cover everything since build v491 */
+  { id: '2026-12-04', items: [
+    { tag: 'fixed', text: 'Editing your vitals now shows the temperature saved with them, and editing a temperature shows the vitals, so you can change either. Empty the temperature box to remove a temperature logged by mistake.' }
+  ] },
   { id: '2026-12-03', items: [
     { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
     { tag: 'new', text: 'Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.' },
@@ -6697,20 +6700,34 @@ function openAdd(type, editEntry, preset) {
       weightBlock.hidden = !!w;
     };
     dateIn.addEventListener('change', syncWeightDay);
-    if (editing === 'temp') { temp.value = Number(editEntry.value).toFixed(1); tUpdate(); }
-    if (editing === 'vitals') {
-      if (editEntry.heartRate) hr.value = String(editEntry.heartRate);
-      if (editEntry.systolic) sys.value = String(editEntry.systolic);
-      if (editEntry.diastolic) dia.value = String(editEntry.diastolic);
-      if (editEntry.oxygen) o2.value = String(editEntry.oxygen);
-      if (editEntry.peakFlow) pf.value = String(editEntry.peakFlow);
+    /* (v501, Mark: "when i click edit vitals, temperature is never in them") a temperature and the vitals saved with it are
+       two entries; editing either now shows both, the other found as the nearest reading of the other kind within ten
+       minutes on the same day. Clearing one set of boxes removes that reading; filling an empty one adds it at the same time. */
+    const partner = editing ? (() => {
+      const other = editing === 'temp' ? 'vitals' : 'temp';
+      const t = entryDate(editEntry).getTime();
+      let best = null, gap = 10 * 60000 + 1;
+      for (const x of state.recentEntries) {
+        if (x.type !== other || x.id === editEntry.id || (editEntry.day && x.day !== editEntry.day)) continue;
+        const g = Math.abs(entryDate(x).getTime() - t);
+        if (g < gap) { best = x; gap = g; }
+      }
+      return best;
+    })() : null;
+    const tempE = editing === 'temp' ? editEntry : editing ? partner : null;
+    const vitalsE = editing === 'vitals' ? editEntry : editing ? partner : null;
+    if (tempE) { temp.value = Number(tempE.value).toFixed(1); tUpdate(); }
+    if (vitalsE) {
+      if (vitalsE.heartRate) hr.value = String(vitalsE.heartRate);
+      if (vitalsE.systolic) sys.value = String(vitalsE.systolic);
+      if (vitalsE.diastolic) dia.value = String(vitalsE.diastolic);
+      if (vitalsE.oxygen) o2.value = String(vitalsE.oxygen);
+      if (vitalsE.peakFlow) pf.value = String(vitalsE.peakFlow);
     }
-    tempBlock.hidden = editing === 'vitals';
-    vitalsBlock.hidden = editing === 'temp';
     weightBlock.hidden = !!editing;
     syncWeightDay();
     body.append(
-      h('p', { class: 'hint', text: editing ? 'Change what was saved, then Save changes. To remove the reading, use Delete in the entry menu instead.' : 'Fill in whichever readings you have. At least one is needed to save.' }),
+      h('p', { class: 'hint', text: editing ? 'Change what was saved, then Save changes. Empty the temperature, or the other boxes, to remove that reading.' : 'Fill in whichever readings you have. At least one is needed to save.' }),
       tempBlock, vitalsBlock, weightDone, weightBlock,
       h('div', { class: 'field-row' }, field('Date', dateIn), field('Time', time)),
       field('Note', note)
@@ -6735,16 +6752,22 @@ function openAdd(type, editEntry, preset) {
         return missing(bad.el, `Could not read the ${bad.name} "${shown}". Type just the number${like}.`, CHECK);
       }
       const val = (name) => boxes.find((b) => b.name === name).value;
-      if (editing === 'temp') {
-        if (val('temperature') == null) { missing(temp, 'Type the temperature, or use Delete to remove the reading'); return { hold: true }; }
-        return [{ type: 'temp', value: Math.round(val('temperature') * 10) / 10, note: noteV }];
-      }
-      if (editing === 'vitals') {
+      if (editing) {
+        /* (v501) both readings at once: each is changed, removed (its boxes emptied) or added (boxes filled where there was none) */
         if ((val('systolic') != null) !== (val('diastolic') != null)) return missing(val('systolic') == null ? sys : dia, 'Blood pressure needs both numbers, systolic and diastolic');
         const r = (n) => (val(n) != null ? Math.round(val(n)) : null);
-        const one = { type: 'vitals', note: noteV, heartRate: r('heart rate'), systolic: r('systolic'), diastolic: r('diastolic'), oxygen: r('oxygen'), peakFlow: r('peak flow') };
-        if (one.heartRate == null && one.systolic == null && one.oxygen == null && one.peakFlow == null) { missing(hr, 'Type at least one reading, or use Delete to remove it'); return { hold: true }; }
-        return [one];
+        const t = val('temperature') != null ? { type: 'temp', value: Math.round(val('temperature') * 10) / 10 } : null;
+        let v = { type: 'vitals', heartRate: r('heart rate'), systolic: r('systolic'), diastolic: r('diastolic'), oxygen: r('oxygen'), peakFlow: r('peak flow') };
+        if (v.heartRate == null && v.systolic == null && v.oxygen == null && v.peakFlow == null) v = null;
+        if (!t && !v) { missing(temp, 'Type at least one reading, or use Delete in the entry menu to remove it'); return { hold: true }; }
+        /* the note stays with the entry that was opened, or moves to the one that is kept */
+        const keep = editing === 'temp' ? (t ? 'temp' : 'vitals') : (v ? 'vitals' : 'temp');
+        if (t && keep === 'temp') t.note = noteV;
+        if (v && keep === 'vitals') v.note = noteV;
+        const ops = [];
+        if (tempE || t) ops.push({ id: tempE ? tempE.id : null, data: t });
+        if (vitalsE || v) ops.push({ id: vitalsE ? vitalsE.id : null, data: v });
+        return { _ops: ops };
       }
       const out = [];
       if (val('temperature') != null) out.push({ type: 'temp', value: Math.round(val('temperature') * 10) / 10, note: noteV });
@@ -6775,6 +6798,18 @@ function openAdd(type, editEntry, preset) {
     const list = Array.isArray(data) ? data : [data];
     const after = list.map((d) => { const f = d._remember; delete d._remember; return f; }).filter(Boolean);
     if (editId) closeSheet({ force: true });
+    if (editId && list[0]._ops) {
+      /* (v501) the temperature and the vitals saved with it, changed, removed or added together, at the sheet's date and time */
+      try {
+        for (const op of list[0]._ops) {
+          if (op.id && !op.data) await deleteEntry(op.id);
+          else if (op.id) await updateEntry(op.id, { ...op.data, at, ...(dateIn ? { day: saveDay } : {}) });
+          else if (op.data) await addEntry({ ...op.data, note: op.data.note || '', at });
+        }
+        toast(titles[type] + ' updated');
+      } catch (e) { console.error(e); toast('Could not save'); }
+      return;
+    }
     if (editId) {
       delete list[0]._id;
       try {
@@ -6825,7 +6860,7 @@ function openAdd(type, editEntry, preset) {
   if (onSaveReady) onSaveReady(save);
   body.dataset.draft = editId || 'new';
   if (!editId && (type === 'note' || type === 'question' || type === 'vitals')) body.dataset.reopen = type;
-  openSheet(editId && type === 'vitals' ? (editEntry.type === 'temp' ? 'Edit temperature' : 'Edit vitals') : editId && type === 'pain' ? 'Edit pain' : editId && type === 'mood' ? 'Edit mood' : titles[type], body);
+  openSheet(editId && type === 'vitals' ? 'Edit vitals' : editId && type === 'pain' ? 'Edit pain' : editId && type === 'mood' ? 'Edit mood' : titles[type], body);
   if (foodGuard) state.sheetGuard = foodGuard;
 }
 
