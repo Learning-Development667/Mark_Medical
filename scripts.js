@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '501';
+const APP_VERSION = '502';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -240,6 +240,19 @@ function weightEntry(initialKg) {
 function entryDate(e) { return e.at && typeof e.at.toDate === 'function' ? e.at.toDate() : new Date(); }
 function hoursAgo(d) { return (Date.now() - d.getTime()) / 36e5; }
 
+/* v502 (Mark, from Spence's Interface for an App): after a save, the thing that changed shows it. The row just added or
+   changed and the At a glance tile whose number moved glow softly in teal for about a second, so the eye lands on the
+   change without reading; the toast still says it in words. Off under reduced motion. */
+const justChanged = new Map(); // entry id -> when it was saved
+let lastSaveAt = 0;
+function noteChanged(id) { lastSaveAt = Date.now(); if (id) justChanged.set(String(id), lastSaveAt); }
+function wasJustChanged(id) { const t = justChanged.get(String(id)); if (t === undefined) return false; justChanged.delete(String(id)); return Date.now() - t < 8000; }
+function glow(el) {
+  if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return el;
+  el.classList.remove('is-glow'); void el.offsetWidth; el.classList.add('is-glow');
+  setTimeout(() => el.classList.remove('is-glow'), 1600);
+  return el;
+}
 /* Counts a tile value up on first paint and eases between values after that.
    Repaints instantly when the value has not changed, and under reduced motion. */
 function countTo(el, target, opts) {
@@ -247,10 +260,12 @@ function countTo(el, target, opts) {
   const fmt = o.format || ((n) => n.toFixed(o.decimals));
   const paint = (n) => { el.replaceChildren(fmt(n)); if (o.unit) el.append(h('small', { text: o.unit })); };
   const prev = el.dataset.count === undefined ? 0 : Number(el.dataset.count);
-  const same = el.dataset.painted === '1' && prev === target;
+  const was = el.dataset.painted === '1';
+  const same = was && prev === target;
   el.dataset.count = String(target);
   el.dataset.painted = '1';
   if (same || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { paint(target); return; }
+  if (was && Date.now() - lastSaveAt < 4000) glow(el.closest('.tile')); // v502
   if (el._raf) cancelAnimationFrame(el._raf);
   const start = performance.now();
   const ease = (t) => 1 - Math.pow(1 - t, 3);
@@ -3896,6 +3911,7 @@ async function addEntry(data, fixedId) {
   };
   if (state.demo) {
     const id = fixedId || fakeId('entry');
+    noteChanged(id);
     state.recentEntries.push({ id, ...entry });
     sortEntries(state.recentEntries);
     state.dayEntries = state.recentEntries.filter((e) => e.day === state.selectedDay);
@@ -3907,6 +3923,7 @@ async function addEntry(data, fixedId) {
   const ref = fixedId ? hdoc('entries', fixedId) : doc(hcol('entries'));
   /* Offline, a write waits on the phone and goes when the signal is back; it only fails when the database refuses it
      (or the data cannot be written at all, which throws at once). Either way say so: a save is never lost silently (v259). */
+  noteChanged(ref.id);
   try { setDoc(ref, entry).catch((e) => { console.error(e); toast('Not saved (' + errText(e) + '). Please add it again.'); }); }
   catch (e) { console.error(e); toast('Not saved (' + errText(e) + '). Please try again.'); return null; }
   return remember(ref.id);
@@ -3917,6 +3934,7 @@ async function updateEntry(id, data) {
   const at = data.at instanceof Date ? data.at : null;
   const fields = { ...data };
   delete fields.at;
+  noteChanged(id);
   if (state.demo) {
     const e = state.recentEntries.find((x) => x.id === id);
     if (e) { Object.assign(e, fields); if (at) e.at = demoTs(at); }
@@ -3938,6 +3956,7 @@ function deleteEntry(id) {
   if (water) deleteEntry(water.id);
   const fdrink = foodDrinkOf(id); // and a food drunk goes with its drink (v288)
   if (fdrink) deleteEntry(fdrink.id);
+  noteChanged(null); // the tiles that change glow; the row has gone
   if (state.demo) {
     state.recentEntries = state.recentEntries.filter((e) => e.id !== id);
     state.dayEntries = state.dayEntries.filter((e) => e.id !== id);
@@ -4342,6 +4361,7 @@ function renderToday() {
   list.replaceChildren(...shown.map((e) => {
     const el = renderEntry(e);
     const id = e.id || (e.type + ':' + entryDate(e).getTime());
+    if (e.id && wasJustChanged(e.id)) glow(el);
     return seenIds.entries.has(id) ? el : markNew(el, seenIds.entries, id, fresh++);
   }));
   $('timeline-empty').hidden = shown.length > 0;
@@ -4746,6 +4766,9 @@ $('feedback-row').addEventListener('click', () => openFeedbackSheet());
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-05', items: [
+    { tag: 'improved', text: 'After you save, the entry you added or changed, and any tile at the top of Today whose number moved, glows softly for a moment, so you can see where it went. It stays still if your phone is set to reduce motion.' }
+  ] },
   /* 2 December's items folded in here (v500) so the phone build's store notes cover everything since build v491 */
   { id: '2026-12-04', items: [
     { tag: 'fixed', text: 'Editing your vitals now shows the temperature saved with them, and editing a temperature shows the vitals, so you can change either. Empty the temperature box to remove a temperature logged by mistake.' }
