@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=502">
+  <link rel="stylesheet" href="styles.css?v=503">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -605,9 +605,9 @@
 
         <div id="chemo-docs-section">
           <h2 class="section-title">Plan documents</h2>
-          <button id="chemo-doc-add" class="btn btn-secondary btn-block" type="button">Add the treatment plan</button>
+          <button id="chemo-doc-add" class="btn btn-secondary btn-block" type="button">Add a plan, schedule or letter</button>
           <ul id="chemo-docs" class="doclist"></ul>
-          <p id="chemo-docs-empty" class="empty" data-art="doc" hidden>No plan uploaded yet. Add it here when you get it, then get a plain English explanation from Daybook Assistant.</p>
+          <p id="chemo-docs-empty" class="empty" data-art="doc" hidden>No plan added yet. Add it here when you get it: Daybook Assistant can put its dates on your calendar and explain it in plain English.</p>
         </div>
       </section>
 
@@ -688,6 +688,7 @@
           <div id="doc-pages" class="pages"></div>
           <pre id="doc-text" class="doctext" hidden></pre>
           <button id="doc-save-file" class="btn btn-tint tint-warm btn-block" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save to my files</button>
+          <button id="doc-dates" class="btn btn-secondary btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-party"/></svg>Put its dates on my calendar</button>
           <button id="doc-edit" class="btn btn-link" type="button">Edit title, date or category</button>
           <p id="doc-auto-hint" class="hint" hidden>Kept up to date by Daybook from your answered questions. To take one off, reopen the question from its "..." menu on Today.</p>
           <div id="doc-explain-block">
@@ -1425,6 +1426,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=502"></script>
+  <script type="module" src="scripts.js?v=503"></script>
 </body>
 </html>

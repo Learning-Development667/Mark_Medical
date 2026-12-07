@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '502';
+const APP_VERSION = '503';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4766,6 +4766,9 @@ $('feedback-row').addEventListener('click', () => openFeedbackSheet());
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-07', items: [
+    { tag: 'improved', text: 'Adding a plan, schedule or letter on Treatment now asks what you want to do: put its dates on your calendar, keep it to read, or both. A plan you already saved has Put its dates on my calendar too.' }
+  ] },
   { id: '2026-12-05', items: [
     { tag: 'improved', text: 'After you save, the entry you added or changed, and any tile at the top of Today whose number moved, glows softly for a moment, so you can see where it went. It stays still if your phone is set to reduce motion.' }
   ] },
@@ -17680,7 +17683,7 @@ $('doc-edit').addEventListener('click', () => {
   openSheet('Edit details', body);
 });
 $('docs-back').addEventListener('click', () => showTab(state.docsReturn || 'more'));
-$('chemo-doc-add').addEventListener('click', () => openAddDocument('chemo'));
+$('chemo-doc-add').addEventListener('click', openTreatDocChoice);
 
 function docItem(d, i) {
   return markNew(docItemEl(d), seenIds.docs, d.id, i || 0);
@@ -17737,7 +17740,8 @@ $('meds-doc-add').addEventListener('click', () => openAddDocument('exemption'));
 /* One-screen add: choose photos or a PDF, give a title and date, paste the AI app's
    summary (smart-filling title, date and explanation when it is in the Care Log
    block format), then save the document and its pages together in one batch. */
-function openAddDocument(category) {
+function openAddDocument(category, opts) {
+  const thenDates = !!(opts && opts.thenDates); // v503: Both, from the Treatment choice
   let staged = null; // { kind: 'images', pages: [{data,width,height}] } once files are processed
 
   const fileInput = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', multiple: true, style: 'display:none' });
@@ -17809,6 +17813,8 @@ function openAddDocument(category) {
         text: (staged && staged.text) || ''
       });
       setSaveProgress('Saved', 1);
+      const read = staged && ((staged.pages && staged.pages.length) || staged.text) ? staged : null;
+      if (thenDates && read) { setTimeout(() => { toast('Document saved'); readSessionsFrom(async () => read, openSessionsFromPhoto, () => {}); }, 400); return; }
       setTimeout(() => { closeSheet(); toast('Document saved'); }, 400);
     } catch (e) {
       console.error(e);
@@ -17968,6 +17974,8 @@ async function openDocument(id) {
   $('doc-explanation').value = d.explanation || '';
   $('doc-explanation').readOnly = state.readOnly;
   $('doc-explain').hidden = !explainAvailable();
+  /* v503: a plan saved under Treatment can still put its dates on the calendar, for anyone who kept it expecting that */
+  $('doc-dates').hidden = !(d.category === 'chemo' && explainAvailable() && !state.readOnly && !state.viewer);
   /* a Questions answered document is kept by Daybook: no explanation, no editing, no deleting here */
   const auto = d.category === 'answers';
   $('doc-explain-block').hidden = auto;
@@ -18598,6 +18606,17 @@ $('doc-save-file').addEventListener('click', () => {
 
 /* Explain in Daybook: the letter (text or page photos) goes to the bridge, the reply lands in
    the explanation box and is saved, so one tap does the whole job; the box stays editable. */
+$('doc-dates').addEventListener('click', () => {
+  const d = currentDocRecord(), cur = state.currentDoc;
+  if (!d || !cur) return;
+  readSessionsFrom(async () => {
+    if (d.kind === 'text') return { pages: [], text: d.text || '' };
+    if (cur.loading) await cur.loading;
+    const pages = await Promise.all((cur.pages || []).slice(0, 4).map(async (p) => ({ data: await shrinkPage(p.data) })));
+    if (!pages.length) throw new Error('The pages could not be loaded. Try again in a moment.');
+    return { pages, text: '' };
+  }, openSessionsFromPhoto, () => {});
+});
 $('doc-explain').addEventListener('click', async () => {
   const d = currentDocRecord();
   if (!d || !explainAvailable()) return;
@@ -19347,21 +19366,47 @@ function readSessionsPhoto(onRead, onCancel) {
     const files = Array.from(input.files || []);
     input.remove();
     if (!files.length) { onCancel(); return; }
-    const status = h('p', { class: 'hint', role: 'status', text: 'Reading the dates, about half a minute' });
-    openSheet('Reading the dates', h('div', null, status, h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet(); onCancel(); } }, 'Cancel')));
-    try {
-      const read = await processFiles(files.slice(0, 4), (label) => { status.textContent = label; });
-      status.textContent = 'Reading the dates, about half a minute';
-      const reply = await bridgeExplain(read.pages.length ? { kind: 'sessions', pages: read.pages.slice(0, 4).map((pg) => pg.data) } : { kind: 'sessions', text: read.text || '' });
-      let t = String(reply.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-      const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) t = t.slice(a, b + 1);
-      let d = {}; try { d = JSON.parse(t); } catch (e) { d = {}; }
-      const days = [...new Set((Array.isArray(d.days) ? d.days : []).map((x) => String(x || '').trim()).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(parseDay(x))))].sort().slice(0, 60);
-      if (!days.length) { toast('Could not read any dates in that. Add them by hand instead.'); onCancel(); return; }
-      onRead({ days, kind: TREATMENTS.some((x) => x.key === d.kind) ? d.kind : null, name: d.name == null ? '' : String(d.name).trim().slice(0, 60), from: d.from == null ? '' : String(d.from).trim().slice(0, 80) });
-    } catch (e) { console.warn(e); toast(e.message || 'Could not read the dates'); onCancel(); }
+    readSessionsFrom((say) => processFiles(files.slice(0, 4), say), onRead, onCancel);
   });
   openPicker(input);
+}
+/* v503: the reading itself, from pages already in hand as well as from a file just picked (a document saved under Treatment,
+   or one added with "Both"). getRead(say) returns processFiles' shape, { pages: [{ data }], text }. */
+async function readSessionsFrom(getRead, onRead, onCancel) {
+  let stopped = false;
+  const status = h('p', { class: 'hint', role: 'status', text: 'Reading the dates, about half a minute' });
+  openSheet('Reading the dates', h('div', null, status, h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { stopped = true; closeSheet(); onCancel(); } }, 'Cancel')));
+  try {
+    const read = await getRead((label) => { status.textContent = label; });
+    if (stopped) return;
+    status.textContent = 'Reading the dates, about half a minute';
+    const reply = await bridgeExplain(read.pages && read.pages.length ? { kind: 'sessions', pages: read.pages.slice(0, 4).map((pg) => pg.data) } : { kind: 'sessions', text: read.text || '' });
+    if (stopped) return;
+    let t = String(reply.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) t = t.slice(a, b + 1);
+    let d = {}; try { d = JSON.parse(t); } catch (e) { d = {}; }
+    const days = [...new Set((Array.isArray(d.days) ? d.days : []).map((x) => String(x || '').trim()).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(parseDay(x))))].sort().slice(0, 60);
+    if (!days.length) { closeSheet({ force: true }); toast('Could not read any dates in that. Add them by hand instead.'); onCancel(); return; }
+    onRead({ days, kind: TREATMENTS.some((x) => x.key === d.kind) ? d.kind : null, name: d.name == null ? '' : String(d.name).trim().slice(0, 60), from: d.from == null ? '' : String(d.from).trim().slice(0, 80) });
+  } catch (e) { console.warn(e); if (stopped) return; closeSheet({ force: true }); toast(e.message || 'Could not read the dates'); onCancel(); }
+}
+/* v503 (Mark, 7 December 2026: "I added my schedule to the treatment page. I was expecting it to update my calendar", then
+   "give the option to choose what it is you're trying to do"): Add to Treatment first asks what the paper is for. The
+   calendar and Both need Daybook Assistant; without it the button goes straight to adding the document, as before. */
+function openTreatDocChoice() {
+  if (!explainAvailable()) { openAddDocument('chemo'); return; }
+  const row = (name, title, sub, go) => h('button', { class: 'checkin-row menu-row', type: 'button', onclick: () => { closeSheet({ force: true }); go(); } },
+    icon(name, 'checkin-icon'),
+    h('span', { class: 'checkin-main' }, h('span', { class: 'checkin-title', text: title }), h('span', { class: 'checkin-sub', text: sub })),
+    icon('chevron', 'checkin-chev'));
+  openSheet('What would you like to do?', h('div', null,
+    h('p', { class: 'hint', text: 'With a treatment plan, a schedule or an appointment letter.' }),
+    h('div', { class: 'menu' },
+      row('party', 'Put its dates on my calendar', 'Daybook Assistant reads the dates. You check them before any go on.', () => readSessionsPhoto(openSessionsFromPhoto, () => {})),
+      row('doc', 'Keep it here to read', 'Saved under Treatment, to look at again or have explained.', () => openAddDocument('chemo')),
+      row('check', 'Both', 'Keep it here, then put its dates on the calendar.', () => openAddDocument('chemo', { thenDates: true }))),
+    h('p', { class: 'hint hint-small', text: 'Reading the dates sends the pages to Daybook Assistant (Claude, by Anthropic).' }),
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Cancel')));
 }
 function openSessionsFromPhoto(found) {
   const offered = treatmentsFor().filter((t) => t.cycle !== 'never' || t.key === 'appt');
@@ -19404,7 +19449,7 @@ function openSessionsFromPhoto(found) {
       } catch (e) { console.error(e); toast('Could not add the dates'); }
     } }, 'Add them to the calendar'),
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet({ force: true }) }, 'Cancel'));
-  openSheet('Dates from the photo', body);
+  openSheet('Check the dates', body);
 }
 
 /* A short, calm confetti burst when a session is marked done. Skipped for reduced motion. */
