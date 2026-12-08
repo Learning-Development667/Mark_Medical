@@ -109,10 +109,11 @@ async function appleWords(asc, app, ver, loc) {
   await tryStep('content rights', () => asc('PATCH', `/apps/${app.id}`, { data: { type: 'apps', id: app.id, attributes: { contentRightsDeclaration: want.contentRights } } }));
   await tryStep('version page words', () => asc('PATCH', `/appStoreVersionLocalizations/${loc.id}`, { data: { type: 'appStoreVersionLocalizations', id: loc.id, attributes: { promotionalText: want.promotionalText, description: want.description, keywords: want.keywords, supportUrl: want.supportUrl, marketingUrl: want.marketingUrl } } }));
   await tryStep('copyright and release', () => asc('PATCH', `/appStoreVersions/${ver.id}`, { data: { type: 'appStoreVersions', id: ver.id, attributes: { copyright: want.copyright, releaseType: want.releaseType } } }));
-  await tryStep('App Review details', () => rd.data
-    ? asc('PATCH', `/appStoreReviewDetails/${rd.data.id}`, { data: { type: 'appStoreReviewDetails', id: rd.data.id, attributes: want.review } })
-    : asc('POST', '/appStoreReviewDetails', { data: { type: 'appStoreReviewDetails', attributes: want.review, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: ver.id } } } } }));
-  console.log('Apple: saved ' + done.length + ' of 6: ' + done.join('; '));
+  /* Apple will not make the App Review box without a contact phone and email, which stay out of this public repository:
+     Mark fills it in once (with the password), and from then on the notes and names are kept up to date here */
+  if (rd.data) await tryStep('App Review details', () => asc('PATCH', `/appStoreReviewDetails/${rd.data.id}`, { data: { type: 'appStoreReviewDetails', id: rd.data.id, attributes: want.review } }));
+  else console.log('Apple: App Review box left for Mark (Apple needs his phone and email before it will make it)');
+  console.log('Apple: saved ' + done.length + ' of ' + (rd.data ? 6 : 5) + ': ' + done.join('; '));
 }
 
 /* ---------- Google ---------- */
