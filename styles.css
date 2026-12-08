@@ -2929,3 +2929,11 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .is-us .status .tile-value small { margin-left: 0; }
 .is-us .status .tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }
 .is-us .preset { min-width: 48px; } /* the one-figure drink sizes (2, 4, 6 fl oz) keep a full tap target */
+
+/* v521 (8 December 2026, from Frank's book): the check-in review. A short answer stays on its row and is kept whole;
+   a long one, or one with words under it, sits under its question and reads from the left. */
+.wiz-summary .k { flex: 1 1 auto; min-width: 0; }
+.wiz-summary button:not(.is-stack) .v { flex: none; max-width: none; white-space: nowrap; }
+.wiz-summary button.is-stack { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
+.wiz-summary button.is-stack .v, .wiz-summary button.is-stack .v .vnote { text-align: left; max-width: none; overflow-wrap: break-word; }
+.wn-tag.wn-asked { color: var(--warm-dark); }

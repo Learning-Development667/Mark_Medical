@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '520';
+const APP_VERSION = '521';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4906,6 +4906,9 @@ const WHATS_NEW = [
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-08', items: [
     { tag: 'fixed', text: 'A low temperature (under 36.0) now shows amber on Today and in the timeline, as it already did on the report, and a raised, high or low reading says so in words beside the colour.' },
+    { tag: 'improved', text: 'When you check your answers at the end of a check-in, a long answer now sits under its question and reads from the left, and short answers such as Skipped are no longer split across two lines on a small phone.' },
+    { tag: 'improved', text: 'Daybook opens sooner on a weak signal: if the network has not answered after a few seconds, it opens from the copy already on your phone and catches up when the signal returns.' },
+    { tag: 'new', text: 'Under More, Help and what\'s new, You asked now marks the changes that came from something a person using Daybook told us.' },
     { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
   { id: '2026-12-07', items: [
@@ -4971,8 +4974,8 @@ const WHATS_NEW = [
   { id: '2026-11-16', items: [
     { tag: 'new', text: 'An Add button on each meal in the Food sheet.' },
     { tag: 'improved', text: 'Health Connect on Android brings in steps, sleep, weight and more.' },
-    { tag: 'fixed', text: 'Drinks made from a powder, like Huel, are now counted by the powder, not the ml.' },
-    { tag: 'fixed', text: 'A bedtime like 11:00 that makes an 18-hour night now asks "did you mean 23:00?".' }
+    { tag: 'fixed', asked: true, text: 'Drinks made from a powder, like Huel, are now counted by the powder, not the ml.' },
+    { tag: 'fixed', asked: true, text: 'A bedtime like 11:00 that makes an 18-hour night now asks "did you mean 23:00?".' }
   ] },
   { id: '2026-11-11', items: [
     { tag: 'new', text: 'Share my medicines: a one-page list of what you take, from the foot of Meds, to show, send or save.' },
@@ -4989,7 +4992,7 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Choose light or dark under More, or let Daybook match your phone.' },
     { tag: 'new', text: 'Add treatment dates from a photo of the plan or letter: Add sessions, Read the dates from a photo. You check them before they go on the calendar.' },
     { tag: 'new', text: 'Record the colour of a bowel movement: dark brown, light brown, yellow or grey.' },
-    { tag: 'new', text: 'Daybook\'s text now follows your iPhone\'s Text Size setting.' },
+    { tag: 'new', asked: true, text: 'Daybook\'s text now follows your iPhone\'s Text Size setting.' },
     { tag: 'new', text: 'Resting heart rate from Apple Health, once a day, on the Exercise tab and Notes for the team.' },
     { tag: 'improved', text: 'Record the appointment is now with your questions on Today, and on the Treatment tab.' },
     { tag: 'improved', text: 'Each question has a clear Record or write the answer button.' },
@@ -5056,7 +5059,10 @@ const WN_TAGS = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
 function wnList(items) {
   const order = (it) => ({ new: 0, improved: 1, fixed: 2 }[it.tag] ?? 3);
   return h('ul', { class: 'whatsnew-list' }, [...items].sort((a, b) => order(a) - order(b)).map((it) =>
-    h('li', { class: it.tag ? 'has-tag' : null }, ...(WN_TAGS[it.tag] ? [h('span', { class: 'wn-tag wn-' + it.tag, text: WN_TAGS[it.tag] })] : []), h('span', { text: it.text }))));
+    h('li', { class: it.tag ? 'has-tag' : null }, ...(WN_TAGS[it.tag] ? [h('span', { class: 'wn-tag wn-' + it.tag, text: WN_TAGS[it.tag] })] : []),
+      /* asked (v521, from Frank's book: show people their feedback was acted on): an item that came from something a
+         person using Daybook told us carries You asked beside its label. Never a name. */
+      ...(it.asked ? [h('span', { class: 'wn-tag wn-asked', text: 'You asked' })] : []), h('span', { text: it.text }))));
 }
 function renderWhatsNew() {
   const box = $('whatsnew'); if (!box) return;
@@ -12852,7 +12858,11 @@ function openCheckin(slot, initialDay) {
         const words2 = q.note2 && answers[q.note2] ? h('span', { class: 'vnote', text: CHECKIN_LABELS[q.note2] + ': ' + answers[q.note2] }) : null;
         const nightLine = q.kind === 'sleep' && nightSummary(answers.night) ? h('span', { class: 'vnote', text: nightSummary(answers.night) }) : null;
         if (nightLine && skipped) { skipped = false; shown = ''; }
-        list.append(h('li', null, h('button', { type: 'button', onclick: () => { dir = -1; step = i; fromReview = true; render(); } },
+        /* v521 (Frank's book: long answers read from the left): an answer with words under it, or longer than a few
+           words, sits under its question from the left edge; a short one (a score, Skipped, No) stays on the row and is
+           never broken mid-word (at 320px "Skipped" had wrapped to "Skippe d") */
+        const stack = !!(words || words2 || nightLine) || String(shown).length > 14;
+        list.append(h('li', null, h('button', { type: 'button', class: stack ? 'is-stack' : null, onclick: () => { dir = -1; step = i; fromReview = true; render(); } },
           h('span', { class: 'k', text: CHECKIN_LABELS[q.key] }),
           h('span', { class: 'v' + (skipped ? ' is-skipped' : (q.kind === 'text' || q.kind === 'ticks' || q.kind === 'taps' || q.kind === 'own' || q.kind === 'scale' || q.kind === 'fast' || q.kind === 'sidefx' ? '' : ' is-num')) }, shown, nightLine, words, words2))));
       });
