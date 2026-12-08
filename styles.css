@@ -2921,3 +2921,11 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 /* v519 (8 December 2026): the country question at set-up, the same two-button look as patient or carer */
 .signup-country { margin-top: var(--s-3); }
 .signup-country .hint { margin: 0; }
+
+/* v520 (8 December 2026): a United States circle. Its figures are longer than the British ones (100.4 \00B0F, 16.5 fl oz,
+   at 8:10 AM), so on a small phone the unit drops under the number and the line under it takes two lines, never an
+   ellipsis that hides AM or PM. A United Kingdom circle is untouched. */
+.is-us .status .tile-value { flex-wrap: wrap; column-gap: 4px; }
+.is-us .status .tile-value small { margin-left: 0; }
+.is-us .status .tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.is-us .preset { min-width: 48px; } /* the one-figure drink sizes (2, 4, 6 fl oz) keep a full tap target */

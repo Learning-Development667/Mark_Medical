@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '519';
+const APP_VERSION = '520';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -193,6 +193,7 @@ function notePageWords() {
 }
 function showPageWords() {
   const us = isUS();
+  document.documentElement.classList.toggle('is-us', us); // styles.css gives the longer American numbers room on a small phone (v520)
   PAGE_WORDS.forEach(([n, was]) => { const now = n.nodeValue, want = us ? usWords(was) : was; if (now !== want && (now === was || now === usWords(was))) n.nodeValue = want; });
   PAGE_LABELS.forEach(([el, a, was]) => { const now = el.getAttribute(a), want = us ? usWords(was) : was; if (now !== want && (now === was || now === usWords(was))) el.setAttribute(a, want); });
 }
@@ -222,10 +223,10 @@ function tempLevel(v) { return v >= 38 ? 'High' : v >= 37.5 ? 'Raised' : v < 36 
 /* The alert card is the chemo team's, so it is named only with the Cancer treatment pack on (v145) */
 function tempWord(v) {
   const card = packOn('cancer');
-  if (v >= 38) return 'High, 38.0 or above.' + (card ? ' Follow your alert card.' : '');
-  if (v >= 37.5) return 'Raised, 37.5 to 37.9.' + (card ? ' Check your alert card for when to call.' : '');
-  if (v < 36) return 'Low, under 36.0.' + (card ? ' Check your alert card.' : '');
-  return 'Under 37.5.';
+  if (v >= 38) return 'High, ' + tempNum(38) + ' or above.' + (card ? ' Follow your alert card.' : '');
+  if (v >= 37.5) return 'Raised, ' + tempBand() + '.' + (card ? ' Check your alert card for when to call.' : '');
+  if (v < 36) return 'Low, under ' + tempNum(36) + '.' + (card ? ' Check your alert card.' : '');
+  return 'Under ' + tempNum(37.5) + '.';
 }
 
 /* Weight is stored and reported in kg everywhere: the timeline, Notes for the team, its PDF, the copied
@@ -234,22 +235,46 @@ function tempWord(v) {
    places. Since v96; v95's Units card in Settings went, as more than people needed. */
 const KG_PER_LB = 0.45359237;
 const WEIGHT_PREF_KEY = 'daybook.weightUnit';
-function weightPref() { try { return localStorage.getItem(WEIGHT_PREF_KEY) === 'stlb' ? 'stlb' : 'kg'; } catch (e) { return 'kg'; } }
+function weightPref() { if (isUS()) return 'lb'; try { return localStorage.getItem(WEIGHT_PREF_KEY) === 'stlb' ? 'stlb' : 'kg'; } catch (e) { return 'kg'; } } // a US circle is always pounds (v520)
 function setWeightPref(u) { try { localStorage.setItem(WEIGHT_PREF_KEY, u); } catch (e) { /* private window: this session only */ } }
-function fmtKg(kg) { return Number(kg).toFixed(1) + ' kg'; }
+/* ---- Units (the US version, stage 1c, v520). Stored the same for everyone, as before: degrees C, kilograms, millilitres,
+   kilometres. A US circle reads and types degrees F, pounds, fluid ounces and miles; Daybook converts at the screen, both
+   ways. The levels are the same fixed ones, said in the circle's unit (38.0 C is 100.4 F, 37.5 is 99.5, 36.0 is 96.8). */
+const cToF = (c) => Number(c) * 9 / 5 + 32;
+function tempNum(c) { return (isUS() ? cToF(c) : Number(c)).toFixed(1); } // the figure alone
+function tempUnit() { return isUS() ? '\u00B0F' : '\u00B0C'; }
+function tempBand() { return isUS() ? '99.5 to 100.3' : '37.5 to 37.9'; } // the raised band, to one decimal place in each unit
+function weightUnit() { return isUS() ? 'lb' : 'kg'; }
+function weightNum(kg) { return isUS() ? Number(kg) / KG_PER_LB : Number(kg); } // a weight, or a change in weight, in the circle's unit
+function fmtKg(kg) { return weightNum(kg).toFixed(1) + ' ' + weightUnit(); }
+/* Drinks: millilitres stored, US fluid ounces shown and typed in a US circle (to one decimal place: 8 fl oz is kept as 237 ml
+   and reads 8 fl oz again). Medicine doses stay in ml in both countries, as they are prescribed. */
+const ML_PER_FLOZ = 29.5735;
+function volUnit() { return isUS() ? 'fl oz' : 'ml'; }
+function volNum(ml) { return isUS() ? Math.round(Number(ml) / ML_PER_FLOZ * 10) / 10 : Math.round(Number(ml)); } // the figure alone
+function volToMl(v) { return isUS() ? Number(v) * ML_PER_FLOZ : Number(v); } // a typed amount, as millilitres
+function fmtVol(ml) { return volNum(ml) + ' ' + volUnit(); }
+/* A typed weight as it is saved: kilograms to one decimal place, as always; typed in pounds it keeps two, so 176.5 lb reads
+   176.5 lb again and not 176.6 */
+function kgToSave(kg) { return isUS() ? Math.round(kg * 100) / 100 : Math.round(kg * 10) / 10; }
 function fmtStLb(kg) { const lb = Math.round(Number(kg) / KG_PER_LB); return Math.floor(lb / 14) + ' st ' + (lb % 14) + ' lb'; }
-function fmtTemp(c) { return Number(c).toFixed(1) + ' \u00B0C'; }
-/* Temperature is degrees C, but a number from 90 to 110 can only be Fahrenheit, so it is converted, and said so */
-const fToC = (f) => (f - 32) * 5 / 9;
+function alsoStLb(kg) { return isUS() ? '' : ' (' + fmtStLb(kg) + ')'; } // stones are British: a US circle sees pounds only (v520)
+function fmtTemp(c) { return tempNum(c) + ' ' + tempUnit(); }
+/* Temperature is degrees C, but a number from 90 to 110 can only be Fahrenheit, so it is converted, and said so. A US circle
+   types degrees F, and there a number from 30 to 45 can only be Celsius, so it is kept, and said so (v520). Converted
+   readings are kept to a hundredth of a degree C, so 100.4 F is exactly 38.0 and lands in the right band. */
+const fToC = (f) => Math.round((f - 32) * 5 / 9 * 100) / 100;
 function readTemp(el) {
   const r = readNum(el);
-  if (!r.empty && r.value != null && r.value >= 90 && r.value <= 110) return { ...r, value: fToC(r.value), fromF: r.value };
+  if (r.empty || r.value == null) return r;
+  if (isUS()) return r.value >= 30 && r.value <= 45 ? { ...r, fromC: r.value } : { ...r, value: fToC(r.value) };
+  if (r.value >= 90 && r.value <= 110) return { ...r, value: fToC(r.value), fromF: r.value };
   return r;
 }
 /* The kg | st and lb switch, used on the Weight chart and in the weight entry */
 function weightSwitch(onChange) {
   const mk = (u, text, label) => h('button', { class: 'seg', type: 'button', 'aria-label': label, dataset: { u }, text, onclick: () => { setWeightPref(u); sync(); onChange(u); } });
-  const wrap = h('div', { class: 'segmented unitswitch', role: 'group', 'aria-label': 'Weight in' }, mk('kg', 'kg', 'Kilograms'), mk('stlb', 'st and lb', 'Stones and pounds'));
+  const wrap = h('div', { class: 'segmented unitswitch', role: 'group', 'aria-label': 'Weight in', hidden: isUS() ? '' : null }, mk('kg', 'kg', 'Kilograms'), mk('stlb', 'st and lb', 'Stones and pounds')); // no choice in a US circle: pounds
   const sync = () => wrap.querySelectorAll('.seg').forEach((b) => { const on = b.dataset.u === weightPref(); b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   sync();
   wrap.sync = sync;
@@ -260,7 +285,8 @@ function weightSwitch(onChange) {
 function weightEntry(initialKg) {
   const box = () => h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off' });
   const kgBox = box(), stBox = box(), lbBox = box();
-  const kgRow = field('Weight (kg)', kgBox);
+  const us = isUS(); // one box, in pounds, and nothing to switch (v520)
+  const kgRow = field(us ? 'Weight (lb)' : 'Weight (kg)', kgBox);
   const stRow = h('div', { class: 'field-row' }, field('Weight: stones', stBox), field('and pounds', lbBox));
   const conv = h('p', { class: 'hint hint-small', 'aria-live': 'polite' });
   const readStLb = () => {
@@ -269,17 +295,17 @@ function weightEntry(initialKg) {
     if ((!a.empty && a.value == null) || (!b.empty && (b.value == null || b.value >= 14))) return { empty: false, kg: null, raw: (stBox.value + ' st ' + lbBox.value + ' lb').trim(), el: (!b.empty && (b.value == null || b.value >= 14)) ? lbBox : stBox };
     return { empty: false, kg: ((a.value || 0) * 14 + (b.value || 0)) * KG_PER_LB };
   };
-  const readKg = () => { const r = readNum(kgBox); return r.empty ? { empty: true, kg: null } : r.value == null ? { empty: false, kg: null, raw: kgBox.value.trim(), el: kgBox } : { empty: false, kg: r.value }; };
+  const readKg = () => { const r = readNum(kgBox); return r.empty ? { empty: true, kg: null } : r.value == null ? { empty: false, kg: null, raw: kgBox.value.trim(), el: kgBox } : { empty: false, kg: us ? r.value * KG_PER_LB : r.value }; };
   const read = () => (weightPref() === 'stlb' ? readStLb() : readKg());
   const setFromKg = (kg) => {
     if (kg == null) return;
     const lb = Math.round(kg / KG_PER_LB);
-    kgBox.value = (Math.round(kg * 10) / 10).toFixed(1);
+    kgBox.value = (Math.round(weightNum(kg) * 10) / 10).toFixed(1);
     stBox.value = String(Math.floor(lb / 14)); lbBox.value = String(lb % 14);
   };
   const showConv = () => {
     const r = read();
-    conv.textContent = r.kg == null || r.kg < 20 || r.kg > 300 ? '' : weightPref() === 'stlb' ? '= ' + fmtKg(r.kg) + ', which is what is saved' : '= ' + fmtStLb(r.kg);
+    conv.textContent = us || r.kg == null || r.kg < 20 || r.kg > 300 ? '' : weightPref() === 'stlb' ? '= ' + fmtKg(r.kg) + ', which is what is saved' : '= ' + fmtStLb(r.kg);
   };
   const showMode = () => { const st = weightPref() === 'stlb'; kgRow.hidden = st; stRow.hidden = !st; showConv(); };
   let lastMode = weightPref();
@@ -288,7 +314,7 @@ function weightEntry(initialKg) {
   if (initialKg != null) setFromKg(Number(initialKg));
   showMode();
   return {
-    nodes: [h('div', { class: 'unitswitch-row' }, h('span', { class: 'fieldlabel', text: 'Weight in' }), sw), kgRow, stRow, conv],
+    nodes: [h('div', { class: 'unitswitch-row', hidden: us ? '' : null }, h('span', { class: 'fieldlabel', text: 'Weight in' }), sw), kgRow, stRow, conv],
     first: weightPref() === 'stlb' ? stBox : kgBox,
     read
   };
@@ -2633,7 +2659,7 @@ function syncSettings() {
   ['settings-nutrition', 'food-nutrition'].forEach((id) => { const box = $(id); if (box.checked !== on) box.checked = on; });
   const target = $('settings-protein');
   if (document.activeElement !== target) target.value = proteinTarget() ? String(proteinTarget()) : '';
-  { const lim = $('settings-protein-limit'); if (lim) lim.checked = proteinIsLimit(); const fl = $('settings-fluid'); if (fl && document.activeElement !== fl) fl.value = fluidLimit() ? String(fluidLimit()) : ''; }
+  { const lim = $('settings-protein-limit'); if (lim) lim.checked = proteinIsLimit(); const fl = $('settings-fluid'); if (fl && document.activeElement !== fl) fl.value = fluidLimit() ? String(volNum(fluidLimit())) : ''; if (fl && fl.previousElementSibling) fl.previousElementSibling.textContent = 'Daily fluid limit in ' + volUnit() + ', from your team (optional)'; }
   renderFoodStatsSetting(on);
   const rname = $('settings-report-name');
   if (document.activeElement !== rname) rname.value = (state.profile && state.profile.reportName) || '';
@@ -3907,8 +3933,9 @@ async function saveProfileSetting(patch, words) {
 $('settings-protein-limit').addEventListener('change', (ev) => saveProfileSetting({ proteinIsLimit: ev.target.checked }, ev.target.checked ? 'Protein is now a limit to stay under' : 'Protein is now a target to reach'));
 $('settings-fluid').addEventListener('change', (ev) => {
   const r = readNum(ev.target);
-  if (!r.empty && (r.value == null || r.value < 100 || r.value > 6000)) { missing(ev.target, 'Type the limit in ml, like 1500', CHECK); return; }
-  const fluidLimit = r.empty ? null : Math.round(r.value);
+  const typedMl = r.empty || r.value == null ? null : volToMl(r.value); // typed in fl oz in a US circle (v520)
+  if (!r.empty && (typedMl == null || typedMl < 100 || typedMl > 6000)) { missing(ev.target, 'Type the limit in ' + (isUS() ? 'fl oz, like 50' : 'ml, like 1500'), CHECK); return; }
+  const fluidLimit = r.empty ? null : Math.round(typedMl);
   saveProfileSetting({ fluidLimit }, fluidLimit ? 'Fluid limit saved' : 'Fluid limit cleared');
 });
 /* Figures to show on the Food sheet (v285, Mark: "so the user can choose what stats they can see"), with the estimates on */
@@ -4491,7 +4518,7 @@ function entryTitle(e) {
   switch (e.type) {
     case 'med': return [h('span', { text: e.medName || 'Medicine' }), e.hospital ? h('span', { class: 'pill pill-hosp', text: 'Given in hospital' }) : null];
     case 'temp': return [h('span', { class: 'val ' + tempClass(e.value), text: fmtTemp(e.value) }), tempLevel(e.value) ? h('span', { text: ', ' + tempLevel(e.value).toLowerCase() }) : null];
-    case 'drink': return [h('span', { text: e.note || 'Drink' }), e.value ? h('span', { class: 'val', text: '  ' + e.value + ' ml' }) : null];
+    case 'drink': return [h('span', { text: e.note || 'Drink' }), e.value ? h('span', { class: 'val', text: '  ' + fmtVol(e.value) }) : null];
     case 'food': return [h('span', { text: e.note || 'Food' })];
     case 'sleep': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: ' asleep' })];
     case 'nap': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: ' nap' })];
@@ -4533,7 +4560,7 @@ function entrySub(e) {
   if (e.type === 'med' && e.forUse) bits.push('for ' + e.forUse.toLowerCase());
   if (e.type === 'med' && e.note) bits.push(e.note);
   if (e.type === 'temp' && e.note) bits.push(e.note);
-  if (e.type === 'food' && Number(e.drinkMl) > 0) bits.push(Math.round(e.drinkMl) + ' ml, counted in drinks');
+  if (e.type === 'food' && Number(e.drinkMl) > 0) bits.push(fmtVol(e.drinkMl) + ', counted in drinks');
   else if (e.type === 'food') { const q = quantityText(e); if (q) bits.push(q); else if (e.amount) bits.push(e.amount); }
   if (e.type === 'food' && e.detail) bits.push(e.detail);
   if (e.type === 'food' && detailedNutritionOn() && foodIndex) {
@@ -4700,7 +4727,7 @@ function renderTiles() {
   tileT.classList.remove('is-red', 'is-amber', 'is-green');
   if (temps.length) {
     const t = temps[0];
-    countTo($('tile-temp-value'), Number(t.value), { decimals: 1, unit: '\u00B0C' });
+    countTo($('tile-temp-value'), Number(tempNum(t.value)), { decimals: 1, unit: tempUnit() });
     $('tile-temp-sub').textContent = (tempLevel(t.value) ? tempLevel(t.value) + ', ' : '') + 'at ' + fmtTime(entryDate(t));
     const c = tempClass(t.value);
     tileT.classList.add(c || 'is-green');
@@ -4711,7 +4738,8 @@ function renderTiles() {
 
   const drinks = entries.filter((e) => e.type === 'drink');
   const ml = drinks.reduce((s, e) => s + (Number(e.value) || 0), 0);
-  countTo($('tile-drink-value'), ml, { unit: ml >= 1000 ? 'L' : 'ml', format: (n) => ml >= 1000 ? (n / 1000).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') : String(Math.round(n)) });
+  if (isUS()) countTo($('tile-drink-value'), volNum(ml), { unit: 'fl oz', format: (n) => String(Math.round(n * 10) / 10) });
+  else countTo($('tile-drink-value'), ml, { unit: ml >= 1000 ? 'L' : 'ml', format: (n) => ml >= 1000 ? (n / 1000).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') : String(Math.round(n)) });
   $('tile-drink-sub').textContent = drinks.length === 1 ? '1 drink' : drinks.length + ' drinks';
 
   const sched = activeScheduled(state.selectedDay).filter((m) => !m.hospital); // the nurses' doses are counted on their card, never owed
@@ -4756,7 +4784,7 @@ function renderGlanceExtras() {
   if (sl) { $('tile-sleep-value').textContent = fmtHm(sl); $('tile-sleep-sub').textContent = isToday ? 'last night' : 'the night before'; }
   else { $('tile-sleep-value').textContent = '--'; $('tile-sleep-sub').textContent = 'none logged'; }
   const ws = [...(state.recentEntries || []), ...(state.dayEntries || [])].filter((e) => e.type === 'weight' && e.day <= day).sort((a, b) => entryDate(b) - entryDate(a));
-  if (ws.length) { countTo($('tile-weight-value'), Number(ws[0].value), { decimals: 1, unit: 'kg' }); $('tile-weight-sub').textContent = when(ws[0].day); }
+  if (ws.length) { countTo($('tile-weight-value'), weightNum(ws[0].value), { decimals: 1, unit: weightUnit() }); $('tile-weight-sub').textContent = when(ws[0].day); }
   else { clearCount($('tile-weight-value'), '--'); $('tile-weight-sub').textContent = 'none recent'; }
 }
 function renderGlanceCard() {
@@ -4824,7 +4852,7 @@ function openTileList(kind) {
   const when = day === todayStr() ? 'today' : 'on ' + fmtDayShort(day);
   const list = state.dayEntries.filter((e) => e.type === k.type);
   let sum = '';
-  if (kind === 'drink') { const ml = list.reduce((t, e) => t + (Number(e.value) || 0), 0); sum = `${plural(list.length, 'drink')}, ${ml >= 1000 ? (ml / 1000).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + ' L' : ml + ' ml'} in all, ${when}.`; }
+  if (kind === 'drink') { const ml = list.reduce((t, e) => t + (Number(e.value) || 0), 0); sum = `${plural(list.length, 'drink')}, ${fmtMl(ml)} in all, ${when}.`; }
   else if (kind === 'temp') sum = `${plural(list.length, 'reading')} ${when}.`;
   else { const sched = activeScheduled(day).filter((m) => !m.hospital); const need = sched.reduce((t, m) => t + (m.perDay || 1), 0); const done = sched.reduce((t, m) => t + Math.min(m.perDay || 1, countMedOnDay(m.id, day)), 0); sum = `${plural(list.length, 'dose')} logged ${when}` + (need ? `, ${done} of the ${need} scheduled.` : '.'); }
   if (kind === 'sleep' || kind === 'weight') sum = plural(list.length, kind === 'sleep' ? 'entry' : 'reading') + ' ' + when + '.';
@@ -5907,12 +5935,13 @@ function openAdd(type, editEntry, preset) {
 
   if (type === 'drink') {
     const whatDefault = (editEntry && editEntry.note) || 'Water';
-    const mlDefault = editEntry ? (Number(editEntry.value) > 0 ? String(editEntry.value) : '') : '200';
+    const mlDefault = editEntry ? (Number(editEntry.value) > 0 ? String(volNum(editEntry.value)) : '') : isUS() ? '8' : '200';
     const what = h('input', { type: 'text', placeholder: 'What was it?', value: whatDefault });
     /* a text box with a number keypad read by readNum() (v376): as type=number, "250ml" or an empty box saved 0 ml */
     const ml = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: mlDefault });
     const whatPresets = presets(['Water', 'Tea', 'Coffee', 'Squash', 'Juice', 'Milk', 'Supplement drink'], what, whatDefault);
-    const mlPresets = presets(['50', '100', '150', '200', '250', { value: '300', label: '300 cup' }, { value: '568', label: '568 pint' }, { value: '900', label: '900 bottle' }], ml, mlDefault);
+    const mlPresets = presets(isUS() ? ['2', '4', '6', { value: '8', label: '8 cup' }, { value: '12', label: '12 can' }, { value: '16', label: '16 pint' }, { value: '20', label: '20 bottle' }, '32']
+      : ['50', '100', '150', '200', '250', { value: '300', label: '300 cup' }, { value: '568', label: '568 pint' }, { value: '900', label: '900 bottle' }], ml, mlDefault);
     const howMany = stepper(1, 1, 1, 'How many');
     /* Scan a drink, and a drink with nutrition counts as food too (v288, Mark: a protein shake "would take all the food
        stats but then also add the mls to the daily drink total"): its pack size fills the ml, and a drink with nutrition
@@ -5949,8 +5978,8 @@ function openAdd(type, editEntry, preset) {
       labelFor = key;
       labelBox.replaceChildren(h('p', { class: 'hint', text: has
           ? `Saved figures: about ${Math.round(custom.kcal)} kcal and ${custom.prot} g protein per 100. Wrong or missing? A photo of the label replaces them.`
-          : 'No nutrition figures for this yet, so only the ml would count. A photo of the label adds them.' }),
-        labelPhotoControl({ name: () => what.value, drink: true, onSaved: () => { const c = customFoodByName(what.value); if (c && c.ml) ml.value = String(c.ml); labelSaved = what.value.trim().toLowerCase(); labelFor = null; syncNutri(); syncLabel(); ml.scrollIntoView({ block: 'center' }); } }));
+          : 'No nutrition figures for this yet, so only the ' + volUnit() + ' would count. A photo of the label adds them.' }),
+        labelPhotoControl({ name: () => what.value, drink: true, onSaved: () => { const c = customFoodByName(what.value); if (c && c.ml) ml.value = String(volNum(c.ml)); labelSaved = what.value.trim().toLowerCase(); labelFor = null; syncNutri(); syncLabel(); ml.scrollIntoView({ block: 'center' }); } }));
     };
     what.addEventListener('input', syncNutri);
     what.addEventListener('input', syncLabel);
@@ -5961,28 +5990,28 @@ function openAdd(type, editEntry, preset) {
     const drinkScan = !editEntry && explainAvailable() ? foodScanControl((r) => {
       what.value = r.name;
       const ml0 = packMl(r.quantity) || packMl(r.serving);
-      if (ml0) ml.value = String(ml0);
+      if (ml0) ml.value = String(volNum(ml0));
       /* saved with no figures too (v323), so the name is kept whole and the barcode is there for the label's figures;
          one already in My foods (a label photo, v327) is not saved again */
       if (!r.mine) saveCustomFood(r.name, r.hasFigures ? r.per100 : {}, { barcode: r.code, source: r.source, drink: true, ml: ml0, noFigures: !r.hasFigures });
       if (r.fresh) labelSaved = r.name.trim().toLowerCase(); // just read from a label photo (v328)
       what.dispatchEvent(new Event('input')); ml.dispatchEvent(new Event('input'));
       syncNutri(); syncLabel();
-      if (r.fresh) toast(r.name + (ml0 ? ', ' + ml0 + ' ml' : '') + ': figures kept. Tap Save at the bottom to log the drink.');
-      else toast('Found ' + r.name + (r.source === 'USDA FoodData Central' ? ' (US food database)' : '') + (ml0 ? ', ' + ml0 + ' ml' : '') + (r.hasFigures ? '. Its nutrition counts in the food totals too.' : '. No nutrition figures for it yet: take a photo of the label to add them.'));
+      if (r.fresh) toast(r.name + (ml0 ? ', ' + fmtVol(ml0) : '') + ': figures kept. Tap Save at the bottom to log the drink.');
+      else toast('Found ' + r.name + (r.source === 'USDA FoodData Central' ? ' (US food database)' : '') + (ml0 ? ', ' + fmtVol(ml0) : '') + (r.hasFigures ? '. Its nutrition counts in the food totals too.' : '. No nutrition figures for it yet: take a photo of the label to add them.'));
     }, { drink: true }) : null;
     body.append(
       field('Drink', what), ...(drinkScan ? [drinkScan] : []), whatPresets, nutriLine, labelBox,
-      field('Amount of each (ml)', ml), mlPresets,
+      field('Amount of each (' + volUnit() + ')', ml), mlPresets,
       h('p', { class: 'fieldlabel', text: 'How many' }), howMany.el,
       field('Time', time)
     );
     getData = () => {
       const read = readNum(ml);
-      if (read.empty) return missing(ml, 'Say how much, in ml');
-      if (read.value == null || !(read.value > 0)) return missing(ml, 'Type the amount as a number of ml, like 250', CHECK);
+      if (read.empty) return missing(ml, 'Say how much, in ' + volUnit());
+      if (read.value == null || !(read.value > 0)) return missing(ml, 'Type the amount as a number of ' + (isUS() ? 'fl oz, like 8' : 'ml, like 250'), CHECK);
       const n = howMany.value();
-      const total = Math.round(read.value * n);
+      const total = Math.round(volToMl(read.value) * n);
       const name = what.value.trim() || 'Drink';
       const info = !editEntry && drinkInfo(name);
       if (info && info.nutri && total > 0) {
@@ -6023,13 +6052,14 @@ function openAdd(type, editEntry, preset) {
     let drinkHint = null; // { ml } from a scanned or searched product Open Food Facts calls a drink
     const drinkMlIn = h('input', { class: 'input', type: 'text', inputmode: 'numeric', autocomplete: 'off', id: 'food-drink-ml' });
     let drinkTyped = false;
-    const drinkWrap = h('div', { class: 'food-drink' }, field('How much did you drink? (ml)', drinkMlIn), h('p', { class: 'hint', text: 'Counted in the day\'s drinks as well. Type 0 if it was not a drink.' }));
+    const drinkWrap = h('div', { class: 'food-drink' }, field('How much did you drink? (' + volUnit() + ')', drinkMlIn), h('p', { class: 'hint', text: 'Counted in the day\'s drinks as well. Type 0 if it was not a drink.' }));
     drinkWrap.hidden = true;
     let drinkPowder = false; // v463: made up from a powder, so the powder (not the ml) sizes the estimate
     const powderHint = h('p', { class: 'hint food-powder-hint', text: 'Made up from a powder: the ml counts as a drink only. Set how much powder below, for the calories and protein.' });
     powderHint.hidden = true;
     drinkWrap.append(powderHint);
-    const drinkActive = () => !drinkWrap.hidden && parseInt(drinkMlIn.value, 10) > 0;
+    const drinkMlVal = () => (isUS() ? Math.round(volToMl(parseFloat(drinkMlIn.value))) : parseInt(drinkMlIn.value, 10)); // the box as millilitres; NaN when it cannot be read
+    const drinkActive = () => !drinkWrap.hidden && drinkMlVal() > 0;
     const totalsEl = h('p', { class: 'macro-total' });
     totalsEl.hidden = true;
     const draft = () => ({ note: what.value, detail: parts.value, amount: amount.value, portions: portionsState });
@@ -6159,7 +6189,7 @@ function openAdd(type, editEntry, preset) {
       /* a drink of one thing is sized by its ml (1 ml taken as 1 g), with no portion row to set */
       if (drinkActive() && m.components.length === 1 && !drinkPowder) {
         const c = m.components[0];
-        portionsState[c.key] = { size: 'M', override: (portionsState[c.key] && portionsState[c.key].override) || null, qty: { unit: 'g', n: parseInt(drinkMlIn.value, 10) } };
+        portionsState[c.key] = { size: 'M', override: (portionsState[c.key] && portionsState[c.key].override) || null, qty: { unit: 'g', n: drinkMlVal() } };
         rowsWrap.replaceChildren(); amountBlock.hidden = true; refreshTotals();
         return;
       }
@@ -6221,7 +6251,7 @@ function openAdd(type, editEntry, preset) {
       drinkPowder = Boolean(info && info.powder);
       powderHint.hidden = !drinkPowder;
       if (drinkPowder) amountBlock.hidden = false;
-      if (info && !drinkTyped) drinkMlIn.value = String(info.ml || '');
+      if (info && !drinkTyped) drinkMlIn.value = String(info.ml ? volNum(info.ml) : '');
       rebuildRows();
       syncFood();
       if (saveBtn) saveBtn.scrollIntoView({ block: 'nearest' });
@@ -6393,12 +6423,12 @@ function openAdd(type, editEntry, preset) {
          entry itself is written (v259: a meal was remembered while its food was not). */
       const existing = findMeal(name) || (pickedRawName ? findMeal(pickedRawName) : null);
       if (!drinkWrap.hidden) {
-        const raw = drinkMlIn.value.trim(), ml = parseInt(raw, 10);
+        const raw = drinkMlIn.value.trim(), ml = drinkMlVal();
         if (raw === '') return missing(drinkMlIn, 'How much did you drink? Type 0 if it was not a drink.');
-        if (!(ml >= 0 && ml <= 3000)) return missing(drinkMlIn, 'Type the amount in ml, like 300', CHECK);
+        if (!(ml >= 0 && ml <= 3000)) return missing(drinkMlIn, 'Type the amount in ' + (isUS() ? 'fl oz, like 10' : 'ml, like 300'), CHECK);
       }
       const data = { type: 'food', note: name, amount: amount.value, meal };
-      if (drinkActive()) data.drinkMl = parseInt(drinkMlIn.value, 10);
+      if (drinkActive()) data.drinkMl = drinkMlVal();
       else if (editEntry && editEntry.drinkMl) data.drinkMl = 0;
       if (detail) data.detail = detail;
       if (portions) data.portions = portions;
@@ -6614,7 +6644,7 @@ function openAdd(type, editEntry, preset) {
       const w = wIn.read();
       if (w.empty || w.kg == null || w.kg < 20 || w.kg > 300) return w.empty ? missing(w.el || wIn.first, 'Type the weight') : missing(w.el || wIn.first, 'Could not read the weight. Type just the number.', CHECK);
       /* byHand (v376): a weight changed here is the person's, so an Apple Health re-send leaves it alone */
-      return { type: 'weight', value: Math.round(w.kg * 10) / 10, note: note.value.trim(), ...(editEntry ? { byHand: true } : {}) };
+      return { type: 'weight', value: kgToSave(w.kg), note: note.value.trim(), ...(editEntry ? { byHand: true } : {}) };
     };
   }
 
@@ -6770,12 +6800,12 @@ function openAdd(type, editEntry, preset) {
       const r = readTemp(temp);
       const v = r.value;
       tHint.textContent = v == null || isNaN(v) ? 'Leave blank if not taken.' + (lastT ? ' Last: ' + fmtTemp(lastT.value) + ', ' + whenLabel(lastT) + '.' : '')
-        : (r.fromF != null ? r.fromF + ' \u00B0F is ' + fmtTemp(v) + '. ' : '') + tempWord(v);
+        : (r.fromF != null ? r.fromF + ' \u00B0F is ' + fmtTemp(v) + '. ' : r.fromC != null ? r.fromC + ' \u00B0C is ' + fmtTemp(v) + '. ' : '') + tempWord(v);
       tHint.style.color = v == null || isNaN(v) ? '' : v >= 38 ? 'var(--red)' : v >= 37.5 || v < 36 ? 'var(--amber)' : '';
     };
     const tStep = (n) => {
       const base = readNum(temp).value;
-      const v = base == null || isNaN(base) ? (lastT ? Number(lastT.value) : 37) : base;
+      const v = base == null || isNaN(base) ? Number(tempNum(lastT ? lastT.value : 37)) : base; // in the unit the box is typed in
       temp.value = (Math.round((v + n) * 10) / 10).toFixed(1);
       tUpdate();
     };
@@ -6794,10 +6824,10 @@ function openAdd(type, editEntry, preset) {
        blood pressure and oxygen, each filled in with what was saved; weight has its own edit sheet */
     const editing = editEntry && (editEntry.type === 'temp' || editEntry.type === 'vitals') ? editEntry.type : null;
     const tempBlock = h('div', null,
-      h('span', { class: 'fieldlabel', text: 'Temperature (\u00B0C)' }),
+      h('span', { class: 'fieldlabel', text: 'Temperature (' + tempUnit() + ')' }),
       h('div', { class: 'bigvalue' },
         h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Down', onclick: () => tStep(-0.1) }, '\u2212'),
-        temp, h('span', { class: 'unit', text: '\u00B0C' }),
+        temp, h('span', { class: 'unit', text: tempUnit() }),
         h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Up', onclick: () => tStep(0.1) }, '+')
       ),
       tHint);
@@ -6808,7 +6838,7 @@ function openAdd(type, editEntry, preset) {
       field('Peak flow (L/min)', pf),
       h('p', { class: 'hint hint-small', text: 'For asthma or COPD: the best of three blows. Leave it empty if you do not use a peak flow meter.' }));
     const weightBlock = h('div', null, ...wIn.nodes,
-      lastW ? h('p', { class: 'hint hint-small', text: 'Last: ' + fmtKg(lastW.value) + ' (' + fmtStLb(lastW.value) + '), ' + whenLabel(lastW) + '.' }) : '');
+      lastW ? h('p', { class: 'hint hint-small', text: 'Last: ' + fmtKg(lastW.value) + alsoStLb(lastW.value) + ', ' + whenLabel(lastW) + '.' }) : '');
     /* Weight once a day (v127): when the chosen day already has a weight, typed or from Apple Health, the box gives way to
        a line saying so, never a number inside the box (v93: a number there read as entered and was never saved).
        Change it brings the box back, and the new weight replaces that day's rather than adding a second. */
@@ -6833,7 +6863,7 @@ function openAdd(type, editEntry, preset) {
       weightDone._entry = w;
       if (w) {
         const t = entryDate(w);
-        wDoneText.textContent = (d === todayStr() ? 'Today: ' : fmtDayShort(d) + ': ') + fmtKg(w.value) + ' (' + fmtStLb(w.value) + ')' + (Number(w.bmi) > 0 ? ', BMI ' + Number(w.bmi).toFixed(1) : '') +
+        wDoneText.textContent = (d === todayStr() ? 'Today: ' : fmtDayShort(d) + ': ') + fmtKg(w.value) + alsoStLb(w.value) + (Number(w.bmi) > 0 ? ', BMI ' + Number(w.bmi).toFixed(1) : '') +
           (t ? ' at ' + fmtTime(t) : '') + (w.addedBy ? ', by ' + w.addedBy : '') + '. Done for the day.';
       }
       weightDone.hidden = !w;
@@ -6856,7 +6886,7 @@ function openAdd(type, editEntry, preset) {
     })() : null;
     const tempE = editing === 'temp' ? editEntry : editing ? partner : null;
     const vitalsE = editing === 'vitals' ? editEntry : editing ? partner : null;
-    if (tempE) { temp.value = Number(tempE.value).toFixed(1); tUpdate(); }
+    if (tempE) { temp.value = tempNum(tempE.value); tUpdate(); }
     if (vitalsE) {
       if (vitalsE.heartRate) hr.value = String(vitalsE.heartRate);
       if (vitalsE.systolic) sys.value = String(vitalsE.systolic);
@@ -6888,7 +6918,7 @@ function openAdd(type, editEntry, preset) {
       const bad = boxes.find((b) => !b.empty && (b.value == null || b.value < b.lo || b.value > b.hi));
       if (bad) {
         const shown = bad.raw || bad.el.value.trim();
-        const like = bad.name === 'weight' ? (weightPref() === 'stlb' ? ', like 12 and 10' : ', like 80.6') : '';
+        const like = bad.name === 'weight' ? (weightPref() === 'stlb' ? ', like 12 and 10' : isUS() ? ', like 176.5' : ', like 80.6') : '';
         return missing(bad.el, `Could not read the ${bad.name} "${shown}". Type just the number${like}.`, CHECK);
       }
       const val = (name) => boxes.find((b) => b.name === name).value;
@@ -6919,7 +6949,7 @@ function openAdd(type, editEntry, preset) {
       if (val('oxygen') != null) { data.oxygen = Math.round(val('oxygen')); has = true; }
       if (val('peak flow') != null) { data.peakFlow = Math.round(val('peak flow')); has = true; }
       if (has) out.push(data);
-      if (val('weight') != null) out.push({ type: 'weight', value: Math.round(val('weight') * 10) / 10, note: noteV, ...(replaceW ? { _replace: replaceW } : {}) });
+      if (val('weight') != null) out.push({ type: 'weight', value: kgToSave(val('weight')), note: noteV, ...(replaceW ? { _replace: replaceW } : {}) });
       /* v377 (review item 19): the sheet's one note goes on the first reading only, not copied onto each */
       out.forEach((d, i) => { if (i > 0) d.note = ''; });
       return out.length ? out : missing(tempBlock.hidden ? hr : temp, 'Type at least one reading');
@@ -6987,7 +7017,7 @@ function openAdd(type, editEntry, preset) {
     const whenSaved = saveDay === todayStr() ? '' : ' for ' + fmtDayShort(saveDay);
     /* Food says what was saved and when, and has no Undo: one stray tap on Undo at the top of the screen lost a lunch
        (v259). A food is changed or deleted from its "..." on the timeline. */
-    if (type === 'food' || list[0].type === 'food') toast(`Saved: ${list[0].note} at ${fmtTime(at)}${whenSaved}.${Number(list[0].drinkMl) > 0 ? ' ' + Math.round(list[0].drinkMl) + ' ml added to drinks.' : ''} It is on the timeline.`);
+    if (type === 'food' || list[0].type === 'food') toast(`Saved: ${list[0].note} at ${fmtTime(at)}${whenSaved}.${Number(list[0].drinkMl) > 0 ? ' ' + fmtVol(list[0].drinkMl) + ' added to drinks.' : ''} It is on the timeline.`);
     else {
       const what = type === 'vitals' ? ': ' + savedVitalsText(list) : '';
       toast(titles[type] + ' saved' + whenSaved + what, { label: 'Undo', onClick: () => { ids.forEach((id) => deleteEntry(id)); restore.forEach((f) => f()); } });
@@ -7610,7 +7640,7 @@ function renderMoreRows() {
   /* Food diary: the targets from the team */
   const bits = [];
   if (proteinTarget()) bits.push('Protein ' + (proteinIsLimit() ? 'limit' : 'target') + ' ' + proteinTarget() + ' g');
-  if (fluidLimit()) bits.push('Fluid limit ' + fluidLimit() + ' ml');
+  if (fluidLimit()) bits.push('Fluid limit ' + fmtVol(fluidLimit()));
   $('food-targets-sub').textContent = bits.length ? bits.join(' \u00b7 ') + '.' : 'No targets from your team set.';
   $('food-targets').hidden = locked;
 }
@@ -8137,6 +8167,7 @@ wireReportRange('mood', () => renderMoodReport());
 wireReportRange('pain', () => renderPainReport());
 
 function fmtMl(ml) {
+  if (isUS()) return fmtVol(ml);
   return ml >= 1000 ? (ml / 1000).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + ' L' : ml + ' ml';
 }
 
@@ -9883,10 +9914,10 @@ function twoPageCharts(entries, days) {
 
   const temp = by((e) => e.type === 'temp' && Number(e.value) > 0).map((l) => maxOf(l, (e) => Number(e.value)));
   const tv = vals(temp), tPeak = tv.length ? Math.max(...tv) : null;
-  charts.push({ key: 'temp', title: 'Temperature (°C)', stat: tPeak == null ? 'No readings' : 'Peak ' + tPeak.toFixed(1) + ' °C', tone: tPeak == null ? '' : toneOf(tPeak >= 38, tPeak >= 37.5),
+  charts.push({ key: 'temp', title: 'Temperature (' + tempUnit() + ')', stat: tPeak == null ? 'No readings' : 'Peak ' + fmtTemp(tPeak), tone: tPeak == null ? '' : toneOf(tPeak >= 38, tPeak >= 37.5),
     min: Math.min(35, ...tv.map(Math.floor)), max: Math.max(41, ...tv.map(Math.ceil)), ticks: [36, 38, 40],
     bands: [{ from: 37.5, to: 38, c: amber }, { from: 38, to: 45, c: red }], series: [{ d: temp, c: ink }],
-    legend: [{ c: 'amber', t: 'Raised, 37.5 to 37.9' }, { c: 'red', t: 'High, 38.0 or above' }] });
+    legend: [{ c: 'amber', t: 'Raised, ' + tempBand() }, { c: 'red', t: 'High, ' + tempNum(38) + ' or above' }] });
 
   const hr = by((e) => e.type === 'vitals' && Number(e.heartRate) > 0).map((l) => maxOf(l, (e) => Number(e.heartRate)));
   const hv = vals(hr), hPeak = hv.length ? Math.max(...hv) : null;
@@ -9932,7 +9963,7 @@ function twoPageCharts(entries, days) {
   let wLo = wv.length ? Math.floor(Math.min(...wv) - 1) : 70, wHi = wv.length ? Math.ceil(Math.max(...wv) + 1) : 80;
   if (wHi - wLo < 4) { const extra = 4 - (wHi - wLo); wLo -= Math.floor(extra / 2); wHi += Math.ceil(extra / 2); }
   const wStep = Math.max(1, Math.round((wHi - wLo) / 4));
-  charts.push({ key: 'weight', title: 'Weight (kg)', stat: !wv.length ? 'No readings' : wGain ? 'Up ' + wGain.up.toFixed(1) + ' kg in ' + plural(Math.max(1, dayGap(wGain.a.day, wGain.b.day)), 'day') : wSorted.length < 2 ? 'One reading' : Math.abs(wDrop) < 0.05 ? 'No change' : (wDrop > 0 ? 'Down ' : 'Up ') + Math.abs(wDrop).toFixed(1) + ' kg', tone: !wv.length ? '' : toneOf(wDrop >= 4, wDrop >= 2 || !!wGain),
+  charts.push({ key: 'weight', title: 'Weight (' + weightUnit() + ')', stat: !wv.length ? 'No readings' : wGain ? 'Up ' + fmtKg(wGain.up) + ' in ' + plural(Math.max(1, dayGap(wGain.a.day, wGain.b.day)), 'day') : wSorted.length < 2 ? 'One reading' : Math.abs(wDrop) < 0.05 ? 'No change' : (wDrop > 0 ? 'Down ' : 'Up ') + fmtKg(Math.abs(wDrop)), tone: !wv.length ? '' : toneOf(wDrop >= 4, wDrop >= 2 || !!wGain),
     min: wLo, max: wHi, ticks: [wLo + wStep, wLo + 2 * wStep, wLo + 3 * wStep].filter((t) => t < wHi), series: [{ d: wt, c: ink }] });
 
   const nights = entries.filter((e) => e.type === 'sleep' && Number(e.value) > 0);
@@ -10039,7 +10070,7 @@ function twoPageTiles(entries, from, to, f) {
   const tiles = [];
   const temps = entries.filter((e) => e.type === 'temp' && Number(e.value) > 0).map((e) => Number(e.value));
   if (!temps.length) tiles.push(none('Temperature', 'readings'));
-  else { const a = r1(avg(temps)); tiles.push({ k: 'Temperature', v: a.toFixed(1), unit: '°C average', note: nRead(temps.length), tone: toneOf(a >= 38, a >= 37.5 || a < 36) }); }
+  else { const a = r1(avg(temps)); tiles.push({ k: 'Temperature', v: tempNum(a), unit: tempUnit() + ' average', note: nRead(temps.length), tone: toneOf(a >= 38, a >= 37.5 || a < 36) }); }
   const hrs = entries.filter((e) => e.type === 'vitals' && Number(e.heartRate) > 0).map((e) => Number(e.heartRate));
   if (!hrs.length) tiles.push(none('Heart rate', 'readings'));
   else { const a = Math.round(avg(hrs)); tiles.push({ k: 'Heart rate', v: String(a), unit: 'bpm average', note: nRead(hrs.length), tone: toneOf(a >= 120, a >= 100 || a <= 50) }); }
@@ -11178,10 +11209,10 @@ function summaryRows(entries, from, to) {
     const tDays = daysWith((e) => e.type === 'temp');
     const highDays = daysWith((e) => e.type === 'temp' && Number(e.value) >= 38);
     const raisedDays = daysWith((e) => e.type === 'temp' && Number(e.value) >= 37.5);
-    const peak = `peaking at ${Number(hi.value).toFixed(1)} °C on ${when(hi)}`;
-    if (highDays) push('red', 'Temperature', `High temperature (38.0 or over) on ${plural(highDays, 'day')} of the ${tDays} with a reading, ${peak}.`, null, `High temperature on ${plural(highDays, 'day')}, up to ${Number(hi.value).toFixed(1)} °C`);
-    else if (raisedDays) push('amber', 'Temperature', `Temperature raised (37.5 to 37.9) on ${raisedDays} of the ${tDays} days with a reading, ${peak}, never reaching 38.0.`, raisedDays === 1 ? `temperature ${Number(hi.value).toFixed(1)} °C on ${when(hi)}` : null, `Raised temperature on ${plural(raisedDays, 'day')}, up to ${Number(hi.value).toFixed(1)} °C`);
-    else fine.push(`temperature (highest ${Number(hi.value).toFixed(1)} °C)`);
+    const peak = `peaking at ${fmtTemp(hi.value)} on ${when(hi)}`;
+    if (highDays) push('red', 'Temperature', `High temperature (${tempNum(38)} or over) on ${plural(highDays, 'day')} of the ${tDays} with a reading, ${peak}.`, null, `High temperature on ${plural(highDays, 'day')}, up to ${fmtTemp(hi.value)}`);
+    else if (raisedDays) push('amber', 'Temperature', `Temperature raised (${tempBand()}) on ${raisedDays} of the ${tDays} days with a reading, ${peak}, never reaching ${tempNum(38)}.`, raisedDays === 1 ? `temperature ${fmtTemp(hi.value)} on ${when(hi)}` : null, `Raised temperature on ${plural(raisedDays, 'day')}, up to ${fmtTemp(hi.value)}`);
+    else fine.push(`temperature (highest ${fmtTemp(hi.value)})`);
   }
 
   const hrs = entries.filter((e) => e.type === 'vitals' && Number(e.heartRate) > 0);
@@ -11349,7 +11380,7 @@ function summaryRows(entries, from, to) {
     else if (gain) { /* already said */ }
     else if (drop <= -2) fine.push(`weight (up ${(-drop).toFixed(1)} kg to ${last.toFixed(1)} kg)`);
     else fine.push(`weight (steady at about ${last.toFixed(1)} kg)`);
-  } else if (weights.length === 1) fine.push(`weight (${Number(weights[0].value).toFixed(1)} kg, one reading)`);
+  } else if (weights.length === 1) fine.push(`weight (${fmtKg(weights[0].value)}, one reading)`);
 
   /* Intake: only days that were actually logged, and not today, which is still going */
   const loggedDays = Object.keys(byDay).filter((d) => d < today).sort();
@@ -11487,7 +11518,7 @@ function summaryRows(entries, from, to) {
     const signs = (d) => {
       const t = Math.max(0, ...(byDay[d] || []).filter((e) => e.type === 'temp').map((e) => Number(e.value) || 0));
       const p = Math.max(0, ...(byDay[d] || []).filter((e) => e.type === 'vitals').map((e) => Number(e.heartRate) || 0));
-      return [t > 37.8 ? 'temperature ' + t.toFixed(1) + ' °C' : '', p > 90 ? 'pulse ' + Math.round(p) : ''].filter(Boolean);
+      return [t > 37.8 ? 'temperature ' + fmtTemp(t) : '', p > 90 ? 'pulse ' + Math.round(p) : ''].filter(Boolean);
     };
     const what = stoma ? 'Bag emptied' : 'Stools';
     const worst = logged.length ? maxBy(logged, (d) => perDay[d]) : null;
@@ -11622,8 +11653,8 @@ function docSummary(d) {
 
 function noteContext(e) {
   switch (e.type) {
-    case 'temp': return 'with temperature ' + Number(e.value).toFixed(1) + ' °C';
-    case 'weight': return 'with weight ' + Number(e.value).toFixed(1) + ' kg';
+    case 'temp': return 'with temperature ' + fmtTemp(e.value);
+    case 'weight': return 'with weight ' + fmtKg(e.value);
     case 'vitals': {
       const p = [];
       if (e.heartRate) p.push(Math.round(e.heartRate) + ' bpm');
@@ -13103,7 +13134,7 @@ function flareSummaryLines(day, results = []) {
   const hr = es.filter((e) => e.type === 'vitals' && e.heartRate);
   if (hr.length) { const top = hr.reduce((a, b) => (Number(b.heartRate) > Number(a.heartRate) ? b : a)); lines.push('Heart rate highest ' + Number(top.heartRate) + ' bpm on ' + fmtDayShort(top.day) + '.'); }
   const ws = es.filter((e) => e.type === 'weight' && e.value != null).sort((a, b) => a.day.localeCompare(b.day) || entryDate(a) - entryDate(b));
-  if (ws.length) { const a = Number(ws[0].value), b = Number(ws[ws.length - 1].value); lines.push('Weight ' + fmtKg(b) + (ws.length > 1 && Math.abs(b - a) >= 0.1 ? ' (' + (b < a ? 'down ' : 'up ') + (Math.round(Math.abs(b - a) * 10) / 10) + ' kg over the week)' : '') + '.'); }
+  if (ws.length) { const a = Number(ws[0].value), b = Number(ws[ws.length - 1].value); lines.push('Weight ' + fmtKg(b) + (ws.length > 1 && Math.abs(b - a) >= 0.1 ? ' (' + (b < a ? 'down ' : 'up ') + (Math.round(weightNum(Math.abs(b - a)) * 10) / 10) + ' ' + weightUnit() + ' over the week)' : '') + '.'); }
   const pains = [];
   es.forEach((e) => { if (e.type === 'pain' && e.value != null) pains.push(Number(e.value)); if (e.type === 'checkin' && isPatientCheckin(e)) { if (e.pain != null) pains.push(Number(e.pain)); if (e.worstPain != null) pains.push(Number(e.worstPain)); } });
   if (pains.length) lines.push('Pain up to ' + Math.max(...pains) + '/10.');
@@ -13177,7 +13208,7 @@ function openFlarePlanSheet(back) {
   const given = h('input', { type: 'date', value: plan.given || '' });
   const steps = h('textarea', { rows: '4', placeholder: "e.g. Start the mesalazine enemas, keep a note of how many times a day and any blood, ring us if it is not settling in three days.", maxlength: '1200' });
   steps.value = plan.steps || '';
-  const when = h('textarea', { rows: '2', placeholder: 'e.g. Six or more a day with blood, a temperature over 38, or pain that does not settle.', maxlength: '600' });
+  const when = h('textarea', { rows: '2', placeholder: 'e.g. Six or more a day with blood, a temperature over ' + (isUS() ? '100.4' : '38') + ', or pain that does not settle.', maxlength: '600' });
   when.value = plan.when || '';
   const wait = h('input', { type: 'text', placeholder: 'e.g. ring again after 48 hours, or 111 out of hours', value: plan.wait || '', maxlength: '200' });
   const calls = (state.profile && state.profile.calls) || [];
@@ -14110,7 +14141,7 @@ function moodAiText(W, n) {
     if (d.wb) f.push('taps: low ' + (d.wb.low ?? '-') + ', worried ' + (d.wb.worried ?? '-') + ', enjoyed ' + (d.wb.enjoyed ?? '-'));
     if (d.session) f.push('treatment session');
     if (d.hospital) f.push('in hospital');
-    if (d.temp != null && d.temp >= 38) f.push('temperature ' + d.temp);
+    if (d.temp != null && d.temp >= 38) f.push('temperature ' + (isUS() ? tempNum(d.temp) : d.temp));
     lines.push(`${d.day} (${d.dow}): ${f.join('; ')}.`);
     d.notes.forEach(([label, text]) => lines.push(`  ${label}: ${text}`));
   });
@@ -14208,7 +14239,7 @@ function buildMoodReport(n) {
     return 'Mood ' + (ci && rd ? ci + '; between, ' + rd : ci || rd);
   };
   const bestQuote = best ? (best.notes.find(([l]) => /how was today|good thing/.test(l)) || best.notes[0]) : null;
-  const worstWhy = worst ? [worst.hospital ? 'in hospital' : '', worst.pain != null && worst.pain >= 7 ? 'pain at ' + worst.pain : '', worst.temp != null && worst.temp >= 38 ? 'a temperature of ' + worst.temp.toFixed(1) : '', worst.sleep != null && worst.sleep < 5 ? 'after ' + worst.sleep + ' hours of sleep' : ''].filter(Boolean) : [];
+  const worstWhy = worst ? [worst.hospital ? 'in hospital' : '', worst.pain != null && worst.pain >= 7 ? 'pain at ' + worst.pain : '', worst.temp != null && worst.temp >= 38 ? 'a temperature of ' + tempNum(worst.temp) : '', worst.sleep != null && worst.sleep < 5 ? 'after ' + worst.sleep + ' hours of sleep' : ''].filter(Boolean) : [];
   const taps = daysFull.filter((d) => d.wb);
   const tapCount = (k) => taps.filter((d) => d.wb[k] != null && d.wb[k] >= 2).length;
   const tapAnswered = (k) => taps.filter((d) => d.wb[k] != null).length;
@@ -14828,7 +14859,7 @@ function buildIbdReport(n) {
   brief.push({ head: 'Blood and urgency', text: logged.length ? [bloodDays.length ? `Blood on ${plural(bloodDays.length, 'day')}, ${bloodWord(worstBlood)} at worst` : 'No blood logged', blackDays.length ? `black or tarry on ${plural(blackDays.length, 'day')}` : '', rush ? `had to go straight away ${plural(rush, 'time')} on ${plural(rushDays.length, 'day')}` : 'never had to go straight away', accidents ? plural(accidents, stoma ? 'bag leak' : 'accident or leak') : '', nightN && !nightAsked.length ? `up at night ${plural(nightN, 'time')}` : ''].filter(Boolean).join('; ') + '.' + (twDays.length ? ` Six or more with blood on ${twDays.map(rDay).join(', ')}.` : '') : 'Nothing logged.' });
   { const c = stoolColourCounts(real); if (c) brief.push({ head: 'Colour', text: 'Colour as logged: ' + c.replace(/^colour: /, '') + '.' }); } // facts only (v414)
   brief.push({ head: 'Flares and treatment', text: (flareDays.length ? `Marked as flaring on ${plural(flareDays.length, 'day')}${runs.length === 1 ? ` (${runText(runs[0])})` : ''}.` : 'No flare days marked.') + (calls.length ? ` ${plural(calls.length, 'call')} to the advice line, listed below.` : '') + (steroids.length ? ` On ${steroids.map((m) => m.name).join(' and ')} in this period.` : '') + (sessLine ? ' ' + sessLine.charAt(0).toUpperCase() + sessLine.slice(1) : '') });
-  brief.push({ head: 'Body', text: [ws.length ? `Weight ${fmtKg(wLast.value)} on ${rDay(wLast.day)}` + (wChange != null && Math.abs(wChange) >= 0.1 ? `, ${wChange < 0 ? 'down' : 'up'} ${Math.abs(wChange)} kg since ${rDay(wFirst.day)}` : '') : 'No weight logged', temps.length ? `temperature highest ${Number(tempHi.value).toFixed(1)} °C on ${rDay(tempHi.day)}` : '', gutPains.length ? `tummy pain or cramps averaged ${avg(gutPains)}/10, up to ${Math.max(...gutPains)}` : '', pains.length ? `pain up to ${Math.max(...pains)}/10` : '', gutStops.length ? `the gut stopped ${patient.split(/\s+/)[0]} doing something quite a bit or a lot on ${gutStopBad.length} of ${plural(gutStops.length, 'evening')}` : '', nightAsked.length ? `up in the night for the toilet on ${nightUp.length} of ${plural(nightAsked.length, 'morning')}${nightTwice.length ? ', twice or more on ' + nightTwice.length : ''}` : '', energy.length ? `energy averaged ${avg(energy)}/10 in the evening check-ins` : '', outside.length ? `outside the gut: ${outside.map((e) => (e.outside.length ? outsideText(e.outside).toLowerCase() : 'none of the usual') + ' (week to ' + rDay(e.day) + ')').join('; ')}` : ''].filter(Boolean).join('; ') + '.' });
+  brief.push({ head: 'Body', text: [ws.length ? `Weight ${fmtKg(wLast.value)} on ${rDay(wLast.day)}` + (wChange != null && Math.abs(wChange) >= 0.1 ? `, ${wChange < 0 ? 'down' : 'up'} ${Math.round(weightNum(Math.abs(wChange)) * 10) / 10} ${weightUnit()} since ${rDay(wFirst.day)}` : '') : 'No weight logged', temps.length ? `temperature highest ${fmtTemp(tempHi.value)} on ${rDay(tempHi.day)}` : '', gutPains.length ? `tummy pain or cramps averaged ${avg(gutPains)}/10, up to ${Math.max(...gutPains)}` : '', pains.length ? `pain up to ${Math.max(...pains)}/10` : '', gutStops.length ? `the gut stopped ${patient.split(/\s+/)[0]} doing something quite a bit or a lot on ${gutStopBad.length} of ${plural(gutStops.length, 'evening')}` : '', nightAsked.length ? `up in the night for the toilet on ${nightUp.length} of ${plural(nightAsked.length, 'morning')}${nightTwice.length ? ', twice or more on ' + nightTwice.length : ''}` : '', energy.length ? `energy averaged ${avg(energy)}/10 in the evening check-ins` : '', outside.length ? `outside the gut: ${outside.map((e) => (e.outside.length ? outsideText(e.outside).toLowerCase() : 'none of the usual') + ' (week to ' + rDay(e.day) + ')').join('; ')}` : ''].filter(Boolean).join('; ') + '.' });
   if (fasts.n) brief.push({ head: 'Fasting', text: `Fasting on ${fasts.n} of the ${plural(fasts.asked, 'morning')} asked: ${fasts.text}. The days are marked under the first chart.` });
   /* week by week */
   const weeks = foldEmptyWeeks(reportWeeks(from, to).map((w) => {
@@ -15552,7 +15583,7 @@ async function logMed(m, at, note, doseText, forUse) {
   const id = await addEntry({ type: 'med', medId: m.id, medName: m.name, dose, note: note || '', ...(forUse ? { forUse } : {}), ...hosp, at: when });
   const ml = addMedWater(id, m, dose, when, waterGiven);
   const ticked = await tickRepeatSession(m, dayStr(when));
-  toast(m.name + (dose ? ', ' + dose + ',' : '') + (forUse ? ' for ' + forUse.toLowerCase() + ',' : '') + (m.hospital ? ' logged as given in hospital' : ' logged') + (ml ? ', the ' + ml + ' ml water counted in drinks' : '') + (ticked ? ', and the ' + sessionLabel(state.days[ticked]) + ' ticked done on the calendar' : ''),
+  toast(m.name + (dose ? ', ' + dose + ',' : '') + (forUse ? ' for ' + forUse.toLowerCase() + ',' : '') + (m.hospital ? ' logged as given in hospital' : ' logged') + (ml ? ', the ' + fmtVol(ml) + ' water counted in drinks' : '') + (ticked ? ', and the ' + sessionLabel(state.days[ticked]) + ' ticked done on the calendar' : ''),
     { label: 'Undo', onClick: () => { deleteEntry(id); if (ticked) setSessionDone(ticked, false); } });
 }
 
@@ -15714,7 +15745,7 @@ function promptMealMeds(mealAt) {
       block.remove(); finish();
       const id = await addEntry({ type: 'med', medId: m.id, medName: m.name, dose, note: '', at: mealAt });
       const ml = addMedWater(id, m, dose, mealAt);
-      toast(`${m.name}, ${dose || 'taken'}, logged at ${fmtTime(mealAt)}` + (ml ? `, and ${ml} ml added to drinks` : ''), { label: 'Undo', onClick: () => deleteEntry(id) });
+      toast(`${m.name}, ${dose || 'taken'}, logged at ${fmtTime(mealAt)}` + (ml ? `, and ${fmtVol(ml)} added to drinks` : ''), { label: 'Undo', onClick: () => deleteEntry(id) });
     } }, `Yes, ${m.dose || 'taken'} at ${fmtTime(mealAt)}`);
     sync();
     const block = h('div', { class: 'mealmed' },
@@ -15742,7 +15773,7 @@ function promptMealMeds(mealAt) {
         const dose = m.dose || '';
         const id = await addEntry({ type: 'med', medId: m.id, medName: m.name, dose, note: '', at, beforeFood: true });
         const ml = addMedWater(id, m, dose, at);
-        toast(`${m.name}, ${dose || 'taken'}, logged at ${fmtTime(at)}, before food` + (ml ? `, and ${ml} ml added to drinks` : ''), { label: 'Undo', onClick: () => deleteEntry(id) });
+        toast(`${m.name}, ${dose || 'taken'}, logged at ${fmtTime(at)}, before food` + (ml ? `, and ${fmtVol(ml)} added to drinks` : ''), { label: 'Undo', onClick: () => deleteEntry(id) });
       } }, `Yes, about ${fmtTime(at)}`),
       h('button', { class: 'btn btn-link btn-block', type: 'button', onclick: () => { block.remove(); finish(); } }, 'No, not this time'));
     blocks.append(block);
@@ -17084,7 +17115,7 @@ function renderChartTables(entries, from) {
     sleep: { rows: inRange.filter((e) => e.type === 'sleep' || e.type === 'nap'), head: 'Asleep', timeHead: 'Bed to up',
       time: (e) => e.type === 'nap' ? fmtTime(entryDate(e)) + ' to ' + showClock(addMinutesHm(hhmm(entryDate(e)), e.value)) : e.bedAt && e.wokeAt ? showClock(e.bedAt) + ' to ' + showClock(e.wokeAt) : '--',
       cell: (e) => { if (e.type === 'nap') return [fmtHm(Number(e.value) || 0), sub(['Nap', e.note].filter(Boolean).join(' · '))]; const st = ['deep', 'core', 'rem'].filter((k) => Number(e[k]) > 0).map((k) => (k === 'rem' ? 'REM' : k === 'core' ? stageWord(e) : 'Deep') + ' ' + fmtHm(Number(e[k]))); if (Number(e.awake) > 0) st.push('awake ' + fmtHm(Number(e.awake))); return [fmtHm(Number(e.value) || 0), sub(st.join(' · '))]; } },
-    drink: { rows: inRange.filter((e) => e.type === 'drink'), head: 'Amount', cell: (e) => [(Number(e.value) || 0) + ' ml', sub(e.note)], dayNote: (day) => 'Total ' + (drinkTotals[day] || 0) + ' ml' },
+    drink: { rows: inRange.filter((e) => e.type === 'drink'), head: 'Amount', cell: (e) => [fmtVol(Number(e.value) || 0), sub(e.note)], dayNote: (day) => 'Total ' + fmtVol(drinkTotals[day] || 0) },
     bowel: { rows: inRange.filter((e) => e.type === 'bowel'), head: 'Bowels', cell: (e) => { if (e.none) return ['None']; if (e.stoma) return ['Stoma output', sub([stomaWord(e), bowelFlagWords(e), e.note].filter(Boolean).join(' · '))]; const ts = bowelTypes(e); return [(ts.length > 1 ? 'Types ' : 'Type ') + ts.join(', '), sub([ts.map((t) => bristolName(t)).join(', '), bowelFlagWords(e), e.note].filter(Boolean).join(' · '))]; } }
   };
   for (const key of CHART_TABLE_KEYS) {
@@ -17198,14 +17229,14 @@ async function renderVitals() {
       bandSeries(start, end, 38, 37.5, hexAlpha(T.amber, 0.16), 'band-amber'),
       bandSeries(start, end, 40.5, 38, hexAlpha(T.red, 0.12), 'band-red')
     ] },
-    options: lineOptions(Object.assign(yAxisBase(T), { min: 35, max: 40.5, ticks: Object.assign(yAxisBase(T).ticks, { stepSize: 1, maxTicksLimit: 8, includeBounds: false, callback: (v) => v.toFixed(1) }) }), {
-      title: pointTitle, label: (item) => item.raw.y.toFixed(1) + ' \u00B0C'
+    options: lineOptions(Object.assign(yAxisBase(T), { min: 35, max: 40.5, ticks: Object.assign(yAxisBase(T).ticks, { stepSize: 1, maxTicksLimit: 8, includeBounds: false, callback: (v) => tempNum(v) }) }), { // plotted in degrees C; a US circle reads the same lines in F (98.6, 100.4)
+      title: pointTitle, label: (item) => fmtTemp(item.raw.y)
     }, false, tPoints.length)
   });
 
   /* Drinks per day */
   const perDay = days.map((d) => entries.filter((e) => e.type === 'drink' && e.day === d).reduce((s, e) => s + (Number(e.value) || 0), 0));
-  makeChart('drink', barChart(T, days.map(dayLabel), perDay, { unit: (v) => v + ' ml', reduced }));
+  makeChart('drink', barChart(T, days.map(dayLabel), isUS() ? perDay.map(volNum) : perDay, { unit: (v) => v + ' ' + volUnit(), reduced }));
 
   /* Bowel movements per day, stacked: types 1 to 5 in teal, loose (6 or 7) in warm */
   const bowelReal = entries.filter((e) => e.type === 'bowel' && !e.none);
@@ -17235,7 +17266,7 @@ async function renderVitals() {
   const wOf = (e) => (wUnit === 'kg' ? Number(e.value) : Number(e.value) / KG_PER_LB);
   const wPoints = weights.map((e) => ({ x: entryDate(e).getTime(), y: wOf(e) }));
   if (before) wPoints.unshift({ x: start, y: wOf(before), carried: before.day });
-  const wTick = (v) => (wUnit === 'kg' ? v + ' kg' : Math.floor(Math.round(v) / 14) + ' st ' + (Math.round(v) % 14));
+  const wTick = (v) => (wUnit === 'kg' ? v + ' kg' : wUnit === 'lb' ? v + ' lb' : Math.floor(Math.round(v) / 14) + ' st ' + (Math.round(v) % 14));
   makeChart('weight', {
     type: 'line',
     data: { datasets: [lineSeries(T, T.teal, wPoints, { label: 'Weight',
@@ -17244,7 +17275,7 @@ async function renderVitals() {
       pointRadius: (c) => (c.raw && c.raw.carried ? 4.5 : c.dataIndex === wPoints.length - 1 ? 5 : 2.5) })] },
     options: lineOptions(Object.assign(yAxisBase(T), { grace: '15%', ticks: Object.assign(yAxisBase(T).ticks, { precision: 1, callback: wTick }) }), {
       title: (items) => (items.length && items[0].raw.carried ? 'Last weight before this period, ' + parseDay(items[0].raw.carried).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) : pointTitle(items)),
-      label: (i) => (wUnit === 'kg' ? fmtKg(i.raw.y) : fmtStLb(Number(i.raw.y) * KG_PER_LB) + ' (' + fmtKg(Number(i.raw.y) * KG_PER_LB) + ')')
+      label: (i) => (wUnit === 'kg' ? fmtKg(i.raw.y) : wUnit === 'lb' ? fmtKg(Number(i.raw.y) * KG_PER_LB) : fmtStLb(Number(i.raw.y) * KG_PER_LB) + ' (' + fmtKg(Number(i.raw.y) * KG_PER_LB) + ')')
     }, false, wPoints.length)
   });
 
@@ -17412,7 +17443,7 @@ function trendCards(entries) {
   const ent = entries.filter((e) => e.day >= L0 && e.day <= today);
   const vit = (f) => ent.filter((e) => e.type === 'vitals' && Number(e[f]) > 0).map((e) => ({ day: e.day, v: Number(e[f]) }));
   /* Body */
-  reading('temp', 'body', 'Temperature', ent.filter((e) => e.type === 'temp' && Number(e.value) > 0).map((e) => ({ day: e.day, v: Number(e.value) })), '°C', ovF1);
+  reading('temp', 'body', 'Temperature', ent.filter((e) => e.type === 'temp' && Number(e.value) > 0).map((e) => ({ day: e.day, v: isUS() ? cToF(e.value) : Number(e.value) })), tempUnit(), ovF1); // the card shows an average and carries no level, so it is converted here
   reading('heart', 'body', 'Heart rate', vit('heartRate'), 'bpm', ovF0);
   reading('rhr', 'body', 'Resting heart rate', days.map((d) => ({ day: d, v: Number(((state.exercise || {})[d] || {}).restingHr) })).filter((r) => r.v > 0), 'bpm', ovF0);
   { const sy = vit('systolic'), di = ent.filter((e) => e.type === 'vitals' && Number(e.systolic) > 0 && Number(e.diastolic) > 0);
@@ -17422,8 +17453,8 @@ function trendCards(entries) {
   const pf = vit('peakFlow'); if (pf.length) reading('peakflow', 'body', 'Peak flow', pf, 'L/min', ovF0);
   { const ws = ent.filter((e) => e.type === 'weight' && Number(e.value) > 0).sort((a, b) => entryDate(a) - entryDate(b));
     const w = ws.filter((e) => inW(e.day)), l = ws.filter((e) => inL(e.day)), st = weightPref() === 'stlb';
-    const show = (e) => (e ? (st ? fmtStLb(e.value) : ovF1(Number(e.value))) : null);
-    cards.push({ key: 'weight', group: 'body', name: 'Weight', has: ws.length > 0, val: show(w[w.length - 1]), unit: st ? '' : 'kg', was: 'A week before ' + (l.length ? show(l[l.length - 1]) + (st ? '' : ' kg') : 'none'), series: perDay(ws.map((e) => ({ day: e.day, v: Number(e.value) }))), kind: 'latest' }); }
+    const show = (e) => (e ? (st ? fmtStLb(e.value) : ovF1(weightNum(e.value))) : null);
+    cards.push({ key: 'weight', group: 'body', name: 'Weight', has: ws.length > 0, val: show(w[w.length - 1]), unit: st ? '' : weightUnit(), was: 'A week before ' + (l.length ? show(l[l.length - 1]) + (st ? '' : ' ' + weightUnit()) : 'none'), series: perDay(ws.map((e) => ({ day: e.day, v: weightNum(e.value) }))), kind: 'latest' }); }
   /* How you feel: the check-ins' own scores, the patient's alone */
   reading('pain', 'feel', 'Pain', ent.filter((e) => isPatientCheckin(e) && e.pain != null).map((e) => ({ day: e.day, v: Number(e.pain) })), 'out of 10', ovF1);
   reading('mood', 'feel', 'Mood', ent.filter((e) => isPatientCheckin(e) && e.mood != null).map((e) => ({ day: e.day, v: Number(e.mood) })), 'out of 10', ovF1);
@@ -17443,7 +17474,7 @@ function trendCards(entries) {
   { const steps = days.map((d) => ({ day: d, v: Number(((state.exercise || {})[d] || {}).steps) || 0 })).filter((r) => r.v > 0);
     total('steps', 'sleep', 'Steps', steps, 'this week', ''); }
   /* Food and drink: totals */
-  total('drink', 'food', 'Drinks', ent.filter((e) => e.type === 'drink' && Number(e.value) > 0).map((e) => ({ day: e.day, v: Number(e.value) })), 'ml this week', 'ml');
+  total('drink', 'food', 'Drinks', ent.filter((e) => e.type === 'drink' && Number(e.value) > 0).map((e) => ({ day: e.day, v: isUS() ? Number(e.value) / ML_PER_FLOZ : Number(e.value) })), volUnit() + ' this week', volUnit());
   total('bowel', 'food', 'Bowel movements', ent.filter((e) => e.type === 'bowel' && !e.none).map((e) => ({ day: e.day, v: 1 })), 'this week', '');
   /* Your own things: each tracked thing, its answers in the fortnight */
   const series = trackSeries(ent, L0);
@@ -19643,7 +19674,7 @@ function itemMetres(it) {
   return 0;
 }
 /* Distances read as people say them: 750 m, 1.2 km */
-function fmtMetres(m) { return m < 1000 ? Math.round(m) + ' m' : (Math.round(m / 10) / 100) + ' km'; }
+function fmtMetres(m) { if (isUS()) return m < 400 ? Math.round(m * 1.09361) + ' yd' : (Math.round(m / 16.09344) / 100) + ' mi'; return m < 1000 ? Math.round(m) + ' m' : (Math.round(m / 10) / 100) + ' km'; } // miles, or yards for a short stretch, in a US circle (v520)
 function fmtKm(km) { return fmtMetres((Number(km) || 0) * 1000); }
 
 /* Apple Health workouts by activity, from the workout's own name ("Pool Swim", "Outdoor Walk", "Hiking") */
