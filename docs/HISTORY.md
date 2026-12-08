@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v506: the store pictures go in by themselves (8 December 2026)
+Mark: "can you do step 3 automatically" (the store guide's part 1, saving the pictures). The six iPhone screenshots (1320 by 2868), six Android screenshots (1080 by 1920) and the feature graphic (1024 by 500), made from Sam's in-memory demo with a caption over the watercolour, are kept in `docs/store/` (RGB PNGs, no alpha, which Apple and Google both refuse). The Store pictures workflow (`store-pictures.yml`, `tools/store_pictures.mjs`) puts them in: Apple, the iOS version waiting to be submitted (made as 1.0 if none), its English (U.K.) page, the 6.9-inch iPhone set, old pictures replaced, then waits for Apple's check to say COMPLETE; Google, the default-language listing's phone screenshots and feature graphic, committed with `changesNotSentForReview` so they wait for the next Send for review. A Check only option reads and changes nothing. Counts and states only in the log. The app is iPhone only (`TARGETED_DEVICE_FAMILY = 1`), so no iPad pictures are needed.
+
 ### v505: not out of Beta yet (8 December 2026)
 Mark, seeing v504's What's new on his iPhone: "Pretty sure it's not out of beta". He is right: v504 took the Beta label off so the build can go to Apple and Google for review (Apple refuses an App Store app that calls itself Beta), but Daybook is not live on either store until they approve it. The 2026-12-08 What's new line now says Daybook is being readied for the App Store and Google Play (same id, so anyone who pressed Got it is not shown it again). The web app has it at once; the phone apps carry their own copy of the web files, so iPhone build 49 and Android build 45 keep the old line until the next build. `APP_STAGE` stays empty. CLAUDE.md now says never to tell people Daybook is out of Beta or launched before the stores approve it.
 
