@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=521">
+  <link rel="stylesheet" href="styles.css?v=522">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -118,7 +118,7 @@
         <button class="btn btn-secondary btn-block" type="button" data-preview="ibd">Crohn's or colitis</button>
         <button class="btn btn-secondary btn-block" type="button" data-preview="general">Chronic pain</button>
         <button id="demo-live" class="btn-link" type="button" hidden>Open the shared live demo instead</button>
-        <p class="hint hint-small" id="demo-live-hint" hidden>The shared demo is a cancer example that everyone can see. Anything you add can be seen by other visitors and is wiped every night, so no real details please. The Daybook Assistant works there.</p>
+        <p class="hint hint-small" id="demo-live-hint" hidden>Shared by every visitor and wiped each night, so no real details please. Daybook Assistant works here.</p>
       </div>
       <p class="legal-foot"><button class="btn-link legal-link" type="button" data-page="privacy">Privacy</button><button class="btn-link legal-link" type="button" data-page="terms">Terms</button><button class="btn-link legal-link" type="button" data-page="about">About</button></p>
     </div>
@@ -476,18 +476,18 @@
               <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
             </button>
           </div>
-          <h3 class="reports-group">For the team</h3>
+          <h2 class="reports-group">For the team</h2>
           <button id="rep-notes" class="report report-feature tint-teal" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-list"/></svg><span class="report-text"><span class="report-name">Notes for the team</span><span class="report-sub">Two pages for your next appointment: preview, print or email</span></span><svg class="icon report-go" aria-hidden="true"><use href="#i-chevron"/></svg></button>
           <div class="reports reports-2">
             <button id="rep-pain" class="report tint-blue" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-bolt"/></svg><span class="report-name">Pain and pain relief</span><span class="report-sub">For the pain nurse or team</span></button>
             <button id="rep-ibd" class="report tint-warm" type="button" hidden><svg class="icon report-icon" aria-hidden="true"><use href="#i-bowel"/></svg><span class="report-name">Crohn's and colitis</span><span class="report-sub">For the IBD team</span></button>
           </div>
-          <h3 class="reports-group">For the dietitian, therapist or GP</h3>
+          <h2 class="reports-group">For the dietitian, therapist or GP</h2>
           <div class="reports reports-2">
             <button id="rep-food" class="report tint-green" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-food"/></svg><span class="report-name">Food diary</span><span class="report-sub">For the dietitian</span></button>
             <button id="rep-mood" class="report tint-warm" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-sun"/></svg><span class="report-name">Mood and wellbeing</span><span class="report-sub">For a therapist, counsellor or GP</span></button>
           </div>
-          <h3 class="reports-group">Your own records</h3>
+          <h2 class="reports-group">Your own records</h2>
           <div class="reports reports-2">
             <button id="rep-docs" class="report tint-plum" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-doc"/></svg><span class="report-name">Documents</span><span class="report-sub">Letters and paperwork</span></button>
             <button id="rep-results" class="report tint-blue" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-lab"/></svg><span class="report-name">Results</span><span class="report-sub">Blood tests and other results, as given</span></button>
@@ -689,9 +689,9 @@
           <div id="doc-explain-block">
           <h3 class="section-title">Plain English explanation</h3>
           <button id="doc-explain" class="btn btn-primary btn-block" type="button" hidden>Explain with Daybook Assistant</button>
-          <p class="hint" id="doc-explain-hint"><b>Explain with Daybook Assistant</b> sends the letter to Daybook Assistant (AI from Anthropic, in the US). The explanation is saved with the letter for everyone in your circle. AI can get things wrong: check anything that matters with your team.</p>
+          <p class="hint" id="doc-explain-hint">It sends the letter to Daybook Assistant (AI from Anthropic, in the US) and saves the answer for your circle. AI can be wrong: check anything that matters with your team.</p>
           <textarea id="doc-explanation" rows="8" placeholder="Tap Explain with Daybook Assistant, or type your own notes on it"></textarea>
-          <p class="hint">Explanations from Daybook Assistant are written by AI and can be wrong. This is not medical advice: check anything that matters with your medical team.</p>
+          <p class="hint">Written by AI and can be wrong. Not medical advice: check anything that matters with your team.</p>
           <button id="doc-save-explanation" class="btn btn-primary btn-block" type="button">Save explanation</button>
           </div>
           <button id="doc-delete" class="btn btn-danger btn-block" type="button">Delete this document</button>
@@ -721,7 +721,7 @@
           <button id="food-preview" class="btn btn-tint tint-plum" type="button"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Preview</button>
           <button id="food-pdf" class="btn btn-tint tint-warm" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save as PDF</button>
         </div>
-        <p class="hint">Send by email puts the diary in an email from your own Mail app, to a contact with an email address, such as the dietitian.</p>
+        <p class="hint">Send by email opens your own Mail app with the diary, to a saved contact such as the dietitian.</p>
         <div id="food-questions-section" hidden>
           <h3 class="section-title">Questions for the dietitian</h3>
           <p class="hint">They go on the first page of the report.</p>
@@ -766,7 +766,7 @@
         <p class="hint">For a therapist, counsellor or GP. Your notes stay in Daybook; only the brief and a few quotes go on the report.</p>
         <div id="mood-questions-section" hidden>
           <h3 class="section-title">Questions for the therapist</h3>
-          <p class="hint">Asked from Today with "Question for the team" and labelled Wellbeing. They go on the report, and stay until marked as answered.</p>
+          <p class="hint">From Question for the team on Today, labelled Wellbeing. On the report until marked as answered.</p>
           <div id="mood-questions" class="cards"></div>
         </div>
         <div class="status" role="group" aria-label="At a glance">
@@ -817,7 +817,7 @@
         <p class="hint">For the pain nurse or team.</p>
         <div id="pain-questions-section" hidden>
           <h3 class="section-title">Questions for the pain team</h3>
-          <p class="hint">Asked from Today with "Question for the team" and labelled Pain team. They go on the report, and stay until marked as answered.</p>
+          <p class="hint">From Question for the team on Today, labelled Pain team. On the report until marked as answered.</p>
           <div id="pain-questions" class="cards"></div>
         </div>
         <div class="status" role="group" aria-label="At a glance">
@@ -834,7 +834,7 @@
         <h3 class="section-title">Pain relief</h3>
         <div id="pain-relief"></div>
         <h3 class="section-title">When the top-up doses were taken</h3>
-        <p class="hint">Every dose in the period added together, hour by hour: a bar of 3 at 03:00 means three doses at that hour across the period, not in one night.</p>
+        <p class="hint">Doses added up by the hour across the whole period: a bar of 3 at 03:00 is three doses, not one night.</p>
         <div id="pain-when"></div>
         <h3 class="section-title">Week by week</h3>
         <div id="pain-weeks"></div>
@@ -870,7 +870,7 @@
         <p class="hint">For the IBD nurse or gastro team. Facts as logged; it never says whether something is a flare.</p>
         <div id="ibd-questions-section" hidden>
           <h3 class="section-title">Questions for the gastro team</h3>
-          <p class="hint">Asked from Today with "Question for the team" and labelled Gastro. They go on this report, and stay until marked as answered.</p>
+          <p class="hint">From Question for the team on Today, labelled Gastro. On this report until marked as answered.</p>
           <div id="ibd-questions" class="cards"></div>
         </div>
         <div class="status" role="group" aria-label="At a glance">
@@ -1030,9 +1030,9 @@
           <button id="guide-back" class="btn btn-link" type="button">&#8249; Back</button>
         </div>
         <div id="guide-topics">
-          <p class="hint">Each one plays through the real screens, step by step, with a ring where to tap. Tap a step to pause, and the arrows to go back or on. Made-up example data throughout.</p>
+          <p class="hint">Real screens, step by step, with a ring where to tap. Tap a step to pause. The data is made up.</p>
           <div id="guide-list" class="menu"></div>
-          <p class="hint">Tap to speak, under every note box, listens through your phone's own speech recognition: tap, say it, tap again to stop, and change any word like typed text.</p>
+          <p class="hint">Tap to speak is under every note box: tap, say it, tap again to stop. It uses your phone's own speech recognition.</p>
         </div>
         <div id="guide-player" hidden>
           <button id="guide-all" class="btn btn-link" type="button">&#8249; All topics</button>
@@ -1061,7 +1061,7 @@
 
         <div class="settings-group-view" data-group="packs" hidden>
           <div id="settings-packs" class="card settings-group">
-            <p class="hint">Tick what applies; more than one is fine. Each brings its own questions and its own limits on the reports. Shared by everyone in the circle.</p>
+            <p class="hint">Tick all that apply. Each adds its own questions and its own limits on the reports, for everyone in the circle.</p>
             <div id="settings-packs-list"></div>
             <div id="settings-ibd" class="ibd-setup" hidden></div>
           </div>
@@ -1080,14 +1080,14 @@
             <p class="hint">Choose up to three figures for the top of Today, on this phone only.</p>
             <div id="settings-glance-list" class="tile-ticks"></div>
             <h3 class="settings-sub">Quick add</h3>
-            <p class="hint">Tick the tiles you use. The rest are hidden from Today, on this phone only, and the morning and evening check-ins stop asking about them. Anything already logged stays on the timeline and the reports.</p>
+            <p class="hint">Tick the tiles you use. The rest leave Today and the check-ins on this phone only. Nothing already logged is lost.</p>
             <div id="settings-tiles-list" class="tile-ticks"></div>
           </div>
         </div>
 
         <div class="settings-group-view" data-group="tracks" hidden>
           <div id="settings-tracks" class="card settings-group">
-            <p class="hint">Your own things, such as fatigue, a period or a day at work. Logged on a tile of their own on Today, or asked in the evening check-in, and shown on Notes for the team. Shared by everyone in the circle.</p>
+            <p class="hint">Your own things, such as fatigue or a day at work: a tile on Today or an evening question, shown on Notes for the team. For the whole circle.</p>
             <div id="settings-tracks-list"></div>
             <button id="settings-track-add" class="btn btn-primary btn-block" type="button">Add something to track</button>
           </div>
@@ -1115,7 +1115,7 @@
               <span>Daily fluid limit in ml, from your team (optional)</span>
               <input id="settings-fluid" type="text" inputmode="numeric" autocomplete="off">
             </label>
-            <p class="hint">For a fluid restriction (a kidney or heart diet). Set, Notes for the team compares each day's drinks with it instead of the 1 litre line.</p>
+            <p class="hint">For a fluid restriction. Notes for the team then compares each day's drinks with it, not the 1 litre line.</p>
           </div>
           <div class="menu settings-menu">
             <button id="more-meals" class="checkin-row menu-row" type="button">
@@ -1134,7 +1134,7 @@
             </label>
             <p class="hint">Your full name, as the hospital has it, so the team can file the reports against your records.</p>
             <label class="check"><input id="settings-mood-words" type="checkbox"><span>Include what I write about my mood, and a carer's weekly review</span></label>
-            <p class="hint">Off, the team sees your average mood on a chart and nothing written about mood or the week. It all stays in Daybook and on the Mood and wellbeing report.</p>
+            <p class="hint">Off, the team sees only your average mood on a chart. Your words stay in Daybook and on the Mood and wellbeing report.</p>
           </div>
           <h2 class="section-title">Your week</h2>
           <div id="settings-week" class="card settings-group">
@@ -1162,7 +1162,7 @@
           <div class="card settings-group" role="radiogroup" aria-label="Country">
             <label class="check settings-toggle"><input type="radio" name="country" value="uk"><span>United Kingdom</span></label>
             <label class="check settings-toggle"><input type="radio" name="country" value="us"><span>United States</span></label>
-            <p class="hint">For everyone in this care circle. It changes the words and units Daybook shows, such as pounds and °F, and dates like December 8, 2026. Nothing already recorded is changed.</p>
+            <p class="hint">For the whole circle. It changes Daybook's words, units and dates, such as pounds, °F and December 8. Nothing recorded is changed.</p>
             <p class="hint" id="settings-country-who" hidden></p>
           </div>
         </div>
@@ -1202,7 +1202,7 @@
         <div class="settings-group-view" data-group="records" hidden>
           <div id="settings-records" hidden>
             <div class="card settings-group">
-              <p class="hint">Download everything the circle has recorded: every entry, medicine, check-in, letter and recording, in one zip file to keep or to take elsewhere.</p>
+              <p class="hint">Everything the circle has recorded, in one zip file to keep or take elsewhere.</p>
               <button id="settings-export" class="btn btn-secondary btn-block" type="button">Download all the records</button>
               <p class="hint" id="settings-export-said" role="status"></p>
               <div id="settings-export-save"></div>
@@ -1219,7 +1219,7 @@
           <div id="settings-health" hidden>
             <div class="card settings-group">
               <div id="settings-health-native" hidden>
-                <p class="hint" id="settings-health-blurb">Steps, sleep, workouts, weight, the day's food energy and resting heart rate come straight from your phone's health app into this circle. Daybook only reads; it never writes anything back.</p>
+                <p class="hint" id="settings-health-blurb">Steps, sleep, workouts, weight, food energy and resting heart rate come from your phone's health app. Daybook only reads; it never writes back.</p>
                 <button id="settings-health-connect" class="btn btn-primary btn-block" type="button">Connect Apple Health</button>
                 <p class="hint" id="settings-health-status" aria-live="polite"></p>
               </div>
@@ -1436,6 +1436,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=521"></script>
+  <script type="module" src="scripts.js?v=522"></script>
 </body>
 </html>

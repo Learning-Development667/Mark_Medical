@@ -644,7 +644,7 @@ body.is-readonly #calls-edit, body.is-readonly .calls-actions { display: none; }
   align-self: start;
   transition: background var(--t-base) ease, box-shadow var(--t-base) ease;
 }
-.tile-label { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; }
+.tile-label { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; }
 .tile-value { font-family: var(--font-head); font-size: 30px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; margin-top: 6px; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; transition: color var(--t-base) ease; }
 .tile-value small { font-family: var(--font-body); font-weight: 500; font-size: 14px; margin-left: 4px; color: var(--text-muted); }
 .tile-sub { font-size: 15px; color: var(--text-secondary); margin-top: 3px; }
@@ -907,7 +907,7 @@ input[type="range"].slider.is-pain::-moz-range-track { background: linear-gradie
 .dot.is-done { background: var(--success); border-color: var(--success); transform: scale(1.08); }
 .med-last { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: 15px; letter-spacing: 0.01em; }
 .med-times { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-.med-times-label { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 500; color: var(--text-muted); }
+.med-times-label { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 500; color: var(--text-muted); }
 .med-time {
   min-height: var(--tap); padding: 6px 14px; border-radius: var(--r-pill); border: 2px solid var(--success-light);
   background: var(--success-light); color: var(--success); font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; cursor: pointer;
@@ -921,7 +921,7 @@ input[type="range"].slider.is-pain::-moz-range-track { background: linear-gradie
 .med-top { display: flex; align-items: center; gap: 10px; }
 .med-toggle { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; min-height: 48px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .med-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: break-word; }
-.med-tag { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--teal); }
+.med-tag { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--teal); }
 .med-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16px; color: var(--text-secondary); }
 .med-line .pill { font-size: 13px; min-height: 24px; padding: 0 9px; }
 .med-muted { color: var(--text-muted); }
@@ -1098,9 +1098,9 @@ body.is-med-dragging { overflow: hidden; }
 .food-overview { margin: var(--s-3) 0 var(--s-2); }
 .nutri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .nutri-cell { display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) 6px; min-width: 0; }
-.nutri-cell .tile-label { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nutri-cell .tile-label { font-size: var(--fs-xs); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nutri-value { font-family: var(--font-head); font-weight: 600; font-size: 24px; line-height: 1; letter-spacing: -0.01em; }
-.nutri-value small { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; letter-spacing: 0.04em; color: var(--text-muted); text-transform: uppercase; }
+.nutri-value small { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); letter-spacing: 0.04em; color: var(--text-muted); text-transform: uppercase; }
 .nutri-cell.is-zero .nutri-value { color: var(--text-muted); }
 
 /* Calorie and macro estimates (More > Settings > Food). All of it is gated
@@ -1264,7 +1264,7 @@ body.is-med-dragging { overflow: hidden; }
 .card + .card.cal, .card.cal + #chemo-progress { margin-top: var(--s-3); } /* .card + .card zeroes the gap; the calendar and the Sessions card want one between them */
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
 .cal-title { flex: 1; min-height: var(--tap); border: 0; background: none; font-family: var(--font-head); font-weight: 600; font-size: 22px; letter-spacing: 0.04em; color: var(--text-primary); cursor: pointer; }
-.cal-dow { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: var(--s-1); }
+.cal-dow { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: var(--s-1); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
 .cal-cell {
   position: relative; min-height: 48px; aspect-ratio: 1; padding: 0;
@@ -1443,7 +1443,7 @@ body.is-med-dragging { overflow: hidden; }
 .progrow-btns .iconbtn { flex: none; }
 .progrow-btns .btn { margin-top: 0; flex: none; }
 .progrow-btns .btn-link { margin-left: auto; }
-.prog-section { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin: var(--s-4) 0 var(--s-1); }
+.prog-section { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin: var(--s-4) 0 var(--s-1); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-2) 0 var(--s-3); }
 .review-row { display: flex; align-items: flex-start; gap: var(--s-3); background: var(--surface-sunken); border-radius: var(--r-md); padding: var(--s-3) 14px; }
 .review-row input[type="checkbox"] { width: 26px; height: 26px; flex: none; margin-top: 2px; accent-color: var(--teal); }
@@ -1844,7 +1844,7 @@ body.is-readonly #more-setup, body.is-readonly .settings-setup-hint { display: n
 .usage-trend-line { margin-top: var(--s-2); font-size: 15px; }
 .usage-tablewrap { overflow-x: auto; margin-top: var(--s-3); -webkit-overflow-scrolling: touch; }
 .usage-table { border-collapse: collapse; font-size: 15px; min-width: 560px; width: 100%; }
-.usage-table th { text-align: left; font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--border-subtle); }
+.usage-table th { text-align: left; font-family: var(--font-mono); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); padding: 4px 8px 6px 0; border-bottom: 1px solid var(--border-subtle); }
 .usage-table td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--border-subtle); vertical-align: top; font-variant-numeric: tabular-nums; }
 .usage-table td.mono { font-family: var(--font-mono); }
 .usage-table tr.is-quiet td { color: var(--text-muted); }
@@ -2490,7 +2490,7 @@ body[data-accent] .view .section-title::before { content: ""; display: block; wi
 .yn-wrap { height: auto; }
 .yn { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .yn-day { aspect-ratio: 1; border-radius: 10px; display: grid; place-content: center; text-align: center; background: var(--surface-sunken); color: var(--text-muted); font: 600 14px var(--font-body); box-shadow: var(--elev-sunken); }
-.yn-day small { display: block; font-size: 11px; font-weight: 500; margin-top: 2px; opacity: 0.85; }
+.yn-day small { display: block; font-size: var(--fs-xs); font-weight: 500; margin-top: 2px; opacity: 0.85; }
 .yn-day.is-yes { background: var(--success); color: #fff; box-shadow: none; } /* 5.7:1; dark: the lighter fill with page-dark text, 9.5:1 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .yn-day.is-yes { background: var(--success-fill); color: var(--bg); }
@@ -2588,7 +2588,7 @@ body[data-accent] .view .section-title::before { content: ""; display: block; wi
 html.text-big .quickadd, html.text-big .reports { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.text-big .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.text-big .tab { font-size: calc(var(--fs-xs) / var(--ts, 1) * 1.15); }
-html.text-big .tile-label { font-size: calc(11px / var(--ts, 1) * 1.2); }
+html.text-big .tile-label { font-size: calc(var(--fs-xs) / var(--ts, 1) * 1.2); }
 html.text-huge .tiles, html.text-huge .quickadd, html.text-huge .reports { grid-template-columns: minmax(0, 1fr); }
 html.text-huge .checkin-row { align-items: flex-start; }
 html.text-big .typepick, html.text-big .presets { flex-wrap: wrap; }
@@ -2597,7 +2597,7 @@ html.text-big .typepick, html.text-big .presets { flex-wrap: wrap; }
 html.text-big .topbar .brand { font-size: calc(clamp(21px, 6vw, 26px) / var(--ts, 1)); }
 html.text-big .topbar .btn, html.text-big .topbar .pill { font-size: calc(16px / var(--ts, 1) * 1.15); }
 /* v419: the calendar's day names stay at their own size at larger text (they ran together on the smallest iPhone) */
-html.text-big .cal-dow { font-size: calc(11px / var(--ts, 1) * 1.15); letter-spacing: 0.02em; }
+html.text-big .cal-dow { font-size: calc(var(--fs-xs) / var(--ts, 1) * 1.15); letter-spacing: 0.02em; }
 
 /* The last 7 nights on the Sleep sheet (v429, Mark's third mock-up): quiet labels, bars on a baseline */
 .nights7 { margin: 0 0 var(--s-4, 18px); padding: 16px 16px 10px; border-radius: var(--r-md, 16px); background: var(--surface); box-shadow: var(--elev-raised); }
@@ -2608,7 +2608,7 @@ html.text-big .cal-dow { font-size: calc(11px / var(--ts, 1) * 1.15); letter-spa
 .n7-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0; }
 .n7-col { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; align-items: end; min-height: 128px; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 8px; }
 .n7-col:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.n7-v { font: 500 11px/1 Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); margin-bottom: 5px; align-self: end; }
+.n7-v { font: 500 12px/1 Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); margin-bottom: 5px; align-self: end; }
 .n7-none { width: 62%; height: 3px; border-radius: 2px; background: var(--line); align-self: end; }
 .n7-bar { width: 62%; border-radius: 5px 5px 1px 1px; background: var(--teal-fill); }
 .n7-bar.is-short { background: var(--warning-fill); }
@@ -2937,3 +2937,11 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .wiz-summary button.is-stack { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
 .wiz-summary button.is-stack .v, .wiz-summary button.is-stack .v .vnote { text-align: left; max-width: none; overflow-wrap: break-word; }
 .wn-tag.wn-asked { color: var(--warm-dark); }
+
+/* v522 (8 December 2026, the tidy-up from Frank's book). Text under 12px is raised to the smallest size in the agreed set
+   (--fs-xs) in the rules above: the tile labels, the medicine tags and times label, the food cells, the calendar's day
+   names, the exercise section names, the yes or no days and the seven-day figures. The single letter in the corner of a
+   calendar day and the words inside chart drawings stay as they are (there is no room in a 40px cell, and a drawing's text
+   scales with the drawing). And the line under a figure on Today's tiles is never cut with an ellipsis: on a 320px phone
+   "doses taken" had read "doses t...". */
+.status .tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }

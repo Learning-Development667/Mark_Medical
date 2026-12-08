@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '521';
+const APP_VERSION = '522';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2927,7 +2927,7 @@ function renderPacksCard() {
     h('p', { class: 'fieldlabel', text: 'Do you have a stoma?' }),
     chips('Do you have a stoma', STOMA_KINDS, stoma, (v) => saveProfilePatch({ ibd: { ...ibdInfo(), stoma: v || null } })),
     field(stoma ? 'On a usual settled day, how many times do you empty your bag?' : 'On a usual settled day, how many times do you open your bowels?', usual),
-    h('p', { class: 'hint', text: 'Your usual is what the reports compare each day with, the way IBD teams do. Change it if your team gives you a different figure.' }));
+    h('p', { class: 'hint', text: 'The reports compare each day with your usual, as IBD teams do. Change it if your team gives you a different figure.' }));
 }
 
 /* The set-up (v164). Mark found Settings by accident on 14 October 2026, a week after the condition packs went in
@@ -2980,7 +2980,7 @@ function openSetup(kind, opts = {}) {
       body: () => full
         ? [para('A few short steps, about two minutes. Each one can be changed later under More, then Settings.'), para('Daybook keeps the readings, notes and questions from every day in between, and turns them into reports your team can read in a minute.')]
         : [para((patientFullName() ? 'You have joined ' + patientFullName().split(/\s+/)[0] + '\'s care circle.' : 'You have joined the care circle.') + ' Two short steps so it works well on this phone, then you are in.')] },
-    { key: 'packs', only: full && (!opts.packs || !!opts.packs.general), title: 'What is Daybook for?', hint: 'Tick what applies; more than one is fine. Each brings its own questions and its own limits on the reports. Shared by everyone in the circle.', noSkip: true,
+    { key: 'packs', only: full && (!opts.packs || !!opts.packs.general), title: 'What is Daybook for?', hint: 'Tick all that apply. Each adds its own questions and its own limits on the reports, for everyone in the circle.', noSkip: true,
       body: () => {
         const what = h('input', { id: 'setup-condition', type: 'text', class: 'input', maxlength: '60', autocomplete: 'off', placeholder: 'e.g. chronic pain', value: draft.condition || '', oninput: (ev) => { draft.condition = ev.target.value; } });
         const whatBox = h('div', { class: 'condition-box', hidden: !draft.packs.general }, field('What is it? (optional)', what),
@@ -3002,9 +3002,9 @@ function openSetup(kind, opts = {}) {
           h('p', { class: 'fieldlabel', text: 'Which is it?' }), chipRow('Which is it', IBD_KINDS, draft.ibd.kind || '', (v) => { draft.ibd.kind = v; redraw(); }),
           h('p', { class: 'fieldlabel', text: 'Do you have a stoma?' }), chipRow('Do you have a stoma', STOMA_KINDS, draft.ibd.stoma || '', (v) => { draft.ibd.stoma = v || null; redraw(); }),
           field(draft.ibd.stoma ? 'On a usual settled day, how many times do you empty your bag?' : 'On a usual settled day, how many times do you open your bowels?', usual),
-          h('p', { class: 'fieldlabel', text: 'The IBD advice line' }), h('p', { class: 'hint', text: 'The number on your flare plan or clinic letter. It goes under Who to contact and on I think I\'m flaring, so it is one tap away on a bad day. Optional.' }),
+          h('p', { class: 'fieldlabel', text: 'The IBD advice line' }), h('p', { class: 'hint', text: 'Optional. The number on your flare plan or clinic letter, kept one tap away under Who to contact and I think I\'m flaring.' }),
           h('div', { class: 'field-row' }, field('Name', adviceName), field('Phone', advicePhone)),
-          h('p', { class: 'fieldlabel', text: 'Your regular medicine' }), h('p', { class: 'hint', text: 'The biologic, immunosuppressant or mesalazine you take. It goes on the Meds tab with Edit to add the dose and times. Optional.' }),
+          h('p', { class: 'fieldlabel', text: 'Your regular medicine' }), h('p', { class: 'hint', text: 'Optional. Your biologic, immunosuppressant or mesalazine. Add the dose and times later with Edit on the Meds tab.' }),
           field('Medicine', medIn), medList,
           /* v379 (review item 20): how often, so a fortnightly biologic is not owed every day */
           h('p', { class: 'fieldlabel', text: 'How often?' }), setupEveryChips, setupEveryMore);
@@ -3054,7 +3054,7 @@ function openSetup(kind, opts = {}) {
       hint: isCarerUser() ? "The full name of the person the records are about, as the hospital has it. It goes at the top of every report and in the subject of the covering email, so the team can file them against the right records. Not your own name." : 'Your full name, as the hospital has it. It goes at the top of every report and in the subject of the covering email, so the team can file them against your records.',
       body: () => [field(isCarerUser() ? "Patient's name on the report" : 'Name on the report', h('input', { id: 'setup-report-name', type: 'text', autocomplete: isCarerUser() ? 'off' : 'name', maxlength: '60', value: draft.reportName }))],
       save: async () => { const v = $('setup-report-name').value.trim(); draft.reportName = v; if (!v) return true; return saveProfilePatch({ reportName: v }); } },
-    { key: 'contact', only: full, title: 'Who to contact', hint: 'The nurse, the ward or the team you ring first. Reports can be emailed to them from Daybook. More can be added later under More.',
+    { key: 'contact', only: full, title: 'Who to contact', hint: 'The nurse, ward or team you ring first. Reports can be emailed to them. Add more later under More.',
       body: () => [
         field('Name', h('input', { id: 'setup-c-name', type: 'text', placeholder: 'e.g. Sarah, or the ward', autocomplete: 'off', value: draft.contact.label })),
         field('Role (optional)', h('input', { id: 'setup-c-role', type: 'text', placeholder: contactRolePh(), autocomplete: 'off', value: draft.contact.role })),
@@ -4909,6 +4909,7 @@ const WHATS_NEW = [
     { tag: 'improved', text: 'When you check your answers at the end of a check-in, a long answer now sits under its question and reads from the left, and short answers such as Skipped are no longer split across two lines on a small phone.' },
     { tag: 'improved', text: 'Daybook opens sooner on a weak signal: if the network has not answered after a few seconds, it opens from the copy already on your phone and catches up when the signal returns.' },
     { tag: 'new', text: 'Under More, Help and what\'s new, You asked now marks the changes that came from something a person using Daybook told us.' },
+    { tag: 'improved', text: 'The smallest labels are a little larger, the line under a figure at the top of Today is never cut short, and many of the grey help lines are shorter and plainer.' },
     { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
   { id: '2026-12-07', items: [
@@ -5117,12 +5118,12 @@ function openFeedbackSheet() {
     } catch (e) { toast(e.message || 'Could not send. Try again in a moment.'); }
   };
   const saveDraft = (patch) => { const d = { ...fbRead('draft', {}), ...patch, at: Date.now() }; for (const k of Object.keys(d)) if (d[k] == null || d[k] === '' || (Array.isArray(d[k]) && !d[k].length)) delete d[k]; fbWrite('draft', Object.keys(d).length > 1 ? d : null); };
-  body.append(h('p', { class: 'hint', text: 'Anything confusing, wrong or not what you expected. It goes to the Mark 1 Apps inbox, where every one is read. Nothing here reaches your care team.' }));
+  body.append(h('p', { class: 'hint', text: 'Anything confusing or wrong. Mark 1 Apps reads every one. Nothing here reaches your care team.' }));
   /* the getting-started questions, until sent once from this phone; no clock on them */
   if (!fbRead('survey', null)) {
     const was = draft.answers || {};
     const answers = {};
-    const block = h('div', { class: 'fb-survey', role: 'group', 'aria-label': 'Eight quick questions' }, h('h3', { text: 'Eight quick questions' }), h('p', { class: 'hint', text: 'About getting started. All optional, whenever you have a minute; your answers are kept on this phone until you send them.' }));
+    const block = h('div', { class: 'fb-survey', role: 'group', 'aria-label': 'Eight quick questions' }, h('h3', { text: 'Eight quick questions' }), h('p', { class: 'hint', text: 'About getting started. All optional. Your answers stay on this phone until you send them.' }));
     for (const q of FIRST_DAY_QUESTIONS) {
       const wrap = h('div', { class: 'fb-q' }, h('span', { text: q.q }));
       if (q.kind === 'text') { const tb = textBox('', q.q, typeof was[q.key] === 'string' ? was[q.key] : ''); wrap.append(tb.el); answers[q.key] = () => tb.t.value.trim(); }
@@ -5425,7 +5426,7 @@ function foodScanControl(onFood, opts = {}) {
     const shut = h('button', { class: 'btn btn-plain btn-block', type: 'button', text: 'Close' });
     shut.addEventListener('click', () => { closeLabel(); labelBtn.focus(); });
     labelBox.replaceChildren(
-      h('p', { class: 'hint', text: 'Take a photo of the nutrition panel. Daybook Assistant reads the figures for you to check, and it is saved to My foods, so next time it is counted straight away.' }),
+      h('p', { class: 'hint', text: 'Photograph the nutrition panel. Daybook Assistant reads the figures for you to check, then it is saved to My foods for next time.' }),
       field('What is it called?', nameIn),
       photo, shut);
     labelBox.hidden = false; labelBtn.setAttribute('aria-expanded', 'true');
@@ -6115,7 +6116,7 @@ function openAdd(type, editEntry, preset) {
           } }, 'Save to my foods'),
           h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => { portion.override = null; rebuild(); } }, 'Use the table estimate')
         ),
-        h('p', { class: 'hint', text: 'Per portion means the whole amount eaten; per 100 g is scaled by the weight above. Saving to My foods keeps the per 100 g figures under this name for next time.' })
+        h('p', { class: 'hint', text: 'Per portion is the whole amount eaten; per 100 g is scaled by the weight above. My foods keeps the per 100 g figures for next time.' })
       );
       markPer();
       return panel;
@@ -6781,7 +6782,7 @@ function openAdd(type, editEntry, preset) {
          and whichever this question already has */
       const fits = ([k]) => k === team || (k === 'oncology' ? packOn('cancer') : k === 'gastro' ? packOn('cancer') || packOn('ibd') : true);
       teamRow.replaceChildren(...QUESTION_TEAMS.filter(fits).map(([k, label]) => h('button', { class: 'preset' + (team === k ? ' is-active' : ''), type: 'button', 'aria-pressed': team === k ? 'true' : 'false', onclick: () => { team = k; drawTeams(); } }, label)));
-      teamHint.textContent = team === 'dietitian' ? 'Goes on the Food diary screen and report, for the dietitian, and stays there until it is marked as answered.' : team === 'wellbeing' ? 'Goes on the Mood and wellbeing screen and report, for a therapist, counsellor or GP, and stays there until it is marked as answered.' : team === 'pain' ? 'Goes on the Pain screen and report, for the pain nurse or team, and stays there until it is marked as answered.' : team === 'gastro' && packOn('ibd') ? "Goes on the Crohn's and colitis report, for the IBD team, and stays there until it is marked as answered." : 'Goes to the top of Notes for the team, and stays there until it is marked as answered.';
+      teamHint.textContent = team === 'dietitian' ? 'Goes on the Food diary screen and report, for the dietitian, and stays there until it is marked as answered.' : team === 'wellbeing' ? 'Goes on the Mood and wellbeing screen and report, for a therapist, counsellor or GP, until marked as answered.' : team === 'pain' ? 'Goes on the Pain screen and report, for the pain nurse or team, and stays there until it is marked as answered.' : team === 'gastro' && packOn('ibd') ? "Goes on the Crohn's and colitis report, for the IBD team, and stays there until it is marked as answered." : 'Goes to the top of Notes for the team, and stays there until it is marked as answered.';
     };
     drawTeams();
     body.append(
@@ -9427,7 +9428,7 @@ $('food-totals').addEventListener('click', () => {
   fill();
   dayInput.addEventListener('change', fill);
   const body = h('div', null,
-    h('p', { class: 'hint', text: 'Copy the day\'s totals from MyFitnessPal, Nutracheck or whichever app you use. They replace the estimate for that day in the diary and in Notes for the team.' }),
+    h('p', { class: 'hint', text: 'Copy the day\'s totals from MyFitnessPal, Nutracheck or another app. They replace that day\'s estimate in the diary and in Notes for the team.' }),
     field('Day', dayInput),
     h('div', { class: 'field-row' }, field('Calories (kcal)', kcal), field('Protein (g)', prot)),
     h('div', { class: 'field-row' }, field('Carbs (g)', carb), field('Fat (g)', fat)),
@@ -11946,7 +11947,7 @@ const CHECKIN_QUESTIONS = {
     { key: 'own', kind: 'own', q: 'Your own things today', when: () => ownTracks().length > 0 },
     { key: 'wb', kind: 'taps', q: 'Over today, how much did you...', hint: 'Three taps, ten seconds. The words are optional, two screens on.' },
     { key: 'mood', kind: 'slider', q: 'How is your mood?', low: '1 rough', high: '10 great', legacyNote: 'moodNote' },
-    { key: 'journal', kind: 'text', q: 'How was today, really?', ph: 'e.g. rough morning with the pain, but the afternoon in the garden pulled me round', hint: 'Whatever comes to mind: what happened, how it felt, what you did about it. Said out loud is fine. Skip is fine too; the three taps are enough.' },
+    { key: 'journal', kind: 'text', q: 'How was today, really?', ph: 'e.g. rough morning with the pain, but the afternoon in the garden pulled me round', hint: 'Whatever comes to mind: what happened, how it felt, what you did. Saying it aloud is fine, and so is Skip.' },
     { key: 'goodThing', kind: 'text', q: 'One good thing about today', ph: 'e.g. sat in the garden for an hour' }
   ],
   /* Your week (v156): once a week, about five minutes, on one screen (openWeekCheck). The scored questions come from the
@@ -12703,7 +12704,7 @@ function openCheckin(slot, initialDay) {
           } }, w)));
           return h('div', { class: 'taps-row fx-row' }, h('p', { class: 'taps-label', text: name }), chips);
         });
-        wrap.append(h('p', { class: 'wiz-hint', text: 'Asked on the three days after a session. Tap how bad each one is, or None. Leave a row if you are not sure. Anything else: use the Symptom tile on Today.' }), ...rows);
+        wrap.append(h('p', { class: 'wiz-hint', text: 'Asked for three days after a session. Tap how bad each is, or None; leave a row if unsure. Anything else goes on the Symptom tile.' }), ...rows);
         getVal = () => {
           const grades = {};
           sidefxRows(fxSes && fxSes.type, slot, cur).forEach((k) => { if (cur[k] != null) grades[k] = cur[k]; });
@@ -12737,7 +12738,7 @@ function openCheckin(slot, initialDay) {
           if (t.kind === 'score') { const sb = sliderBlock({ q: t.name + ', 0 to 10', low: '0', high: '10', min: 0 }, cur[t.id] != null ? cur[t.id] : null, () => { cur[t.id] = sb.value(); }); return h('div', { class: 'taps-row own-slider' }, h('p', { class: 'taps-label', text: t.name + ', 0 to 10' }), ...sb.nodes); }
           return h('div', { class: 'taps-row' }, h('p', { class: 'taps-label', text: t.name + '?' }), chipRow(t.name, [[true, 'Yes'], [false, 'No']], t.id));
         });
-        wrap.append(h('p', { class: 'wiz-hint', text: 'The things you chose to track. Skip any you like: a slider left untouched is skipped, and a Yes or No tapped again is cleared.' }), ...rows);
+        wrap.append(h('p', { class: 'wiz-hint', text: 'The things you chose to track. An untouched slider is skipped; tap Yes or No again to clear it.' }), ...rows);
         getVal = () => {
           const out = {};
           ownTracks().forEach((t) => { if (cur[t.id] != null && !tiled(t).length) out[t.id] = { name: t.name, kind: t.kind, unit: t.unit || '', v: cur[t.id] }; });
@@ -12783,7 +12784,7 @@ function openCheckin(slot, initialDay) {
         } }, w)));
         const prev = findCheckin(addDays(day, -1), 'morning');
         const prevFast = prev && fastKind(prev.fast) ? fastText(prev.fast) : '';
-        wrap.append(h('p', { class: 'wiz-hint', text: 'One tap. The first number is the hours without food, the second the hours to eat in: 16:8 is 16 hours without food and an 8-hour window to eat.' }),
+        wrap.append(h('p', { class: 'wiz-hint', text: 'One tap. 16:8 means 16 hours without food and an 8-hour window to eat.' }),
           prevFast ? h('p', { class: 'wiz-hint fast-yesterday', text: 'Yesterday: ' + prevFast + '.' }) : '',
           chips, ownWrap,
           h('p', { class: 'wiz-hint fast-care', text: 'If you take medicines with food or during the day, agree fasting with your IBD team or dietitian first.' }));
@@ -13230,7 +13231,7 @@ function openFlarePlanSheet(back) {
   };
   const body = h('div', null,
     explainAvailable() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => readFlarePlanPhoto((d) => openFlarePlanSheet(back, d), () => openFlarePlanSheet(back)) }, 'Read it from a photo') : null,
-    explainAvailable() ? h('p', { class: 'hint', text: 'A photo of the flare plan or letter from your IBD team. Daybook Assistant (AI from Anthropic, in the US) reads it and the boxes fill in below for checking. It can misread, so check every line.' }) : null,
+    explainAvailable() ? h('p', { class: 'hint', text: 'A photo of your flare plan or IBD letter. Daybook Assistant (AI from Anthropic, in the US) fills in the boxes below. It can misread, so check every line.' }) : null,
     h('p', { class: 'hint', text: "In the team's own words. Daybook shows this back to you when you think you are flaring; it never adds advice of its own." }),
     field('Who gave it', from), field('When', given),
     field('What they told you to do', steps), speakButton(steps) || '',
@@ -15902,7 +15903,7 @@ function openCircles() {
       h('span', { class: 'circle-av', 'aria-hidden': 'true', text: '+' }),
       h('span', { class: 'circle-txt' }, h('span', { class: 'circle-name', text: 'Add a care circle' }), h('span', { class: 'circle-sub', text: 'Someone else you look after' }))));
   openSheet('Your care circles', h('div', null, h('p', { class: 'hint', text: 'One sign-in for all of them. Each circle keeps its own records.' }), list,
-    h('p', { class: 'hint', text: 'Medicine reminders: turn them on in Settings while in each circle. With more than one circle, each reminder starts with the person\'s name.' })));
+    h('p', { class: 'hint', text: 'Turn medicine reminders on in Settings for each circle. With more than one, each reminder starts with the person\'s name.' })));
   loadCircles().then(draw);
   if (state.circles.length) draw();
 }
@@ -16426,7 +16427,7 @@ function doseControls(parts, opts = {}) {
   const doseLabel = h('span', { text: 'Dose' });
   const doseField = h('label', { class: 'field' }, doseLabel, dose);
   const dosePreview = h('p', { class: 'med-dose-preview', role: 'status' });
-  const ivHint = h('p', { class: 'hint', text: 'A drip or an injection is logged whole, as one dose. If the hospital gives it, tick Given by the hospital below so Daybook sends no reminders for it.' });
+  const ivHint = h('p', { class: 'hint', text: 'A drip or injection is logged as one dose. If the hospital gives it, tick Given by the hospital below and no reminders are sent.' });
   const askBox = h('input', { type: 'checkbox' });
   askBox.checked = opts.ask != null ? !!opts.ask : true;
   const askField = h('div', null, h('label', { class: 'check' }, askBox, h('span', { text: 'Ask how many each time I log it' })),
@@ -16578,7 +16579,7 @@ function openEditMed(m, prefill) {
   courseStart.addEventListener('change', syncClear); courseEnd.addEventListener('change', syncClear);
   syncClear();
   const courseBits = h('div', null, h('div', { class: 'field-row' }, field('Course starts', courseStart), field('Course ends', courseEnd)), clearDates,
-    h('p', { class: 'hint', text: 'Both dates are optional. A course starting later is listed under Starting soon on the Meds tab, and is not counted or reminded about until its first day.' }));
+    h('p', { class: 'hint', text: 'Both optional. A course starting later waits under Starting soon on the Meds tab, with no counts or reminders until its first day.' }));
   const courseNote = h('p', { class: 'hint', text: 'No course dates: it follows the Treatment calendar, so it is due whenever a session is marked there and never shows as finished.' });
   /* v479: and when needed on the other days (paracetamol after treatment, and for a headache any day) */
   const prnOther = h('input', { type: 'checkbox', id: 'med-prn-other' });
@@ -16634,7 +16635,7 @@ function openEditMed(m, prefill) {
   const perDayField = field('How many times a day', perDay);
   const perDayHint = h('p', { class: 'hint', text: 'Or, if the times vary, just say how many times a day.' });
   const remindField = h('div', null, h('label', { class: 'check' }, remind, h('span', { text: 'Remind me at these times' })),
-    h('p', { class: 'hint', text: 'A notification on each phone that has reminders switched on (More > Settings). Nothing is sent if the dose is already logged.' }));
+    h('p', { class: 'hint', text: 'A notification on each phone with reminders on (More > Settings). None is sent if the dose is already logged.' }));
   const slotRows = SLOTS.map(([key, word, def]) => {
     const tick = h('input', { type: 'checkbox', 'aria-label': word });
     tick.checked = !!saved[key];
@@ -16709,7 +16710,7 @@ function openEditMed(m, prefill) {
   withMeals.addEventListener('change', () => { if (withMeals.checked) beforeFood.checked = false; });
   beforeFood.addEventListener('change', () => { if (beforeFood.checked) withMeals.checked = false; });
   const mealBits = [h('label', { class: 'check' }, withMeals, h('span', { text: 'Ask after every meal or snack' })),
-    h('p', { class: 'hint', text: 'Whenever food is logged, Daybook asks whether this was taken with it. With Ask how many each time ticked, it asks how many; without it, one tap logs the usual dose.' }),
+    h('p', { class: 'hint', text: 'When food is logged, Daybook asks if this was taken. Ask how many each time asks the number; without it, one tap logs the usual dose.' }),
     h('label', { class: 'check' }, beforeFood, h('span', { text: 'Take before food (30 to 60 minutes)' })),
     h('p', { class: 'hint', text: 'Said on the card and in the reminder. If a meal is logged with no dose in the time before it, Daybook asks whether it was taken.' })];
   const schedFields = h('div', null, courseBits, courseNote,
@@ -16806,7 +16807,7 @@ function openEditMed(m, prefill) {
     moreUses, addUse,
     h('p', { class: 'hint', text: 'Taken for more than one thing? Each dose then asks which it was for, so the Pain report only counts the doses for pain.' }),
     h('label', { class: 'check' }, hospital, h('span', { text: 'Given by the hospital (hospital monitored)' })),
-    h('p', { class: 'hint', text: 'Tick this for a drip, an injection or anything the nurses give. Its doses are marked as given in hospital, and Daybook sends no reminders for it.' }),
+    h('p', { class: 'hint', text: 'For a drip, an injection or anything the nurses give. Doses are marked as given in hospital and no reminders are sent.' }),
     hospFields,
     schedFields, prnFields, ...mealBits,
     isNew ? null : h('label', { class: 'check' }, active, h('span', { text: 'Currently in use' })),
@@ -18699,7 +18700,7 @@ function openAnswerSheet(q) {
 
   const body = h('div', null,
     h('p', { class: 'answer-q' }, h('span', { class: 'pill q-team', text: teamLabel(teamOf(q)) }), ' ', q.note || ''),
-    h('p', { class: 'hint', text: 'Hold the phone up, or hand it over, and tap the button. You will be asked to confirm the person has agreed to be recorded before it starts.' }),
+    h('p', { class: 'hint', text: 'Hold the phone up or hand it over, then tap the button. You confirm the person has agreed before recording starts.' }),
     canRecord() ? recBtn : h('p', { class: 'hint hint-warn', text: 'Recording is not available in this browser. Writing or speaking the answer below still works.' }),
     canRecord() ? consent : null,
     status,
@@ -19495,7 +19496,7 @@ function openAddSessions() {
     h('p', { class: 'hint', text: 'A run of sessions in one go. Tap any day later to move or remove it.' }),
     /* v413 (Chris, a tester): the dates read from a photo of the treatment plan or appointment letter, as with the flare plan */
     explainAvailable() ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet({ force: true }); readSessionsPhoto((d) => openSessionsFromPhoto(d), () => openAddSessions()); } }, icon('image'), ' Read the dates from a photo') : null,
-    explainAvailable() ? h('p', { class: 'hint hint-small', text: 'A photo of the treatment plan or appointment letter. Daybook Assistant (Claude, by Anthropic) reads the dates; you check them before anything is saved.' }) : null,
+    explainAvailable() ? h('p', { class: 'hint hint-small', text: 'A photo of the treatment plan or appointment letter. Daybook Assistant (AI from Anthropic, in the US) reads the dates; you check them before any are saved.' }) : null,
     h('p', { class: 'field-label', text: 'What is it?' }), typeRow,
     nameRow,
     field('First session', firstIn),
@@ -20353,7 +20354,7 @@ function openProgrammeSheet() {
   draw();
   const plan = physioPlan();
   const body = h('div', null,
-    h('p', { class: 'hint', text: 'Your own exercises, in your own amounts. Tick them off each day on the Exercise tab. Anything from a physio goes under Physio plan.' }),
+    h('p', { class: 'hint', text: 'Your own exercises and amounts, ticked off each day on the Exercise tab. Anything from a physio goes under Physio plan.' }),
     list,
     h('div', { class: 'btnrow' },
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openItemSheet({ id: newItemId(), name: '', section: 'exercise', kind: 'reps', amount: 10 }, true, () => openProgrammeSheet()) }, 'Add exercise'),
@@ -20361,7 +20362,7 @@ function openProgrammeSheet() {
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => openItemSheet({ id: newItemId(), name: '', section: 'stretch', kind: 'seconds', amount: 30 }, true, () => openProgrammeSheet()) }, 'Add a stretch'),
 
     explainAvailable() ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => importPlanPhotos() }, 'Add from a photo or PDF of the plan') : null,
-    explainAvailable() ? h('p', { class: 'hint', text: 'Daybook Assistant (AI from Anthropic, in the US) reads the sheet or file into the list. It can misread, so check each one before adding it.' }) : null,
+    explainAvailable() ? h('p', { class: 'hint', text: 'Daybook Assistant (AI from Anthropic, in the US) reads the sheet or file into the list. It can misread, so check each one.' }) : null,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => openPhysioDetailsSheet() }, (plan.from || plan.notes) ? 'Physio plan details' : 'Add physio plan details'),
     h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: closeSheet }, 'Done')
   );

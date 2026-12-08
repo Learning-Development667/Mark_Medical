@@ -242,7 +242,7 @@ const QUALITY = 0.8;
   await closeSheet();
   await shot('What Daybook is for shows the conditions ticked, and holds the set-up.', '#more-packs');
   await page.click('#more-packs'); await settle(700);
-  await shot('Tick what applies. Run the set-up again is under it.', '#more-setup');
+  await shot('Tick all that apply. Run the set-up again is under it.', '#more-setup');
   await page.click('#more-setup'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await shot('The Set-up: what Daybook is for, your name on the reports, a contact, the Home Screen and Tap to speak. Run it again any time from More, What Daybook is for.');
   await closeSheet();
