@@ -17,6 +17,7 @@ const CHECK = process.env.CHECK === '1';
 const WHAT = (process.env.WHAT || 'pictures').toLowerCase();
 const PICS = WHAT === 'pictures' || WHAT === 'all';
 const WORDS = WHAT === 'words' || WHAT === 'all';
+const AGE = WHAT === 'age';
 const pics = (prefix) => [1, 2, 3, 4, 5, 6].map((n) => ({ name: `${prefix}-${n}.png`, bytes: fs.readFileSync(new URL(`${prefix}-${n}.png`, DIR)) }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = false;
@@ -52,6 +53,7 @@ async function apple() {
   const loc = locs.find((l) => /^en-GB$/i.test(l.attributes.locale)) || locs[0];
   if (!loc) throw new Error('Apple: the version has no language page');
   console.log(`Apple: language page ${loc.attributes.locale} (${locs.length} in all)`);
+  if (AGE) { await appleAge(asc, app); return; }
   if (WORDS) await appleWords(asc, app, ver, loc);
   if (!PICS) return;
   const sets = (await asc('GET', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?limit=50`)).data;
@@ -82,6 +84,36 @@ async function apple() {
     await sleep(5000);
   }
   console.log(`Apple: ${ids.length} pictures uploaded, Apple still checking them; look again in App Store Connect in a few minutes`);
+}
+
+/* Apple's age rating (v513, Mark: "you set the age rating", after App Store Connect's form kept saying "An error has
+   occurred"). The answers from the store guide: every content question None, Medical or treatment information Frequent,
+   every yes-or-no question No except Health or wellness topics Yes. Only attributes Apple's declaration actually has are
+   sent; any it has that is not listed here is named in the log and left alone. */
+const AGE_LEVEL = { alcoholTobaccoOrDrugUseOrReferences: 'NONE', contests: 'NONE', gamblingSimulated: 'NONE', gunsOrOtherWeapons: 'NONE',
+  horrorOrFearThemes: 'NONE', matureOrSuggestiveThemes: 'NONE', medicalOrTreatmentInformation: 'FREQUENT_OR_INTENSE', profanityOrCrudeHumor: 'NONE',
+  sexualContentGraphicAndNudity: 'NONE', sexualContentOrNudity: 'NONE', violenceCartoonOrFantasy: 'NONE', violenceRealistic: 'NONE',
+  violenceRealisticProlongedGraphicOrSadistic: 'NONE' };
+const AGE_YESNO = { advertising: false, ageAssurance: false, gambling: false, healthOrWellnessTopics: true, lootBox: false, messagingAndChat: false,
+  parentalControls: false, unrestrictedWebAccess: false, userGeneratedContent: false, socialMedia: false };
+const AGE_LEAVE = ['gamblingAndContests', 'seventeenPlus', 'kidsAgeBand', 'koreaAgeRatingOverride', 'ageRatingOverride', 'ageRatingOverrideV2', 'ageSuitabilityUri', 'developerAgeRatingInfoUrl'];
+async function appleAge(asc, app) {
+  const infos = (await asc('GET', `/apps/${app.id}/appInfos?limit=10`)).data;
+  const info = infos.find((i) => ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'WAITING_FOR_REVIEW'].includes(i.attributes.appStoreState || i.attributes.state)) || infos[0];
+  const dec = (await asc('GET', `/appInfos/${info.id}/ageRatingDeclaration`)).data;
+  const have = dec.attributes || {};
+  const want = {};
+  for (const [k, v] of Object.entries({ ...AGE_LEVEL, ...AGE_YESNO })) if (k in have) want[k] = v;
+  const unknown = Object.keys(have).filter((k) => !(k in AGE_LEVEL) && !(k in AGE_YESNO) && !AGE_LEAVE.includes(k));
+  const differ = Object.keys(want).filter((k) => have[k] !== want[k]);
+  console.log(`Apple age rating: ${Object.keys(want).length} answers to set, ${differ.length} different now${unknown.length ? '; not known here, left alone: ' + unknown.join(', ') : ''}`);
+  console.log('Apple age rating now: ' + Object.keys(have).map((k) => k + '=' + have[k]).join(', '));
+  if (CHECK) return;
+  await asc('PATCH', `/ageRatingDeclarations/${dec.id}`, { data: { type: 'ageRatingDeclarations', id: dec.id, attributes: want } });
+  const after = (await asc('GET', `/appInfos/${info.id}/ageRatingDeclaration`)).data.attributes;
+  const still = Object.keys(want).filter((k) => after[k] !== want[k]);
+  console.log(still.length ? 'Apple age rating: saved, but these did not take: ' + still.join(', ') : `Apple age rating: all ${Object.keys(want).length} answers saved`);
+  if (still.length) failed = true;
 }
 
 /* Apple's words (v508, Mark: "Yes do Apple's words too"), from docs/store/apple-listing.json: the name, subtitle and privacy

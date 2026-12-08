@@ -13,9 +13,9 @@ on:
         options: [both, apple, google]
         default: both
       what:
-        description: 'Pictures, the listing words, or all'
+        description: 'Pictures, the listing words, all, or age (Apple age rating)'
         type: choice
-        options: [pictures, words, all]
+        options: [pictures, words, all, age]
         default: pictures
       check:
         description: 'Only look, change nothing'
