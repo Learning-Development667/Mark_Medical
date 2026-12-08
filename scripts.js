@@ -16,12 +16,12 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '503';
+const APP_VERSION = '504';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
    (the [data-stage] and [data-stage-note] elements, hidden when the stage is empty). */
-const APP_STAGE = 'Beta';
+const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
   for (const el of document.querySelectorAll('[data-stage]')) { el.textContent = APP_STAGE; el.hidden = !APP_STAGE; }
@@ -4742,7 +4742,7 @@ const FIRST_DAY_QUESTIONS = [
   { key: 'most', q: 'Which part do you think you will use most?', kind: 'one', options: ['The check-ins', 'Medicines', 'Notes for the team', 'Food', 'Exercise', 'Not sure yet'] },
   { key: 'else', q: 'Anything else?', kind: 'text' }
 ];
-function feedbackShown() { return !!APP_STAGE && !!BRIDGE && !!(auth && auth.currentUser) && !state.demo; }
+function feedbackShown() { return !!BRIDGE && !!(auth && auth.currentUser) && !state.demo; }
 const fbKey = (what) => 'daybook.feedback.' + what + '.' + ((auth && auth.currentUser && auth.currentUser.uid) || 'x');
 function fbRead(what, fallback) { try { const v = JSON.parse(localStorage.getItem(fbKey(what)) || 'null'); return v == null ? fallback : v; } catch (e) { return fallback; } }
 function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(what)); else localStorage.setItem(fbKey(what), JSON.stringify(v)); } catch (e) { /* private browsing: the row simply asks again */ } }
@@ -4766,6 +4766,9 @@ $('feedback-row').addEventListener('click', () => openFeedbackSheet());
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-08', items: [
+    { tag: 'improved', text: 'Daybook is out of Beta. Everything works as before, your records are just as they were, and Provide feedback stays at the top of Today, so you can still tell us what you think.' }
+  ] },
   { id: '2026-12-07', items: [
     { tag: 'improved', text: 'Adding a plan, schedule or letter on Treatment now asks what you want to do: put its dates on your calendar, keep it to read, or both. A plan you already saved has Put its dates on my calendar too.' }
   ] },
@@ -5045,7 +5048,7 @@ function openFeedbackSheet() {
   const contact = h('p', { class: 'hint fb-contact' }, 'Prefer email? ', h('a', { href: 'mailto:' + FEEDBACK_EMAIL, text: FEEDBACK_EMAIL }), '.');
   body.append(h('label', { class: 'field' }, h('span', { text: 'What happened, or what you think' }), note.el), shot, pickBtn, h('div', { class: 'btnrow' }, saveBtn, sendBtn), h('p', { class: 'hint', text: 'Sent so far from this phone' }), sentList, contact);
   bridgeCall('/feedback-info', {}).then((info) => {
-    if (info && info.phone) contact.append(' ', h('span', null, 'Or ring Mark during the Beta: ', h('a', { href: 'tel:' + String(info.phone).replace(/\s+/g, ''), text: info.phone }), '.'));
+    if (APP_STAGE && info && info.phone) contact.append(' ', h('span', null, 'Or ring Mark during the Beta: ', h('a', { href: 'tel:' + String(info.phone).replace(/\s+/g, ''), text: info.phone }), '.'));
   }).catch(() => {});
   openSheet('Provide feedback', body);
 }
