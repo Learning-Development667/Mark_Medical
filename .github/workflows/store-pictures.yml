@@ -1,7 +1,7 @@
 # The store pictures (v506): puts docs/store/'s six iPhone screenshots into the App Store page (6.9-inch set) and the six
 # Android screenshots and the feature graphic into the Google Play listing, replacing what is there (tools/store_pictures.mjs).
 # Nothing goes live by itself: Apple's page waits for Add for Review, Google's change waits for Send for review.
-# Prints counts and states only.
+# With 'words' (v507) it puts Google's listing words in from docs/store/google-listing.json. Prints counts and states only.
 name: Store pictures
 
 on:
@@ -12,6 +12,11 @@ on:
         type: choice
         options: [both, apple, google]
         default: both
+      what:
+        description: 'Pictures, the listing words (Google), or all'
+        type: choice
+        options: [pictures, words, all]
+        default: pictures
       check:
         description: 'Only look, change nothing'
         type: boolean
@@ -41,6 +46,7 @@ jobs:
         env:
           STORE: ${{ inputs.store }}
           CHECK: ${{ inputs.check && '1' || '' }}
+          WHAT: ${{ inputs.what }}
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

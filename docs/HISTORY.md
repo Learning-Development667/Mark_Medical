@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v507: Google's listing words go in by themselves (8 December 2026)
+Mark: "Yes do the listing text too", after he gave the Play upload account Manage store presence. The Store pictures workflow gains **What**: pictures, words or all. Words puts in Google's listing name, short description, full description (the Health Connect version from the store guide) and the contact email and website, from `docs/store/google-listing.json`, and says whether each was the same or different before. Category is not in Google's API and stays as set. Google would not hold listing changes back (`changesNotSentForReview` refused), so they go to review when committed. Apple's words are not done by the tool yet.
+
 ### v506: the store pictures go in by themselves (8 December 2026)
 Mark: "can you do step 3 automatically" (the store guide's part 1, saving the pictures). The six iPhone screenshots (1320 by 2868), six Android screenshots (1080 by 1920) and the feature graphic (1024 by 500), made from Sam's in-memory demo with a caption over the watercolour, are kept in `docs/store/` (RGB PNGs, no alpha, which Apple and Google both refuse). The Store pictures workflow (`store-pictures.yml`, `tools/store_pictures.mjs`) puts them in: Apple, the iOS version waiting to be submitted (made as 1.0 if none), its English (U.K.) page, the 6.9-inch iPhone set, old pictures replaced, then waits for Apple's check to say COMPLETE; Google, the default-language listing's phone screenshots and feature graphic, committed with `changesNotSentForReview` so they wait for the next Send for review. A Check only option reads and changes nothing. Counts and states only in the log. The app is iPhone only (`TARGETED_DEVICE_FAMILY = 1`), so no iPad pictures are needed.
 

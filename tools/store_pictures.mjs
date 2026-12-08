@@ -3,6 +3,8 @@
    is there. Made from the in-memory demo (Sam, made up), so no health data. Apple: the iOS version waiting to be submitted
    (made as 1.0 if there is none), its English (U.K.) page, the 6.9-inch iPhone set. Google: the default-language listing,
    phone screenshots and the feature graphic, kept as a change for the next send for review (nothing goes live by itself).
+   WHAT=words (v507, Mark: "do the listing text too") does Google's listing words instead: the name, short and full
+   descriptions and the contact email and website from docs/store/google-listing.json. WHAT=all does both.
    Prints counts and states only. Env: STORE (both, apple or google), CHECK=1 to read only; ASC_KEY_PATH, ASC_KEY_ID,
    ASC_ISSUER_ID for Apple; PLAY_SERVICE_ACCOUNT_JSON for Google. */
 import crypto, { createSign } from 'node:crypto';
@@ -12,12 +14,16 @@ const PKG = 'uk.co.mark1apps.daybook';
 const DIR = new URL('../docs/store/', import.meta.url);
 const STORE = (process.env.STORE || 'both').toLowerCase();
 const CHECK = process.env.CHECK === '1';
+const WHAT = (process.env.WHAT || 'pictures').toLowerCase();
+const PICS = WHAT === 'pictures' || WHAT === 'all';
+const WORDS = WHAT === 'words' || WHAT === 'all';
 const pics = (prefix) => [1, 2, 3, 4, 5, 6].map((n) => ({ name: `${prefix}-${n}.png`, bytes: fs.readFileSync(new URL(`${prefix}-${n}.png`, DIR)) }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = false;
 
 /* ---------- Apple ---------- */
 async function apple() {
+  if (!PICS) { console.log('Apple: the words are not done by this tool yet'); return; }
   const API = 'https://api.appstoreconnect.apple.com/v1';
   const b64url = (b) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   const token = () => {
@@ -94,7 +100,7 @@ async function google() {
   const call = async (method, url, body, type) => {
     const r = await fetch(url, { method, headers: { authorization: 'Bearer ' + tok.access_token, 'content-type': type || 'application/json' }, body });
     const t = await r.text();
-    if (!r.ok) { let msg = t.slice(0, 300); try { msg = JSON.parse(t).error.message.slice(0, 300); } catch (e) { /* not JSON */ } const err = new Error(`${method} ${url.split('?')[0].replace(/^.*\/applications\/[^/]+/, '').replace(/edits\/[^/]+/, 'edits/{id}')}: ${r.status} ${msg}`); err.status = r.status; err.msg = msg; throw err; }
+    if (!r.ok) { let msg = t.slice(0, 300); try { msg = JSON.parse(t).error.message.slice(0, 300); } catch (e) { /* not JSON */ } const err = new Error(`${method} ${url.split('?')[0].replace(/^.*\/applications\/[^/]+/, '').replace(/edits\/[^/:]+/, 'edits/{id}')}: ${r.status} ${msg}`); err.status = r.status; err.msg = msg; throw err; }
     return t ? JSON.parse(t) : {};
   };
   const edit = await call('POST', base + '/edits');
@@ -102,22 +108,37 @@ async function google() {
   try {
     const details = await call('GET', `${base}/edits/${edit.id}/details`);
     const lang = details.defaultLanguage || 'en-GB';
-    const shots = await call('GET', `${base}/edits/${edit.id}/listings/${lang}/phoneScreenshots`);
-    const fg = await call('GET', `${base}/edits/${edit.id}/listings/${lang}/featureGraphic`);
-    console.log(`Google: listing ${lang}, ${(shots.images || []).length} phone screenshots and ${(fg.images || []).length} feature graphic there now`);
+    if (WORDS) {
+      const want = JSON.parse(fs.readFileSync(new URL('google-listing.json', DIR), 'utf8'));
+      let have = {}; try { have = await call('GET', `${base}/edits/${edit.id}/listings/${lang}`); } catch (e) { if (e.status !== 404) throw e; }
+      const same = (k) => (have[k] || '') === want[k] ? 'same' : 'different';
+      console.log(`Google words now: name ${same('title')}, short description ${same('shortDescription')}, full description ${same('fullDescription')} (${(have.fullDescription || '').length} to ${want.fullDescription.length} characters); email ${(details.contactEmail || '') === want.contactEmail ? 'same' : 'different'}, website ${(details.contactWebsite || '') === want.contactWebsite ? 'same' : 'different'}`);
+      if (!CHECK) {
+        await call('PATCH', `${base}/edits/${edit.id}/listings/${lang}`, JSON.stringify({ language: lang, title: want.title, shortDescription: want.shortDescription, fullDescription: want.fullDescription }));
+        await call('PATCH', `${base}/edits/${edit.id}/details`, JSON.stringify({ contactEmail: want.contactEmail, contactWebsite: want.contactWebsite }));
+      }
+    }
+    if (PICS) {
+      const shots = await call('GET', `${base}/edits/${edit.id}/listings/${lang}/phoneScreenshots`);
+      const fg = await call('GET', `${base}/edits/${edit.id}/listings/${lang}/featureGraphic`);
+      console.log(`Google: listing ${lang}, ${(shots.images || []).length} phone screenshots and ${(fg.images || []).length} feature graphic there now`);
+      if (!CHECK) {
+        await call('DELETE', `${base}/edits/${edit.id}/listings/${lang}/phoneScreenshots`);
+        for (const p of pics('android')) await call('POST', `${up}/edits/${edit.id}/listings/${lang}/phoneScreenshots?uploadType=media`, p.bytes, 'image/png');
+        await call('DELETE', `${base}/edits/${edit.id}/listings/${lang}/featureGraphic`);
+        await call('POST', `${up}/edits/${edit.id}/listings/${lang}/featureGraphic?uploadType=media`, fs.readFileSync(new URL('feature-graphic.png', DIR)), 'image/png');
+      }
+    }
     if (CHECK) return;
-    await call('DELETE', `${base}/edits/${edit.id}/listings/${lang}/phoneScreenshots`);
-    for (const p of pics('android')) await call('POST', `${up}/edits/${edit.id}/listings/${lang}/phoneScreenshots?uploadType=media`, p.bytes, 'image/png');
-    await call('DELETE', `${base}/edits/${edit.id}/listings/${lang}/featureGraphic`);
-    await call('POST', `${up}/edits/${edit.id}/listings/${lang}/featureGraphic?uploadType=media`, fs.readFileSync(new URL('feature-graphic.png', DIR)), 'image/png');
+    const done = [PICS ? '6 phone screenshots and the feature graphic' : '', WORDS ? 'the listing words' : ''].filter(Boolean).join(' and ');
     /* Kept for the next send for review (part 9 of the store guide); if Play will not hold it back, commit plainly */
     try {
       await call('POST', `${base}/edits/${edit.id}:commit?changesNotSentForReview=true`);
-      console.log('Google: 6 phone screenshots and the feature graphic saved; they go to review with the next Send for review');
+      console.log('Google: ' + done + ' saved; they go to review with the next Send for review');
     } catch (e) {
       if (!/changesNotSentForReview/i.test(e.msg || '')) throw e;
       await call('POST', `${base}/edits/${edit.id}:commit`);
-      console.log('Google: 6 phone screenshots and the feature graphic saved and sent for review with the listing');
+      console.log('Google: ' + done + ' saved and sent for review with the listing');
     }
     committed = true;
   } finally {
