@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v518: a low temperature is amber everywhere, and the level is said in words (8 December 2026)
+From the review of Frank Ritter's draft book on attractive interfaces (colour must mean one thing everywhere, and never carry a meaning alone). The Notes for the team report already coloured a temperature under 36.0 amber; Today's Latest temp tile and the timeline left it plain. `tempClass()` now returns `is-amber` under 36.0 as well as from 37.5, and the new `tempLevel()` gives the word (High from 38.0, Raised from 37.5, Low under 36.0, nothing otherwise): the tile's line reads "Raised, at 18:01" and the timeline row "37.6 °C, raised". The same fixed, documented thresholds as before; no new judgement. A red or amber tile's line now wraps (`.status .tile.is-red .tile-sub`, `.is-amber`) so the word is never cut short at 320px. Checked in the harness at 390 light and 320 dark with 35.4, 37.6 and 38.2: tile, timeline, no sideways scroll, no page errors. Not tried on an iPhone. No Guide frame changes: the preview's temperature today is 36.8, which has no word and no colour, and no topic logs a temperature.
+
 ### v517: the Beta circles' promise in the terms (8 December 2026)
 Mark agreed the sentence: "Care circles made before Daybook's launch on the App Store and Google Play keep Daybook free for good." It ends section 7, Availability, in `tpl-terms` and on the website's `terms.html` (both already dated 8 December 2026). It is a promise to the stamped Beta circles only (v516), not a statement that Daybook is free.
 

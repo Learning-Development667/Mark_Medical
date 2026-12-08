@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '517';
+const APP_VERSION = '518';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -160,7 +160,11 @@ function fmtTime(d) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 function fmtDayLong(s) { return parseDay(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
 function fmtDayShort(s) { return parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
 function fmtDayNum(s) { return parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
-function tempClass(v) { if (v >= 38) return 'is-red'; if (v >= 37.5) return 'is-amber'; return ''; }
+/* One rule for a temperature's level everywhere (v518): 38.0 or above red, 37.5 to 37.9 amber, under 36.0 amber (until v518 a low
+   reading was amber on the entry sheet and the report but green on Today and the timeline). The word goes beside the colour, so the
+   level never rests on colour alone. */
+function tempClass(v) { if (v >= 38) return 'is-red'; if (v >= 37.5 || v < 36) return 'is-amber'; return ''; }
+function tempLevel(v) { return v >= 38 ? 'High' : v >= 37.5 ? 'Raised' : v < 36 ? 'Low' : ''; }
 /* Words beside a typed temperature: no reassurance, and the alert card is the guide (v116; until then
    anything under 37.5 read "Normal range" in green and 37.5 read "Keep an eye on it") */
 /* The alert card is the chemo team's, so it is named only with the Cancer treatment pack on (v145) */
@@ -4369,7 +4373,7 @@ function renderToday() {
 function entryTitle(e) {
   switch (e.type) {
     case 'med': return [h('span', { text: e.medName || 'Medicine' }), e.hospital ? h('span', { class: 'pill pill-hosp', text: 'Given in hospital' }) : null];
-    case 'temp': return [h('span', { class: 'val ' + tempClass(e.value), text: fmtTemp(e.value) })];
+    case 'temp': return [h('span', { class: 'val ' + tempClass(e.value), text: fmtTemp(e.value) }), tempLevel(e.value) ? h('span', { text: ', ' + tempLevel(e.value).toLowerCase() }) : null];
     case 'drink': return [h('span', { text: e.note || 'Drink' }), e.value ? h('span', { class: 'val', text: '  ' + e.value + ' ml' }) : null];
     case 'food': return [h('span', { text: e.note || 'Food' })];
     case 'sleep': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: ' asleep' })];
@@ -4580,7 +4584,7 @@ function renderTiles() {
   if (temps.length) {
     const t = temps[0];
     countTo($('tile-temp-value'), Number(t.value), { decimals: 1, unit: '\u00B0C' });
-    $('tile-temp-sub').textContent = 'at ' + fmtTime(entryDate(t));
+    $('tile-temp-sub').textContent = (tempLevel(t.value) ? tempLevel(t.value) + ', ' : '') + 'at ' + fmtTime(entryDate(t));
     const c = tempClass(t.value);
     tileT.classList.add(c || 'is-green');
   } else {
@@ -4756,6 +4760,7 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-08', items: [
+    { tag: 'fixed', text: 'A low temperature (under 36.0) now shows amber on Today and in the timeline, as it already did on the report, and a raised, high or low reading says so in words beside the colour.' },
     { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
   { id: '2026-12-07', items: [

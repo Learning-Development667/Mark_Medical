@@ -1462,7 +1462,7 @@ body.is-readonly .workout .btn { display: none; }
 .tiles-1 { grid-template-columns: 1fr; }
 #chemo-docs-section .section-title { margin-top: var(--s-6); } /* first children of their own wrappers, like the Meds documents section */
 .cal .ibd-courses { margin: var(--s-2) 0 0; }
-#vt-weight-sub, #mood-tiles .tile-sub, #pain-tiles .tile-sub { white-space: normal; overflow: visible; text-overflow: clip; } /* "today 07:30, BMI 24.8" (v126) may take two lines on a small phone */
+#vt-weight-sub, .status .tile.is-red .tile-sub, .status .tile.is-amber .tile-sub, #mood-tiles .tile-sub, #pain-tiles .tile-sub { white-space: normal; overflow: visible; text-overflow: clip; } /* "today 07:30, BMI 24.8" (v126) may take two lines on a small phone */
 #carer-card { margin-top: var(--s-3); }
 /* Six measure chips in two rows of three: a grid, not a wrapped pill, so the track is a rounded
    box the chips actually fit in (v79) */
