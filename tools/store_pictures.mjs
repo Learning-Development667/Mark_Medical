@@ -96,7 +96,9 @@ const AGE_LEVEL = { alcoholTobaccoOrDrugUseOrReferences: 'NONE', contests: 'NONE
   violenceRealisticProlongedGraphicOrSadistic: 'NONE' };
 const AGE_YESNO = { advertising: false, ageAssurance: false, gambling: false, healthOrWellnessTopics: true, lootBox: false, messagingAndChat: false,
   parentalControls: false, unrestrictedWebAccess: false, userGeneratedContent: false, socialMedia: false };
-const AGE_LEAVE = ['gamblingAndContests', 'seventeenPlus', 'kidsAgeBand', 'koreaAgeRatingOverride', 'ageRatingOverride', 'ageRatingOverrideV2', 'ageSuitabilityUri', 'developerAgeRatingInfoUrl'];
+/* Added by Apple later in 2026; their type is not documented here, so each is tried on its own, yes-or-no first */
+const AGE_EXTRA = { sharedLocation: [false, 'NONE'], socialMediaAgeRestricted: [false, 'NONE'], datingAndRelationships: [false, 'NONE'] };
+const AGE_LEAVE = ['gracRatingClassificationNumber', 'gamblingAndContests', 'seventeenPlus', 'kidsAgeBand', 'koreaAgeRatingOverride', 'ageRatingOverride', 'ageRatingOverrideV2', 'ageSuitabilityUri', 'developerAgeRatingInfoUrl'];
 async function appleAge(asc, app) {
   const infos = (await asc('GET', `/apps/${app.id}/appInfos?limit=10`)).data;
   const info = infos.find((i) => ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'WAITING_FOR_REVIEW'].includes(i.attributes.appStoreState || i.attributes.state)) || infos[0];
@@ -104,13 +106,25 @@ async function appleAge(asc, app) {
   const have = dec.attributes || {};
   const want = {};
   for (const [k, v] of Object.entries({ ...AGE_LEVEL, ...AGE_YESNO })) if (k in have) want[k] = v;
-  const unknown = Object.keys(have).filter((k) => !(k in AGE_LEVEL) && !(k in AGE_YESNO) && !AGE_LEAVE.includes(k));
+  const unknown = Object.keys(have).filter((k) => !(k in AGE_LEVEL) && !(k in AGE_YESNO) && !(k in AGE_EXTRA) && !AGE_LEAVE.includes(k));
   const differ = Object.keys(want).filter((k) => have[k] !== want[k]);
   console.log(`Apple age rating: ${Object.keys(want).length} answers to set, ${differ.length} different now${unknown.length ? '; not known here, left alone: ' + unknown.join(', ') : ''}`);
   console.log('Apple age rating now: ' + Object.keys(have).map((k) => k + '=' + have[k]).join(', '));
   if (CHECK) return;
   await asc('PATCH', `/ageRatingDeclarations/${dec.id}`, { data: { type: 'ageRatingDeclarations', id: dec.id, attributes: want } });
+  const extra = [];
+  for (const [k, tries] of Object.entries(AGE_EXTRA)) {
+    if (!(k in have)) continue;
+    let ok = false;
+    for (const v of tries) {
+      try { await asc('PATCH', `/ageRatingDeclarations/${dec.id}`, { data: { type: 'ageRatingDeclarations', id: dec.id, attributes: { [k]: v } } }); ok = true; break; } catch (e) { /* try the next form */ }
+    }
+    extra.push(k + (ok ? ' set' : ' refused'));
+    if (!ok) failed = true;
+  }
+  if (extra.length) console.log('Apple age rating, newer questions: ' + extra.join(', '));
   const after = (await asc('GET', `/appInfos/${info.id}/ageRatingDeclaration`)).data.attributes;
+  console.log('Apple age rating after: ' + Object.keys(after).map((k) => k + '=' + after[k]).join(', '));
   const still = Object.keys(want).filter((k) => after[k] !== want[k]);
   console.log(still.length ? 'Apple age rating: saved, but these did not take: ' + still.join(', ') : `Apple age rating: all ${Object.keys(want).length} answers saved`);
   if (still.length) failed = true;
