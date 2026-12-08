@@ -3,8 +3,8 @@
    is there. Made from the in-memory demo (Sam, made up), so no health data. Apple: the iOS version waiting to be submitted
    (made as 1.0 if there is none), its English (U.K.) page, the 6.9-inch iPhone set. Google: the default-language listing,
    phone screenshots and the feature graphic, kept as a change for the next send for review (nothing goes live by itself).
-   WHAT=words (v507, Mark: "do the listing text too") does Google's listing words instead: the name, short and full
-   descriptions and the contact email and website from docs/store/google-listing.json. WHAT=all does both.
+   WHAT=words (v507 Google, v508 Apple) does the listing words instead: Google's the name, short and full
+   descriptions and the contact email and website from docs/store/google-listing.json, Apple's from apple-listing.json (see appleWords). WHAT=all does both.
    Prints counts and states only. Env: STORE (both, apple or google), CHECK=1 to read only; ASC_KEY_PATH, ASC_KEY_ID,
    ASC_ISSUER_ID for Apple; PLAY_SERVICE_ACCOUNT_JSON for Google. */
 import crypto, { createSign } from 'node:crypto';
@@ -23,7 +23,6 @@ let failed = false;
 
 /* ---------- Apple ---------- */
 async function apple() {
-  if (!PICS) { console.log('Apple: the words are not done by this tool yet'); return; }
   const API = 'https://api.appstoreconnect.apple.com/v1';
   const b64url = (b) => Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   const token = () => {
@@ -53,6 +52,8 @@ async function apple() {
   const loc = locs.find((l) => /^en-GB$/i.test(l.attributes.locale)) || locs[0];
   if (!loc) throw new Error('Apple: the version has no language page');
   console.log(`Apple: language page ${loc.attributes.locale} (${locs.length} in all)`);
+  if (WORDS) await appleWords(asc, app, ver, loc);
+  if (!PICS) return;
   const sets = (await asc('GET', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?limit=50`)).data;
   let set = sets.find((s) => s.attributes.screenshotDisplayType === 'APP_IPHONE_67');
   const old = set ? (await asc('GET', `/appScreenshotSets/${set.id}/appScreenshots?limit=50`)).data : [];
@@ -81,6 +82,37 @@ async function apple() {
     await sleep(5000);
   }
   console.log(`Apple: ${ids.length} pictures uploaded, Apple still checking them; look again in App Store Connect in a few minutes`);
+}
+
+/* Apple's words (v508, Mark: "Yes do Apple's words too"), from docs/store/apple-listing.json: the name, subtitle and privacy
+   link (App Information), the category and content rights, the version page's promotional text, description, keywords,
+   support and marketing links, copyright and automatic release, and App Review's sign-in name, contact name and notes.
+   The sign-in password, contact phone and email and the age rating stay with Mark. */
+async function appleWords(asc, app, ver, loc) {
+  const want = JSON.parse(fs.readFileSync(new URL('apple-listing.json', DIR), 'utf8'));
+  const diff = (have, keys) => keys.map((k) => k + ' ' + ((have[k] ?? '') === want[k] ? 'same' : 'different')).join(', ');
+  const infos = (await asc('GET', `/apps/${app.id}/appInfos?limit=10`)).data;
+  const info = infos.find((i) => ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'WAITING_FOR_REVIEW'].includes(i.attributes.appStoreState || i.attributes.state)) || infos[0];
+  const ilocs = (await asc('GET', `/appInfos/${info.id}/appInfoLocalizations?limit=50`)).data;
+  const iloc = ilocs.find((l) => /^en-GB$/i.test(l.attributes.locale)) || ilocs[0];
+  const cat = await asc('GET', `/appInfos/${info.id}/relationships/primaryCategory`).catch(() => ({ data: null }));
+  const rd = await asc('GET', `/appStoreVersions/${ver.id}/appStoreReviewDetail`).catch(() => ({ data: null }));
+  const rda = (rd.data && rd.data.attributes) || {};
+  console.log('Apple words now: ' + diff(iloc.attributes, ['name', 'subtitle', 'privacyPolicyUrl']) + '; category ' + ((cat.data && cat.data.id) === want.primaryCategory ? 'same' : 'different') + ', content rights ' + (app.attributes.contentRightsDeclaration === want.contentRights ? 'same' : 'different'));
+  console.log('Apple words now: ' + diff(loc.attributes, ['promotionalText', 'description', 'keywords', 'supportUrl', 'marketingUrl']) + '; ' + diff(ver.attributes, ['copyright', 'releaseType']));
+  console.log('Apple review now: ' + (rd.data ? Object.keys(want.review).map((k) => k + ' ' + ((rda[k] ?? '') === want.review[k] ? 'same' : 'different')).join(', ') : 'not filled in yet'));
+  if (CHECK) return;
+  const done = [];
+  const tryStep = async (label, fn) => { try { await fn(); done.push(label); } catch (e) { failed = true; console.error('Apple ' + label + ': ' + e.message); } };
+  await tryStep('name, subtitle and privacy link', () => asc('PATCH', `/appInfoLocalizations/${iloc.id}`, { data: { type: 'appInfoLocalizations', id: iloc.id, attributes: { name: want.name, subtitle: want.subtitle, privacyPolicyUrl: want.privacyPolicyUrl } } }));
+  await tryStep('category', () => asc('PATCH', `/appInfos/${info.id}`, { data: { type: 'appInfos', id: info.id, relationships: { primaryCategory: { data: { type: 'appCategories', id: want.primaryCategory } } } } }));
+  await tryStep('content rights', () => asc('PATCH', `/apps/${app.id}`, { data: { type: 'apps', id: app.id, attributes: { contentRightsDeclaration: want.contentRights } } }));
+  await tryStep('version page words', () => asc('PATCH', `/appStoreVersionLocalizations/${loc.id}`, { data: { type: 'appStoreVersionLocalizations', id: loc.id, attributes: { promotionalText: want.promotionalText, description: want.description, keywords: want.keywords, supportUrl: want.supportUrl, marketingUrl: want.marketingUrl } } }));
+  await tryStep('copyright and release', () => asc('PATCH', `/appStoreVersions/${ver.id}`, { data: { type: 'appStoreVersions', id: ver.id, attributes: { copyright: want.copyright, releaseType: want.releaseType } } }));
+  await tryStep('App Review details', () => rd.data
+    ? asc('PATCH', `/appStoreReviewDetails/${rd.data.id}`, { data: { type: 'appStoreReviewDetails', id: rd.data.id, attributes: want.review } })
+    : asc('POST', '/appStoreReviewDetails', { data: { type: 'appStoreReviewDetails', attributes: want.review, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: ver.id } } } } }));
+  console.log('Apple: saved ' + done.length + ' of 6: ' + done.join('; '));
 }
 
 /* ---------- Google ---------- */

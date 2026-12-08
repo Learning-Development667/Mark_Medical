@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v508: Apple's listing words go in by themselves (8 December 2026)
+Mark: "Yes do Apple's words too". The Store pictures workflow's **words** now does Apple as well (`appleWords()` in `tools/store_pictures.mjs`, from `docs/store/apple-listing.json`): App Information's name, subtitle and privacy link, the Health & Fitness category and the content rights (third-party content: Open Food Facts and the UK food table), the version page's promotional text, description (with Works with Apple Health), keywords, support and marketing links, copyright and automatic release, and App Review's sign-in name, contact name and notes. Each is saved on its own, so one refusal does not stop the rest. Left with Mark: the support@ password, his contact phone and email (kept out of this public repository) and the age rating questions.
+
 ### v507: Google's listing words go in by themselves (8 December 2026)
 Mark: "Yes do the listing text too", after he gave the Play upload account Manage store presence. The Store pictures workflow gains **What**: pictures, words or all. Words puts in Google's listing name, short description, full description (the Health Connect version from the store guide) and the contact email and website, from `docs/store/google-listing.json`, and says whether each was the same or different before. Category is not in Google's API and stays as set. Google would not hold listing changes back (`changesNotSentForReview` refused), so they go to review when committed. Apple's words are not done by the tool yet.
 
