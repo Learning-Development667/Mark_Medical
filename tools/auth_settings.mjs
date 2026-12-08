@@ -12,9 +12,14 @@
                            company's own addresses: how many opened Daybook (lastRefreshAt, renewed about hourly while it is
                            open) or signed in (lastLoginAt) in the last day, 7 days and 30 days, and how many were made in the
                            last 7 days. Counts only. Changes nothing.
+   ACTION=set-support-password (v510, Mark: the support@ password was lost, and resets are refused for company addresses)
+                           sets the support@ sign-in's password to the STORE_TEST_PASSWORD repository secret (Mark chooses
+                           it, saves it in his Passwords app and pastes it into the secret; it never passes through a chat
+                           or this log), then signs in with it once to prove it works. Prints worked or did not work only.
    THE REPOSITORY IS PUBLIC and so is this log: it prints the company's own public addresses, dates, states and counts
    only; a sign-in's id is masked. */
 import { createSign } from 'node:crypto';
+import fs from 'node:fs';
 import { loadServiceAccount, connect, fieldString } from './lib/firestore_rest.mjs';
 
 const action = (process.env.ACTION || 'check').trim();
@@ -102,6 +107,19 @@ if (action === 'check') {
 } else if (action === 'disable-support' || action === 'enable-support') {
   await setDisabled('support@mymedicaldaybook.co.uk', action === 'disable-support');
   await showAddresses();
+} else if (action === 'set-support-password') {
+  const pw = process.env.STORE_TEST_PASSWORD || '';
+  if (pw.length < 8) { console.error('The STORE_TEST_PASSWORD secret is missing or shorter than 8 characters. Nothing changed.'); process.exit(1); }
+  const email = 'support@mymedicaldaybook.co.uk';
+  const u = await lookup(email);
+  if (!u) { console.error(email + ': no sign-in found. Nothing changed.'); process.exit(1); }
+  await call('POST', 'https://identitytoolkit.googleapis.com/v1/projects/' + PID + '/accounts:update', { localId: u.localId, password: pw });
+  console.log(email + ': password set from the STORE_TEST_PASSWORD secret' + (u.disabled ? ' (the sign-in is switched off: run enable-support)' : ''));
+  /* Prove it: one sign-in with the app's public web key, as the app itself would */
+  const key = (fs.readFileSync(new URL('../config.js', import.meta.url), 'utf8').match(/apiKey:\s*"([^"]+)"/) || [])[1];
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + key, { method: 'POST', headers: { 'content-type': 'application/json', referer: 'https://app.mymedicaldaybook.co.uk/' }, body: JSON.stringify({ email, password: pw, returnSecureToken: false }) });
+  console.log('Signing in with it: ' + (r.ok ? 'worked' : 'did not work (' + r.status + ')'));
+  if (!r.ok) process.exitCode = 1;
 } else if (action === 'active') {
   const users = []; let next = '';
   do {
