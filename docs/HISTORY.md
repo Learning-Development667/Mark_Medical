@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v512: Claude makes the store test password (8 December 2026)
+Mark: the quickest route is for Claude to do it, as it is only a review account with made-up records. Claude cannot write repository secrets from a session, so the Sign-in settings workflow gains **new-support-password**: it makes a random 16-character password (no look-alike letters, in groups of four), sets it on support@, signs in with it once to prove it, and prints it only locked (RSA-OAEP, SHA-256) to a public key the session passes in as `public_key`. The public log holds only the locked text; the session that holds the private key unlocks it and gives it to Mark once, to save in Passwords and put into Google Play's App access and Apple's App Review box.
+
 ### v510 and v511: set the store test sign-in's password without a chat (8 December 2026)
 Mark found the support@ password was not saved anywhere, and Forgotten your password does nothing for it (the bridge refuses resets for the company's own addresses since v491, after the November flood). The Sign-in settings workflow gains **set-support-password**: Mark chooses a password, saves it in his Passwords app and pastes it into the `STORE_TEST_PASSWORD` repository secret; the workflow sets support@'s password to it (Identity Toolkit `accounts:update`) and signs in with it once through the app's public web key to prove it, printing only worked or did not work. The secret is handed to the step only for that action. After a change, Google Play's App access needs the same password. (v511 adds only these notes.)
 

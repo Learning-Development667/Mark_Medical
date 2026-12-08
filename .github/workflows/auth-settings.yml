@@ -1,5 +1,6 @@
 # Sign-in settings (v491): check and tidy Firebase Authentication's settings, and switch the support@ sign-in off or on.
-# set-support-password (v510) sets support@'s password from the STORE_TEST_PASSWORD secret, which only Mark fills in.
+# set-support-password (v510) sets support@'s password from the STORE_TEST_PASSWORD secret, which only Mark fills in;
+# new-support-password (v512) makes a random one and prints it only locked to the public key given.
 # See tools/auth_settings.mjs. THIS REPOSITORY IS PUBLIC: the log prints the company's public addresses, dates, states and
 # counts only.
 name: Sign-in settings
@@ -19,6 +20,11 @@ on:
           - enable-support
           - active
           - set-support-password
+          - new-support-password
+      public_key:
+        description: 'For new-support-password only: the public key the new password is locked to'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -35,5 +41,6 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ACTION: ${{ inputs.action }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
           STORE_TEST_PASSWORD: ${{ inputs.action == 'set-support-password' && secrets.STORE_TEST_PASSWORD || '' }}
         run: node tools/auth_settings.mjs

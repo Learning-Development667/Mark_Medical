@@ -16,9 +16,13 @@
                            sets the support@ sign-in's password to the STORE_TEST_PASSWORD repository secret (Mark chooses
                            it, saves it in his Passwords app and pastes it into the secret; it never passes through a chat
                            or this log), then signs in with it once to prove it works. Prints worked or did not work only.
+   ACTION=new-support-password (v512, Mark: "you do it, it is only a review account") makes a new random password for
+                           support@, sets it, signs in with it once to prove it, and prints it only locked to the RSA public
+                           key given as PUBLIC_KEY (base64 of the PEM), so only the Claude session that holds the private key
+                           can read it. The log shows the locked text, never the password.
    THE REPOSITORY IS PUBLIC and so is this log: it prints the company's own public addresses, dates, states and counts
    only; a sign-in's id is masked. */
-import { createSign } from 'node:crypto';
+import { createSign, randomBytes, publicEncrypt, constants as cryptoConstants } from 'node:crypto';
 import fs from 'node:fs';
 import { loadServiceAccount, connect, fieldString } from './lib/firestore_rest.mjs';
 
@@ -107,18 +111,24 @@ if (action === 'check') {
 } else if (action === 'disable-support' || action === 'enable-support') {
   await setDisabled('support@mymedicaldaybook.co.uk', action === 'disable-support');
   await showAddresses();
-} else if (action === 'set-support-password') {
-  const pw = process.env.STORE_TEST_PASSWORD || '';
+} else if (action === 'set-support-password' || action === 'new-support-password') {
+  const fresh = action === 'new-support-password';
+  const pub = fresh ? Buffer.from(process.env.PUBLIC_KEY || '', 'base64').toString('utf8') : '';
+  if (fresh && !/BEGIN PUBLIC KEY/.test(pub)) { console.error('PUBLIC_KEY is missing. Nothing changed.'); process.exit(1); }
+  /* letters and digits without look-alikes (no 0 O 1 l I), 16 of them, in groups of four to read across */
+  const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const pw = fresh ? [...randomBytes(16)].map((b) => ABC[b % ABC.length]).join('').replace(/(.{4})(?!$)/g, '$1-') : (process.env.STORE_TEST_PASSWORD || '');
   if (pw.length < 8) { console.error('The STORE_TEST_PASSWORD secret is missing or shorter than 8 characters. Nothing changed.'); process.exit(1); }
   const email = 'support@mymedicaldaybook.co.uk';
   const u = await lookup(email);
   if (!u) { console.error(email + ': no sign-in found. Nothing changed.'); process.exit(1); }
   await call('POST', 'https://identitytoolkit.googleapis.com/v1/projects/' + PID + '/accounts:update', { localId: u.localId, password: pw });
-  console.log(email + ': password set from the STORE_TEST_PASSWORD secret' + (u.disabled ? ' (the sign-in is switched off: run enable-support)' : ''));
+  console.log(email + ': password ' + (fresh ? 'made new' : 'set from the STORE_TEST_PASSWORD secret') + (u.disabled ? ' (the sign-in is switched off: run enable-support)' : ''));
   /* Prove it: one sign-in with the app's public web key, as the app itself would */
   const key = (fs.readFileSync(new URL('../config.js', import.meta.url), 'utf8').match(/apiKey:\s*"([^"]+)"/) || [])[1];
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + key, { method: 'POST', headers: { 'content-type': 'application/json', referer: 'https://app.mymedicaldaybook.co.uk/' }, body: JSON.stringify({ email, password: pw, returnSecureToken: false }) });
   console.log('Signing in with it: ' + (r.ok ? 'worked' : 'did not work (' + r.status + ')'));
+  if (fresh) console.log('Locked password: ' + publicEncrypt({ key: pub, padding: cryptoConstants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(pw)).toString('base64'));
   if (!r.ok) process.exitCode = 1;
 } else if (action === 'active') {
   const users = []; let next = '';
