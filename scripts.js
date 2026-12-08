@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '514';
+const APP_VERSION = '515';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4349,7 +4349,6 @@ function openFromNotification() {
 function renderToday() {
   ensureFoodIndexForToday();
   applyTodayTiles();
-  renderFeedbackRow();
   renderWhatsNew();
   renderTiles();
   renderCheckins();
@@ -4725,7 +4724,7 @@ function openTileList(kind) {
 document.querySelectorAll('.qa').forEach((b) => b.addEventListener('click', () => (b.dataset.add === 'medicine' ? openDoseSheet() : openAdd(b.dataset.add))));
 
 /* ---------- Provide feedback (v153, the Beta feedback; Save or Send since v154) ----------
-   A warm row at the top of Today while the app is in Beta (APP_STAGE), for signed-in members with the bridge, never in the
+   Under More, Help and what's new (the row at the top of Today went at v515), for signed-in members with the bridge, never in the
    preview or the shared demo. The sheet: eight questions about getting started until sent once from this phone (no clock on
    them: Mark, 12 October 2026, "the feedback shouldn't be timed"), then a box with Tap to speak, a picture from Photos, and
    two ways out: Save for later (kept on this phone, daybook.feedback.draft.{uid}, added to next time) or Send to Mark.
@@ -4746,17 +4745,7 @@ function feedbackShown() { return !!BRIDGE && !!(auth && auth.currentUser) && !s
 const fbKey = (what) => 'daybook.feedback.' + what + '.' + ((auth && auth.currentUser && auth.currentUser.uid) || 'x');
 function fbRead(what, fallback) { try { const v = JSON.parse(localStorage.getItem(fbKey(what)) || 'null'); return v == null ? fallback : v; } catch (e) { return fallback; } }
 function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(what)); else localStorage.setItem(fbKey(what), JSON.stringify(v)); } catch (e) { /* private browsing: the row simply asks again */ } }
-function renderFeedbackRow() {
-  const row = $('feedback-row'); if (!row) return;
-  const on = feedbackShown();
-  row.hidden = !on; if (!on) return;
-  const sent = fbRead('sent', []), survey = fbRead('survey', null), draft = fbRead('draft', {});
-  const saved = !!(draft.note || draft.picture || (draft.answers && Object.keys(draft.answers).length));
-  row.querySelector('.checkin-sub').textContent = saved ? 'Something saved on this phone is waiting to be sent. Add to it, or send it.'
-    : !survey ? 'Tell Mark what you think. Eight quick questions about getting started, whenever you have a minute.'
-    : 'Tell Mark what you think: anything confusing, wrong or not what you expected. ' + (sent.length ? sent.length + ' sent so far.' : '');
-}
-$('feedback-row').addEventListener('click', () => openFeedbackSheet());
+/* The row at the top of Today was taken off at v515 (Mark, 8 December 2026: it was for the Beta; feedback is under More, Help and what's new). */
 
 /* What's new (v253). Mark approves each batch's words. A batch is a date and its items; an item with
    packs shows only to a circle with one of those packs on, one without is for everyone. Bundle the
@@ -4767,7 +4756,7 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-08', items: [
-    { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and Provide feedback stays at the top of Today, so you can still tell us what you think.' }
+    { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
   { id: '2026-12-07', items: [
     { tag: 'improved', text: 'Adding a plan, schedule or letter on Treatment now asks what you want to do: put its dates on your calendar, keep it to read, or both. A plan you already saved has Put its dates on my calendar too.' }
@@ -4901,7 +4890,7 @@ const WHATS_NEW = [
     { text: 'A medicine with a Course starts date waits under Starting soon on the Meds tab, and is not counted or reminded about until that day.' }
   ] }
 ];
-const BETA_WELCOME = 'Daybook is in Beta, so it is improved most days. Updates arrive by themselves when you open it, and anything new for you is shown here once. Tell Mark what you think any time with Provide feedback at the top of Today.';
+const BETA_WELCOME = 'Daybook is in Beta, so it is improved most days. Updates arrive by themselves when you open it, and anything new for you is shown here once. Tell Mark what you think any time with Provide feedback, under More, Help and what\'s new.';
 const WN_KEY = 'daybook.whatsnew';
 function wnRead() { try { return JSON.parse(localStorage.getItem(WN_KEY) || 'null') || {}; } catch (e) { return {}; } }
 function wnWrite(v) { try { localStorage.setItem(WN_KEY, JSON.stringify(v)); } catch (e) { /* private browsing: shown again next time */ } }
@@ -4971,7 +4960,7 @@ function openFeedbackSheet() {
       after();
     } catch (e) { toast(e.message || 'Could not send. Try again in a moment.'); }
   };
-  const saveDraft = (patch) => { const d = { ...fbRead('draft', {}), ...patch, at: Date.now() }; for (const k of Object.keys(d)) if (d[k] == null || d[k] === '' || (Array.isArray(d[k]) && !d[k].length)) delete d[k]; fbWrite('draft', Object.keys(d).length > 1 ? d : null); renderFeedbackRow(); };
+  const saveDraft = (patch) => { const d = { ...fbRead('draft', {}), ...patch, at: Date.now() }; for (const k of Object.keys(d)) if (d[k] == null || d[k] === '' || (Array.isArray(d[k]) && !d[k].length)) delete d[k]; fbWrite('draft', Object.keys(d).length > 1 ? d : null); };
   body.append(h('p', { class: 'hint', text: 'Anything confusing, wrong or not what you expected. It goes to the Mark 1 Apps inbox, where every one is read. Nothing here reaches your care team.' }));
   /* the getting-started questions, until sent once from this phone; no clock on them */
   if (!fbRead('survey', null)) {
@@ -7633,7 +7622,7 @@ function guideStop() {
   clearTimeout(guide.timer); guide.timer = 0;
   $('guide-play').textContent = 'Play'; $('guide-play').setAttribute('aria-pressed', 'false');
 }
-/* Help and what's new (v351): one row on More opens the Guide, What's new and, in the Beta, Provide feedback */
+/* Help and what's new (v351): one row on More opens the Guide, What's new and Provide feedback */
 function openHelpSheet() {
   const row = (name, title, sub, go) => h('button', { class: 'checkin-row menu-row', type: 'button', onclick: () => { closeSheet({ force: true }); go(); } },
     icon(name, 'checkin-icon'),
