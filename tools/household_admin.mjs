@@ -264,6 +264,24 @@ if (action === 'create') {
     }
   }
   console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'}: ${moved} day mood mark${moved === 1 ? '' : 's'} ${apply ? 'moved' : 'to move'}, ${members} member${members === 1 ? '' : 's'} given Wellbeing ${apply ? 'given' : 'to give'} the new collection`);
+} else if (action === 'beta-stamp-check' || action === 'beta-stamp') {
+  /* (v516, Mark, 8 December 2026) the record of the Beta circles: every care circle made before Daybook is live on both
+     stores keeps Daybook free for good if a price ever comes in. The stamp (betaCircle, betaCircleAt) sits on the circle's
+     own record, which no app or member can write (firestore.rules), so it can be trusted later. Run it at any time before
+     the launch and once more on the launch day; then put that day in BETA_CIRCLES_CLOSE, after which a circle made later is
+     never stamped. Counts only. */
+  const BETA_CIRCLES_CLOSE = ''; // the launch day, e.g. '2027-02-04T00:00:00Z', once both stores are live
+  const apply = action === 'beta-stamp';
+  const hs = await fs.list('households');
+  let had = 0, add = 0, late = 0;
+  for (const h of hs) {
+    if (h.fields && h.fields.betaCircle && h.fields.betaCircle.booleanValue) { had++; continue; }
+    const made = h.fields && h.fields.createdAt && h.fields.createdAt.timestampValue ? h.fields.createdAt.timestampValue : '';
+    if (BETA_CIRCLES_CLOSE && made && made >= BETA_CIRCLES_CLOSE) { late++; continue; }
+    add++;
+    if (apply) await fs.merge('households/' + h.id, { betaCircle: { booleanValue: true }, betaCircleAt: ts() });
+  }
+  console.log(`${hs.length} circles: ${had} already stamped as Beta circles, ${add} ${apply ? 'stamped now' : 'would be stamped'}, ${late} made after the launch and left alone`);
 } else if (action === 'members-check') {
   /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
      the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
@@ -290,6 +308,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, checkin-parts-check, checkin-parts, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }
