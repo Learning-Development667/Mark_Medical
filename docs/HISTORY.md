@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v515: Provide feedback comes off the top of Today (8 December 2026)
+Mark: the feedback row at the top of Today was for the Beta; at the launch, feedback is through More. The `#feedback-row` button, `renderFeedbackRow()`, its listener and the `.feedback-row` styles are gone; `openFeedbackSheet()`, the eight questions and the saved draft are unchanged and still open from More, Help and what's new (`openHelpSheet()`, shown by `feedbackShown()`). The 8 December What's new line and `BETA_WELCOME` now point there. A `what's` inside a single-quoted string broke the whole app and `node --check scripts.js` passed it; checked as a `.mjs` copy it fails, so that is now the rule (CLAUDE.md). Tested headless: no row on Today, Help and what's new opens, 390 light and 320 dark, no sideways scroll, no page errors.
+
 ### v513: Apple's age rating set by the tool (8 December 2026)
 App Store Connect's age rating form kept answering "An error has occurred. Try again later" on Save; Mark: "you set the age rating". The Store pictures workflow gains **age** (Apple only, `appleAge()`): every content question None, Medical or treatment information Frequent, every yes-or-no question No except Health or wellness topics Yes (the store guide's answers; Apple works out 16+). Only attributes Apple's declaration has are sent; any it has that the tool does not know is named in the log and left alone; it reads back to confirm. v514: Apple's declaration also has `sharedLocation`, `socialMediaAgeRestricted` and `datingAndRelationships` (added in 2026); each is set to No on its own, trying yes-or-no then None, so one wrong type cannot block the rest.
 
