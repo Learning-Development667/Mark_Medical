@@ -8,6 +8,10 @@
                            for the old phone builds that still ask Google for it.
    ACTION=disable-support  switches off the sign-in on support@ (kept, not deleted; ACTION=enable-support switches it on
                            again). A switched-off sign-in gets no reset emails, so the flood stops.
+   ACTION=active           (v504, Mark: "how many people have used the app this week") counts the sign-ins, leaving out the
+                           company's own addresses: how many opened Daybook (lastRefreshAt, renewed about hourly while it is
+                           open) or signed in (lastLoginAt) in the last day, 7 days and 30 days, and how many were made in the
+                           last 7 days. Counts only. Changes nothing.
    THE REPOSITORY IS PUBLIC and so is this log: it prints the company's own public addresses, dates, states and counts
    only; a sign-in's id is masked. */
 import { createSign } from 'node:crypto';
@@ -98,6 +102,21 @@ if (action === 'check') {
 } else if (action === 'disable-support' || action === 'enable-support') {
   await setDisabled('support@mymedicaldaybook.co.uk', action === 'disable-support');
   await showAddresses();
+} else if (action === 'active') {
+  const users = []; let next = '';
+  do {
+    const d = await call('GET', 'https://identitytoolkit.googleapis.com/v1/projects/' + PID + '/accounts:batchGet?maxResults=500' + (next ? '&nextPageToken=' + encodeURIComponent(next) : ''));
+    users.push(...(d.users || [])); next = d.nextPageToken || '';
+  } while (next);
+  const people = users.filter((u) => !COMPANY.includes(String(u.email || '').toLowerCase()) && !u.disabled);
+  const now = Date.now(), DAY = 86400000;
+  const opened = (u) => Math.max(Date.parse(u.lastRefreshAt || '') || 0, Number(u.lastLoginAt) || 0);
+  const within = (days, get) => people.filter((u) => now - get(u) < days * DAY).length;
+  console.log('Sign-ins (company addresses left out): ' + people.length);
+  console.log('Opened Daybook in the last day: ' + within(1, opened) + ', 7 days: ' + within(7, opened) + ', 30 days: ' + within(30, opened));
+  console.log('Signed in with a password in the last 7 days: ' + within(7, (u) => Number(u.lastLoginAt) || 0));
+  console.log('Made in the last 7 days: ' + within(7, (u) => Number(u.createdAt) || 0));
+  console.log('Never opened again after the day they signed up: ' + people.filter((u) => opened(u) - (Number(u.createdAt) || 0) < DAY).length);
 } else {
-  console.error('ACTION must be check, tidy, disable-support or enable-support'); process.exit(1);
+  console.error('ACTION must be check, tidy, disable-support, enable-support or active'); process.exit(1);
 }
