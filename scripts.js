@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '504';
+const APP_VERSION = '505';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4767,7 +4767,7 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-08', items: [
-    { tag: 'improved', text: 'Daybook is out of Beta. Everything works as before, your records are just as they were, and Provide feedback stays at the top of Today, so you can still tell us what you think.' }
+    { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and Provide feedback stays at the top of Today, so you can still tell us what you think.' }
   ] },
   { id: '2026-12-07', items: [
     { tag: 'improved', text: 'Adding a plan, schedule or letter on Treatment now asks what you want to do: put its dates on your calendar, keep it to read, or both. A plan you already saved has Put its dates on my calendar too.' }

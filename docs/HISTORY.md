@@ -6,7 +6,10 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
-### v504: the store build, out of Beta (8 December 2026)
+### v505: not out of Beta yet (8 December 2026)
+Mark, seeing v504's What's new on his iPhone: "Pretty sure it's not out of beta". He is right: v504 took the Beta label off so the build can go to Apple and Google for review (Apple refuses an App Store app that calls itself Beta), but Daybook is not live on either store until they approve it. The 2026-12-08 What's new line now says Daybook is being readied for the App Store and Google Play (same id, so anyone who pressed Got it is not shown it again). The web app has it at once; the phone apps carry their own copy of the web files, so iPhone build 49 and Android build 45 keep the old line until the next build. `APP_STAGE` stays empty. CLAUDE.md now says never to tell people Daybook is out of Beta or launched before the stores approve it.
+
+### v504: the store build, Beta label off (8 December 2026)
 Mark: "start both the store builds", with the store guide (the Artifact "Daybook Store Launch", parts 1 to 10). `APP_STAGE` is now `''`, which takes every Beta pill, the About and Settings stage notes, the Beta welcome and the code banner away at once (`syncStage()`). **Provide feedback stays**: `feedbackShown()` no longer needs `APP_STAGE` (the testers' only channel, and few still log); the "ring Mark during the Beta" line in its sheet shows only while there is a stage. Terms (dated 8 December): section 8 The Beta is now **Keep your own copy**, same promise without the word. Privacy (dated 8 December): Beta feedback is feedback, Provide feedback is not "while in Beta", and feedback "is kept only as long as it is needed to put things right" (it said until the Beta is over; the feedback already held is for Mark to decide on). Both copied to the website's `privacy.html` and `terms.html`. `native/ios/what-to-test.txt` no longer asks for a Beta code. What's new batch `2026-12-08`. Tested in the harness at 390 light and 320 dark: the sign-in screen, Today, More and the terms, zero axe problems, no sideways scroll, no "Beta" shown anywhere, no page errors. The Guide's frames show no Beta pill, so they were not retaken. Not tried on an iPhone.
 
 ### v503: Treatment asks what the paper is for (7 December 2026)
