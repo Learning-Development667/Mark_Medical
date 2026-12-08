@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '518';
+const APP_VERSION = '519';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -156,10 +156,62 @@ function parseDay(s) { const [y, m, d] = s.split('-').map(Number); return new Da
 function addDays(s, n) { const d = parseDay(s); d.setDate(d.getDate() + n); return dayStr(d); }
 function daysBetween(a, b) { return Math.round((parseDay(b) - parseDay(a)) / 86400000); }
 function todayStr() { return dayStr(new Date()); }
-function fmtTime(d) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
-function fmtDayLong(s) { return parseDay(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
-function fmtDayShort(s) { return parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
-function fmtDayNum(s) { return parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+/* ---- The country of the care circle (the US version, stage 1, v519) ----
+   One app for both countries. The country is kept on the circle (profile/main.country: 'us', or nothing for the United
+   Kingdom, so every circle made before v519 is a UK circle and sees no change). It is chosen at set-up by whoever makes
+   the circle and changed in More, Country, by the patient or whoever set the circle up. Records are stored the same for
+   everyone (24-hour HH:MM, kilograms, degrees C, millilitres, kilometres) and converted at the screen; only Daybook's own
+   words and figures change, never what a person typed.
+   The question at set-up and the Country row show only when US_OPEN is on, or on a phone that opened ?us=1 once (the
+   testers' way in, ?us=0 to undo), until Mark says to switch the US on. A preview takes &country=us. */
+const US_OPEN = false;
+const US_KEY = 'daybook.us';
+function usOffered() { if (US_OPEN) return true; try { return localStorage.getItem(US_KEY) === '1'; } catch (e) { return false; } }
+let appState = null; // the app's state, once it exists (the formatters are declared above it)
+function country() { return appState && appState.profile && appState.profile.country === 'us' ? 'us' : 'uk'; }
+function isUS() { return country() === 'us'; }
+function loc() { return isUS() ? 'en-US' : 'en-GB'; }
+const COUNTRY_NAMES = { uk: 'United Kingdom', us: 'United States' };
+/* The phone's own time zone says where it is better than its language does (many British phones and browsers are set to
+   American English) */
+function guessCountry() {
+  try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; return /^(America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Juneau|Sitka|Nome|Yakutat|Metlakatla|Adak|Menominee|Indiana\/|Kentucky\/|North_Dakota\/)|Pacific\/Honolulu|US\/)/.test(tz) ? 'us' : 'uk'; }
+  catch (e) { return 'uk'; }
+}
+
+/* Daybook's own words written on the page itself (index.html) are noted once, before anything is drawn into it, and shown in
+   the circle's form: for a US circle a time such as 18:00 becomes 6:00 PM (the glossary of American words joins this at stage
+   3). Only words the page came with are touched, and only while they still say what the page said; anything the app draws, and
+   anything a person typed, is never passed through here. */
+const PAGE_WORDS = [], PAGE_LABELS = [];
+function usWords(s) { return String(s).replace(/\b([01]\d|2[0-3]):([0-5]\d)\b/g, (m, a, b) => clock12(Number(a), Number(b))); }
+function notePageWords() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) { if (/[A-Za-z0-9]/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest('script, style'))) PAGE_WORDS.push([n, n.nodeValue]); }
+  document.querySelectorAll('[aria-label], [placeholder], [title]').forEach((el) => ['aria-label', 'placeholder', 'title'].forEach((a) => { if (el.hasAttribute(a)) PAGE_LABELS.push([el, a, el.getAttribute(a)]); }));
+}
+function showPageWords() {
+  const us = isUS();
+  PAGE_WORDS.forEach(([n, was]) => { const now = n.nodeValue, want = us ? usWords(was) : was; if (now !== want && (now === was || now === usWords(was))) n.nodeValue = want; });
+  PAGE_LABELS.forEach(([el, a, was]) => { const now = el.getAttribute(a), want = us ? usWords(was) : was; if (now !== want && (now === was || now === usWords(was))) el.setAttribute(a, want); });
+}
+notePageWords();
+
+/* Times. hhmm() is the stored and typed form, always 24-hour (a time box's value, a sort key, a file name). fmtTime() and
+   showClock() are what a person reads: 18:05 in the United Kingdom, 6:05 PM in the United States. */
+function hhmm(d) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+function clock12(hh, mm) { return ((hh % 12) || 12) + ':' + pad2(mm) + (hh < 12 ? ' AM' : ' PM'); }
+function fmtTime(d) { return isUS() ? clock12(d.getHours(), d.getMinutes()) : hhmm(d); }
+/* A stored HH:MM, shown */
+function showClock(hm) {
+  if (!isUS() || !hm) return hm;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm == null ? '' : hm).trim());
+  return m && Number(m[1]) < 24 ? clock12(Number(m[1]), Number(m[2])) : hm;
+}
+function fmtDayLong(s) { return parseDay(s).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' }); }
+function fmtDayShort(s) { return parseDay(s).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }); }
+function fmtDayNum(s) { return parseDay(s).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }); }
 /* One rule for a temperature's level everywhere (v518): 38.0 or above red, 37.5 to 37.9 amber, under 36.0 amber (until v518 a low
    reading was amber on the entry sheet and the report but green on Today and the timeline). The word goes beside the colour, so the
    level never rests on colour alone. */
@@ -789,7 +841,7 @@ const CHECK = 'Check this';
 
 function timeInput(defaultDay) {
   const now = new Date();
-  const value = defaultDay === todayStr() ? fmtTime(now) : '12:00';
+  const value = defaultDay === todayStr() ? hhmm(now) : '12:00';
   return h('input', { type: 'time', value, required: true });
 }
 
@@ -950,6 +1002,7 @@ const state = {
   see: null, seeTypes: null, seeCols: null, // (v494) what a read-only member may see: null is everything
   readOnly: false
 };
+appState = state;
 
 /* ------------------------------------------------------------------ */
 /* Auth                                                                 */
@@ -1058,24 +1111,46 @@ function carerConsent() {
     }
   };
 }
+/* The country question (v519): where the patient lives. Two buttons like the patient or carer ones, the phone's own region
+   chosen to start with. Shown only when the US is offered (usOffered()); otherwise nothing is asked and nothing is sent, and the
+   circle is a UK one. */
+function countryChoice() {
+  let value = guessCountry(), carer = false;
+  const q = h('h2', { class: 'fieldlabel signup-who-q' });
+  const el = h('div', { class: 'signup-who signup-country', role: 'group' });
+  const draw = () => {
+    q.textContent = carer ? 'Where do they live?' : 'Where do you live?';
+    el.setAttribute('aria-label', q.textContent);
+    el.replaceChildren(q, ...[['uk', 'British spelling, kilograms or stones, \u00B0C, and 999 in an emergency.'], ['us', 'American spelling, pounds, \u00B0F, and 911 in an emergency.']].map(([v, words]) =>
+      h('button', { class: 'preset signup-who-btn' + (value === v ? ' is-active' : ''), type: 'button', 'aria-pressed': value === v ? 'true' : 'false', dataset: { country: v }, onclick: () => { value = v; draw(); } },
+        h('b', { text: COUNTRY_NAMES[v] }), h('span', { text: words }))),
+      h('p', { class: 'hint', text: "Picked from your phone's region. You can change it later in More." }));
+  };
+  draw();
+  return { el, value: () => value, setCarer(on) { carer = Boolean(on); draw(); }, show(on) { el.hidden = !on || !usOffered(); } };
+}
 const relationChips = (holder, prefix) => {
   let value = 'patient';
+  const where = countryChoice();
   const forField = $(prefix + '-for-field'), agreeField = $(prefix + '-agree-field');
   if (agreeField) agreeField.remove(); // (v448) the carer's single tick is replaced by carerConsent()
   const mine = patientConsent(), theirs = carerConsent();
   const forIn = $(prefix + '-for');
   if (forIn) forIn.addEventListener('input', () => theirs.setName(forIn.value));
   (forField || holder).after(mine.el, theirs.el);
+  holder.after(where.el);
+  where.show(true);
   const draw = () => {
+    where.setCarer(value === 'carer');
     holder.replaceChildren(...[['patient', 'Me'], ['carer', 'Someone I care for']].map(([v, label]) =>
       h('button', { class: 'preset' + (value === v ? ' is-active' : ''), type: 'button', 'aria-pressed': value === v ? 'true' : 'false', onclick: () => { value = v; draw(); } }, label)));
     if (forField) forField.hidden = value !== 'carer';
     mine.el.hidden = value !== 'patient'; theirs.el.hidden = value !== 'carer';
   };
   draw();
-  const get = () => ({ relation: value, forName: value === 'carer' ? forIn.value.trim() : '', consent: value === 'carer' ? theirs.value() : mine.value() });
+  const get = () => ({ relation: value, forName: value === 'carer' ? forIn.value.trim() : '', consent: value === 'carer' ? theirs.value() : mine.value(), ...(usOffered() ? { country: where.value() } : {}) });
   /* hidden when joining with an invite code: then the invite says who they are */
-  get.showBoxes = (on) => { mine.el.hidden = !on || value !== 'patient'; theirs.el.hidden = !on || value !== 'carer'; };
+  get.showBoxes = (on) => { mine.el.hidden = !on || value !== 'patient'; theirs.el.hidden = !on || value !== 'carer'; where.show(on); };
   get.set = (v) => { value = v === 'carer' ? 'carer' : 'patient'; draw(); }; // v477: the first question sets it
   get.check = () => {
     if (value === 'patient') { if (!mine.box.checked) { missing(mine.box.closest('label'), 'Tick to agree'); return false; } return true; }
@@ -1596,9 +1671,17 @@ function enterPreview(pack) {
 document.querySelectorAll('[data-preview]').forEach((b) => b.addEventListener('click', () => enterPreview(b.dataset.preview)));
 (function readPreviewLink() {
   const u = new URL(location.href);
+  /* v519: ?us=1 offers the country question on this phone before the US is switched on (?us=0 takes it away again) */
+  const us = u.searchParams.get('us');
+  if (us === '1' || us === '0') {
+    try { if (us === '1') localStorage.setItem(US_KEY, '1'); else localStorage.removeItem(US_KEY); } catch (e) { /* private window */ }
+    u.searchParams.delete('us');
+    history.replaceState(null, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams : '') + u.hash);
+  }
   const want = u.searchParams.get('preview');
   if (!want) return;
-  u.searchParams.delete('preview');
+  if (u.searchParams.get('country') === 'us') state.previewCountry = 'us';
+  u.searchParams.delete('preview'); u.searchParams.delete('country');
   history.replaceState(null, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams : '') + u.hash);
   if (want === 'ibd' || want === 'cancer' || want === 'general' || want === 'pain') state.previewLink = want === 'pain' ? 'general' : want;
 })();
@@ -1617,6 +1700,7 @@ if (DEMO) { $('demo-live').hidden = false; $('demo-live-hint').hidden = false; $
 function exitPreview() {
   stopData();
   state.demo = false;
+  state.previewCountry = null; // a US preview link is for that visit only (v519)
   $('guest-pill').hidden = true;
   $('user-chip').hidden = false;
   $('app').hidden = true;
@@ -1803,6 +1887,7 @@ function stopData() {
   state.recentLoaded = false;
   state.dayEntries = [];
   state.profileLoaded = false;
+  if (state.profile && state.profile.country) { state.profile = { ...state.profile, country: '' }; showPageWords(); } // the next circle's own country comes with its profile (v519)
 }
 
 /* ------------------------------------------------------------------ */
@@ -2338,6 +2423,7 @@ function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
   window.daybookPreview = { state, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
+  state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
   const fixture = state.previewPack === 'ibd' ? buildIbdFixture() : state.previewPack === 'general' ? buildGeneralFixture() : buildDemoFixture();
   const seed = state.previewPack === 'ibd' ? IBD_MEDICINES : state.previewPack === 'general' ? GENERAL_MEDICINES : DEMO_MEDICINES;
   state.medicines = seed.map((m, i) => ({ ...m, active: true, order: i + 1 }));
@@ -2361,7 +2447,8 @@ function startDemoData(pack) {
   state.days = fixture.days;
   state.dayMood = Object.fromEntries(Object.entries(fixture.days).filter(([, d]) => d.mood).map(([k, d]) => [k, d.mood]));
   state.exercise = fixture.exercise;
-  state.profile = fixture.profile;
+  state.profile = state.previewCountry === 'us' ? { ...fixture.profile, country: 'us' } : fixture.profile;
+  showPageWords();
   state.meals = fixture.meals;
 
   renderMeds();
@@ -2528,8 +2615,10 @@ function watchDocuments() {
 
 function watchProfile() {
   state.unsub.profile = onSnapshot(hdoc('profile', 'main'), (snap) => {
+    const was = country();
     state.profile = snap.exists() ? snap.data() : { calls: [] };
     state.profileLoaded = true;
+    if (country() !== was) redrawForCountry();
     renderCalls();
     renderExercise();
     syncSettings();
@@ -2566,6 +2655,34 @@ function syncSettings() {
   renderMoreRows.ready = true;
   renderMoreRows();
 }
+/* The country (v519). Everything a person reads that depends on it is drawn again when it changes: on this phone when it is
+   saved, on the circle's other phones when the profile arrives. */
+function redrawForCountry() {
+  showPageWords();
+  renderDayLabel(); renderToday(); renderMeds(); renderExercise(); renderCalls(); renderMoreRows();
+  const again = { vitals: renderVitals, food: renderFoodDiary, notes: renderNotesReport, mood: renderMoodReport, pain: renderPainReport, results: renderResults, ibd: renderIbdReport, chemo: renderChemo }[document.body.dataset.page];
+  if (again) again();
+}
+/* More, Country: the two choices, changed only by the patient or whoever set the circle up (the same people who invite) */
+async function syncCountryCard() {
+  const radios = [...document.querySelectorAll('input[name="country"]')], who = $('settings-country-who');
+  radios.forEach((r) => { r.checked = r.value === country(); r.disabled = true; });
+  who.hidden = true;
+  let can = Boolean(state.demo);
+  if (!state.demo && !state.readOnly && !state.viewer && state.household) {
+    try { const house = await getDoc(doc(db, 'households', state.household)); can = runsCircle(house.exists() ? house.data().owner : ''); }
+    catch (e) { console.error(e); }
+  }
+  radios.forEach((r) => { r.disabled = !can; });
+  if (!can) { who.textContent = 'Only ' + (state.patientName || 'the patient') + ', and whoever set the circle up, can change this.'; who.hidden = false; }
+}
+document.querySelectorAll('input[name="country"]').forEach((r) => r.addEventListener('change', async () => {
+  if (!r.checked || r.value === country()) return;
+  const to = r.value === 'us' ? 'us' : 'uk';
+  const ok = await saveProfilePatch({ country: to === 'us' ? 'us' : '' }, 'Country set to the ' + COUNTRY_NAMES[to] + ', for everyone in this care circle');
+  if (ok && !state.demo) state.profile = { ...(state.profile || {}), country: to === 'us' ? 'us' : '' }; // at once; the profile's own copy follows
+  if (ok) redrawForCountry(); else syncCountryCard();
+}));
 /* What Daybook is for (v145): the condition packs, and with Crohn's or colitis which it is, whether
    there is a stoma and the usual number a day the reports compare with. Saved as each change is made. */
 async function saveProfilePatch(patch, said) {
@@ -2624,7 +2741,7 @@ function openTrackLog(t) {
     opts.forEach(([v, w]) => answer.append(h('button', { class: 'preset', type: 'button', onclick: () => { cur.v = cur.v === v ? null : v; markMissing(answer, false); draw(); } }, w)));
     draw();
   }
-  const time = h('input', { type: 'time', value: fmtTime(new Date()), required: true });
+  const time = h('input', { type: 'time', value: hhmm(new Date()), required: true });
   const note = h('textarea', { rows: '2', placeholder: 'Optional' });
   const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
     let v = cur.v;
@@ -3017,7 +3134,7 @@ $('more-setup').addEventListener('click', () => openSetup('full'));
 $('settings-stretch-nudge').addEventListener('change', async (ev) => {
   const on = ev.target.checked;
   if (state.demo) { state.profile = { ...state.profile, stretchNudge: on }; return; }
-  try { await setDoc(hdoc('profile', 'main'), { stretchNudge: on }, { merge: true }); touchReminderPlan(); toast(on ? 'Nudge on, at 10:00' : 'Nudge off'); }
+  try { await setDoc(hdoc('profile', 'main'), { stretchNudge: on }, { merge: true }); touchReminderPlan(); toast(on ? 'Nudge on, at ' + showClock('10:00') : 'Nudge off'); }
   catch (e) { console.error(e); ev.target.checked = !on; toast('Could not change this setting'); }
 });
 
@@ -3093,7 +3210,7 @@ async function syncHouseholdCard() {
 }
 /* Waiting to join (v494, Mark: Hayley's invite left no trace): invites sent and not used, for the two who can invite. A link
    still working can be shared again or cancelled; one that ran out can be made again or cleared, and drops off after 30 days. */
-const shortDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+const shortDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(loc(), { day: 'numeric', month: 'short' }); };
 async function drawInvites(people) {
   const box = $('settings-invites');
   if (!box) return;
@@ -3206,7 +3323,7 @@ async function checkConsent() {
 }
 function consentWordsFor(c) {
   if (!c || !c.status) return 'Not recorded yet.';
-  const when = (t) => { try { const d = t && t.toDate ? t.toDate() : null; return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ' at ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { return ''; } };
+  const when = (t) => { try { const d = t && t.toDate ? t.toDate() : null; return d ? d.toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }) + ' at ' + d.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { return ''; } };
   const how = { 'sign-up': 'when the circle was set up', invite: 'when they joined', 'asked once in the app': 'in the app', 'confirmed in the app': 'in the app' }[c.method] || 'in the app';
   if (c.status === 'given') return 'Agreed by ' + (c.byName || 'the patient') + ' on ' + when(c.at) + ', ' + how + ' (wording of ' + (c.wordsVersion || 'unknown') + '). To withdraw it, delete the records below.';
   if (c.status === 'waiting') return 'Waiting for ' + (c.forName || 'the patient') + ' to agree. Set up by ' + (c.byName || 'a carer') + ' on ' + when(c.at) + '.';
@@ -3328,7 +3445,7 @@ function openDeleteSheet(whole) {
       if (whole) {
         let total = 0;
         for (let i = 0; i < 200; i++) {
-          said.textContent = 'Deleting' + (total ? ', ' + total.toLocaleString('en-GB') + ' records so far' : '') + '. Keep this screen open.';
+          said.textContent = 'Deleting' + (total ? ', ' + total.toLocaleString(loc()) + ' records so far' : '') + '. Keep this screen open.';
           const r = await bridgeCall('/circle-delete', { confirm: 'DELETE' }, 'Could not delete just now. Try again.');
           total += r.deleted || 0;
           if (r.done) break;
@@ -3732,7 +3849,7 @@ function syncHealthStatus() {
   const last = Number(lsGet(HEALTH_LAST_KEY)) || 0;
   if (!healthOn()) { btn.textContent = 'Connect ' + healthName(); el.textContent = IS_ANDROID_APP ? 'Health Connect asks which of these Daybook may read. You can change it later in Health Connect, under Settings. On a phone older than Android 14, Health Connect is a free app from the Play Store.' : 'Your iPhone asks which of these Daybook may read. You can change it later in the Health app.'; return; }
   btn.textContent = 'Bring in from ' + healthName() + ' now';
-  el.textContent = last ? `Connected. Last brought in ${new Date(last).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${lsGet(HEALTH_NOTE_KEY) || 'nothing new'}. It updates each time Daybook opens.` : 'Connected. It updates each time Daybook opens.';
+  el.textContent = last ? `Connected. Last brought in ${new Date(last).toLocaleString(loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${lsGet(HEALTH_NOTE_KEY) || 'nothing new'}. It updates each time Daybook opens.` : 'Connected. It updates each time Daybook opens.';
   if (typeof renderMoreRows === 'function' && state.profile) renderMoreRows();
 }
 $('settings-health-connect').addEventListener('click', async (ev) => {
@@ -4190,10 +4307,10 @@ function openDayPicker(current, onPick, marked) {
   const render = async () => {
     const mine = ++drawn;
     const [y, m] = month.split('-').map(Number);
-    title.textContent = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    title.textContent = new Date(y, m - 1, 1).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
     next.disabled = month >= today.slice(0, 7);
     const draw = (logged) => {
-      const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+      const startDow = calStartDow(y, m);
       const cells = [];
       for (let i = 0; i < startDow; i++) cells.push(h('div', { class: 'cal-cell is-empty' }));
       for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) {
@@ -4217,7 +4334,7 @@ function openDayPicker(current, onPick, marked) {
   prev.addEventListener('click', () => { month = shiftMonth(month, -1); render(); });
   next.addEventListener('click', () => { if (month < today.slice(0, 7)) { month = shiftMonth(month, 1); render(); } });
   title.addEventListener('click', () => { month = today.slice(0, 7); render(); });
-  const dow = h('div', { class: 'cal-dow', 'aria-hidden': 'true' }, ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => h('span', { text: d })));
+  const dow = h('div', { class: 'cal-dow', 'aria-hidden': 'true' }, ...calDowNames().map((d) => h('span', { text: d })));
   const body = h('div', { class: 'cal daypicker' },
     h('div', { class: 'cal-head' }, prev, title, next), dow, grid,
     h('p', { class: 'cal-key' }, h('span', { class: 'key-dot key-done' }), 'Something logged'),
@@ -4425,11 +4542,11 @@ function entrySub(e) {
   }
   if (e.type === 'sleep') {
     if (e.watchShort) bits.push('Times as given: the watch did not record the whole night');
-    if (e.bedAt || e.wokeAt) bits.push((e.bedAt || '?') + ' to ' + (e.wokeAt || '?'));
+    if (e.bedAt || e.wokeAt) bits.push((showClock(e.bedAt) || '?') + ' to ' + (showClock(e.wokeAt) || '?'));
     const s = sleepStages(e); if (s) bits.push(s);
     if (e.note) bits.push(e.note);
   }
-  if (e.type === 'nap') { const d0 = entryDate(e); if (d0) bits.push(fmtTime(d0) + ' to ' + addMinutesHm(fmtTime(d0), e.value)); bits.push('A nap, kept apart from the night'); if (e.note) bits.push(e.note); }
+  if (e.type === 'nap') { const d0 = entryDate(e); if (d0) bits.push(fmtTime(d0) + ' to ' + showClock(addMinutesHm(hhmm(d0), e.value))); bits.push('A nap, kept apart from the night'); if (e.note) bits.push(e.note); }
   if (e.type === 'checkin') { const s = checkinSummary(e); if (s) bits.push(s); }
   if (e.type === 'pain' && e.note) bits.push(e.note);
   if (e.type === 'mood') { bits.push('Logged between the check-ins'); if (e.note) bits.push(e.note); }
@@ -4475,17 +4592,17 @@ function lastNightPanel(tracker, w, from, weekShown) {
   const box = h('div', { class: 'last-night', role: 'group', 'aria-label': 'Last night' + (src ? ', from ' + src : '') },
     h('p', { class: 'ln-from' }, icon('moon'), src ? 'Last night, from ' + src : 'Last night'),
     asleep ? h('p', { class: 'ln-big' }, fmtHm(asleep), h('small', { text: 'asleep' })) : h('span'),
-    w.bedAt && w.wokeAt ? h('p', { class: 'ln-bed', text: 'In bed ' + w.bedAt + ' to ' + w.wokeAt }) : h('span'));
+    w.bedAt && w.wokeAt ? h('p', { class: 'ln-bed', text: 'In bed ' + showClock(w.bedAt) + ' to ' + showClock(w.wokeAt) }) : h('span'));
   /* the night in stages, when the phone sent them */
   const segs = parseNightStages(w.stages || tracker.stages);
   if (segs.length >= 2 && !tracker.watchShort) {
     const span = Math.max(...segs.map((g) => g.b));
     const Y = { awake: 7, rem: 23, core: 39, deep: 55 }, X = (m) => 40 + (m / span) * 178;
     const start = w.bedAt || '';
-    const svg = '<svg viewBox="0 0 222 82" role="img" aria-label="The night in stages' + (start && w.wokeAt ? ', ' + start + ' to ' + w.wokeAt : '') + '">' +
+    const svg = '<svg viewBox="0 0 222 82" role="img" aria-label="The night in stages' + (start && w.wokeAt ? ', ' + showClock(start) + ' to ' + showClock(w.wokeAt) : '') + '">' +
       [['Awake', 'awake'], ['REM', 'rem'], [core, 'core'], ['Deep', 'deep']].map(([n, k]) => '<text x="0" y="' + (Y[k] + 3) + '">' + n + '</text><line class="ln-grid" x1="40" x2="218" y1="' + Y[k] + '" y2="' + Y[k] + '"/>').join('') +
       segs.map((g) => '<rect class="ln-st-' + g.st + '" x="' + X(g.a).toFixed(1) + '" y="' + (Y[g.st] - 5) + '" width="' + Math.max(1.5, X(g.b) - X(g.a)).toFixed(1) + '" height="10" rx="2"/>').join('') +
-      (start ? '<text x="40" y="78">' + start + '</text><text x="129" y="78" text-anchor="middle">' + hmPlus(start, span / 2) + '</text><text x="218" y="78" text-anchor="end">' + hmPlus(start, span) + '</text>' : '') + '</svg>';
+      (start ? '<text x="40" y="78">' + showClock(start) + '</text><text x="129" y="78" text-anchor="middle">' + showClock(hmPlus(start, span / 2)) + '</text><text x="218" y="78" text-anchor="end">' + showClock(hmPlus(start, span)) + '</text>' : '') + '</svg>';
     const hyp = h('div', { class: 'ln-hyp' }); hyp.innerHTML = svg; box.append(hyp);
   }
   const woke = Number(w.woke != null ? w.woke : tracker.woke);
@@ -4633,7 +4750,7 @@ function renderGlanceExtras() {
   if (r) { countTo($('tile-rhr-value'), r.v, { unit: 'bpm' }); $('tile-rhr-sub').textContent = when(r.day); }
   else { clearCount($('tile-rhr-value'), '--'); $('tile-rhr-sub').textContent = 'none yet'; }
   const st = Number(((state.exercise || {})[day] || {}).steps) || 0;
-  if (st) { countTo($('tile-steps-value'), st, { format: (n) => Math.round(n).toLocaleString('en-GB') }); $('tile-steps-sub').textContent = when(day); }
+  if (st) { countTo($('tile-steps-value'), st, { format: (n) => Math.round(n).toLocaleString(loc()) }); $('tile-steps-sub').textContent = when(day); }
   else { clearCount($('tile-steps-value'), '--'); $('tile-steps-sub').textContent = 'none ' + (isToday ? 'today' : 'this day'); }
   const sl = state.dayEntries.filter((e) => e.type === 'sleep').reduce((a, e) => a + (Number(e.value) || 0), 0);
   if (sl) { $('tile-sleep-value').textContent = fmtHm(sl); $('tile-sleep-sub').textContent = isToday ? 'last night' : 'the night before'; }
@@ -4948,7 +5065,7 @@ function openWhatsNewSheet() {
   const body = h('div', { class: 'whatsnew-sheet' },
     APP_STAGE ? h('p', { class: 'hint', text: BETA_WELCOME }) : null,
     batches.length ? batches.map(({ b, items }) => h('section', { class: 'whatsnew-batch' },
-      h('h3', { class: 'whatsnew-date', text: parseDay(b.id).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }),
+      h('h3', { class: 'whatsnew-date', text: parseDay(b.id).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }),
       wnList(items))) : h('p', { class: 'hint', text: 'Nothing listed yet.' }),
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet() }, 'Close'));
   openSheet('What\'s new', body);
@@ -5022,7 +5139,7 @@ function openFeedbackSheet() {
     openPicker(input);
   });
   const sentList = h('ul', { class: 'fb-sent', 'aria-label': 'Sent so far' });
-  const drawSent = () => { const sent = fbRead('sent', []); sentList.replaceChildren(...sent.slice(0, 20).map((x) => h('li', null, h('b', { text: new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (x.screen ? ', ' + x.screen.replace(/^Daybook: /, '') : '') }), ' ' + (x.text || 'A picture') + (x.picture ? ' (with a picture)' : '')))); sentList.hidden = !sent.length; };
+  const drawSent = () => { const sent = fbRead('sent', []); sentList.replaceChildren(...sent.slice(0, 20).map((x) => h('li', null, h('b', { text: new Date(x.at).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) + ' ' + new Date(x.at).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) + (x.screen ? ', ' + x.screen.replace(/^Daybook: /, '') : '') }), ' ' + (x.text || 'A picture') + (x.picture ? ' (with a picture)' : '')))); sentList.hidden = !sent.length; };
   drawSent();
   const clearNote = () => { note.t.value = ''; picture = null; shot.hidden = true; shot.replaceChildren(); pickBtn.hidden = false; };
   const sendBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => {
@@ -5516,7 +5633,7 @@ function speakButton(target) {
     rec = r;
     const startedAt = Date.now();
     let heard = false;
-    r.lang = 'en-GB';
+    r.lang = loc();
     r.interimResults = true;
     r.continuous = !IS_ANDROID_SPEECH; // Android: one sentence a session, the restart below carries on (v420)
     r.onstart = () => { if (rec !== r) return; lastErr = ''; setState(true); }; // a reason shown on the button is cleared once a session really starts
@@ -5614,7 +5731,7 @@ function openSpeakCheck(boxes, btn) {
       speechSynthesis.cancel();
       if (reading) { reading = false; readBtn.lastChild.textContent = 'Read it out to me'; return; }
       const u = new SpeechSynthesisUtterance(words.join('. '));
-      u.lang = 'en-GB'; u.rate = 0.95;
+      u.lang = loc(); u.rate = 0.95;
       u.onend = u.onerror = () => { reading = false; if (readBtn.isConnected) readBtn.lastChild.textContent = 'Read it out to me'; };
       reading = true; readBtn.lastChild.textContent = 'Stop reading';
       speechSynthesis.speak(u);
@@ -5779,7 +5896,7 @@ function openAdd(type, editEntry, preset) {
   if (type === 'result') return openResultsSheet({ edit: editEntry });
   const day = editEntry ? editEntry.day : state.selectedDay;
   const time = timeInput(day);
-  if (editEntry) time.value = fmtTime(entryDate(editEntry));
+  if (editEntry) time.value = hhmm(entryDate(editEntry));
   const note = h('input', { type: 'text', placeholder: 'Optional note', value: (editEntry && editEntry.note) || '' });
   const body = h('div', null);
   let getData;
@@ -6901,8 +7018,8 @@ function sleepWeekCard() {
   const short = got.filter((m) => m < 300).length;
   const big = (m) => Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   const clock = (m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
-  const dayName = (d) => (d === today ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }));
-  const longName = (d) => (d === today ? 'This morning' : new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' }) + ' morning');
+  const dayName = (d) => (d === today ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'short' }));
+  const longName = (d) => (d === today ? 'This morning' : new Date(d + 'T12:00:00').toLocaleDateString(loc(), { weekday: 'long' }) + ' morning');
   const open = (d) => { if (d === state.selectedDay) return; closeSheet({ force: true }); state.selectedDay = d; refreshDay(); openAdd('sleep'); };
   const cols = days.map((d, i) => {
     const m = mins[i];
@@ -6971,7 +7088,7 @@ function nightSummary(n) {
   if (!n) return '';
   const bits = [];
   if (n.watchShort) bits.push('Watch did not record the whole night');
-  if (n.bedAt && n.wokeAt) bits.push('In bed ' + n.bedAt + ' to ' + n.wokeAt);
+  if (n.bedAt && n.wokeAt) bits.push('In bed ' + showClock(n.bedAt) + ' to ' + showClock(n.wokeAt));
   if (n.rested) bits.push('Rested: ' + (NIGHT_RESTED.find((x) => x[0] === n.rested) || ['', n.rested])[1].toLowerCase());
   if (n.broken === 'no') bits.push('Not broken');
   else if (n.broken) bits.push('Broken ' + (n.broken === 'lots' ? 'lots' : 'once or twice') + (nightWhyText(n) ? ', by ' + nightWhyText(n) : ''));
@@ -7234,7 +7351,7 @@ function mealSlot(hhmm) {
 /* Which meal a food was (v285, Mark: "is it 1 of the 4 options"): asked on the Food sheet as four buttons, picked
    by the time of day until changed; a food saved before v285 is read from its time */
 const MEALS = [['breakfast', 'Breakfast', 'Breakfast'], ['lunch', 'Lunch', 'Lunch'], ['dinner', 'Dinner', 'Dinner'], ['snack', 'Snack', 'Snacks']];
-function mealOf(e) { return MEALS.some(([k]) => k === e.meal) ? e.meal : mealSlot(fmtTime(entryDate(e))); }
+function mealOf(e) { return MEALS.some(([k]) => k === e.meal) ? e.meal : mealSlot(hhmm(entryDate(e))); }
 /* The figures each circle chooses to see on the Food sheet (v285), in profile/main.foodStats */
 const FOOD_STATS = [['kcal', 'Calories', 'kcal'], ['prot', 'Protein', 'g'], ['carb', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['fibre', 'Fibre', 'g'], ['sugar', 'Sugar', 'g'], ['sat', 'Saturated fat', 'g'], ['salt', 'Salt', 'g']];
 const FOOD_STATS_DEFAULT = ['kcal', 'prot', 'carb', 'fat'];
@@ -7243,7 +7360,7 @@ function foodStats() {
   return Array.isArray(s) ? FOOD_STATS.map(([k]) => k).filter((k) => s.includes(k)) : FOOD_STATS_DEFAULT;
 }
 function fmtStatValue(k, v) {
-  if (k === 'kcal') return Math.round(v).toLocaleString('en-GB');
+  if (k === 'kcal') return Math.round(v).toLocaleString(loc());
   if (k === 'salt') return (Math.round(v * 10) / 10).toString();
   return String(Math.round(v));
 }
@@ -7295,7 +7412,7 @@ function foodDayPanel(day, excludeId, onAdd) {
       const sum = h('summary', { class: 'daymeal-sum' },
         h('span', { class: 'daymeal-name', text: heading }),
         h('span', { class: 'daymeal-what' + (items.length ? '' : ' is-empty'), text: items.length ? names : 'Nothing yet' }),
-        kcal ? h('span', { class: 'daymeal-kcal', text: kcal.toLocaleString('en-GB') + ' kcal' }) : null);
+        kcal ? h('span', { class: 'daymeal-kcal', text: kcal.toLocaleString(loc()) + ' kcal' }) : null);
       if (!items.length) return h('div', { class: 'daymeal is-empty' + (add ? ' has-add' : '') }, h('div', { class: 'daymeal-sum' }, ...sum.childNodes), ...(add ? [add] : []));
       return h('div', { class: 'daymeal-wrap' + (add ? ' has-add' : '') }, h('details', { class: 'daymeal' }, sum, h('ul', { class: 'timeline' }, ...items.map((e) => renderEntry(e)))), ...(add ? [add] : []));
     }));
@@ -7366,7 +7483,7 @@ if ($('settings-track-add')) $('settings-track-add').addEventListener('click', (
    (#view-settings shows one data-group at a time) and Back returns to the tab it was opened from. The ids and the
    listeners of every setting are unchanged, so nothing that worked before works differently. */
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SETTINGS_GROUP_TITLES = { look: 'Light or dark', packs: 'What Daybook is for', tiles: 'Choose tiles', tracks: 'Things I track', food: 'Food targets', reports: 'Report details', reminders: 'Reminders', circle: 'Your care circle', records: 'Your records', health: 'Apple Health', about: 'Privacy, terms and version' };
+const SETTINGS_GROUP_TITLES = { country: 'Country', look: 'Light or dark', packs: 'What Daybook is for', tiles: 'Choose tiles', tracks: 'Things I track', food: 'Food targets', reports: 'Report details', reminders: 'Reminders', circle: 'Your care circle', records: 'Your records', health: 'Apple Health', about: 'Privacy, terms and version' };
 /* Light or dark (v413, Chris, a tester): Match my phone (the default), Always light or Always dark, kept on this phone
    (daybook.look). styles.css answers to :root[data-theme] as well as the phone's setting, so a choice gives exactly the
    same screens as the phone's own light or dark. */
@@ -7438,9 +7555,10 @@ function openSettingsGroup(name, returnTab) {
   if (name === 'records') syncRecordsCard();
   if (name === 'health') syncHealthCard();
   if (name === 'reminders') syncReminders();
+  if (name === 'country') syncCountryCard();
 }
 $('settings-back').addEventListener('click', () => { showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); }); // after showTab's own scrolls to the top (up to 80ms)
-[['more-packs', 'packs'], ['more-look', 'look'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
+[['more-packs', 'packs'], ['more-country', 'country'], ['more-look', 'look'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
   .forEach(([id, group]) => $(id).addEventListener('click', () => openSettingsGroup(group, 'more')));
 $('today-tiles').addEventListener('click', () => openSettingsGroup('tiles', 'today'));
 $('today-tracks-change').addEventListener('click', () => openSettingsGroup('tracks', 'today'));
@@ -7459,6 +7577,8 @@ function renderMoreRows() {
   $('more-reminders').hidden = Boolean(state.readOnly || state.viewer);
   $('more-about-sub').textContent = versionText();
   $('more-look-sub').textContent = { light: 'Always light', dark: 'Always dark' }[lookChoice()] || 'Matches your phone';
+  $('more-country').hidden = !(usOffered() || isUS()) || Boolean(state.viewer);
+  $('more-country-sub').textContent = isUS() ? 'United States: American spelling, pounds, \u00B0F' : 'United Kingdom: British spelling, kilograms or stones, \u00B0C';
   $('more-records').hidden = $('settings-records').hidden;
   $('more-circle-section').hidden = $('settings-household').hidden;
   const ios = IS_IOS_APP || IS_ANDROID_APP; // either phone's own health store (v440)
@@ -7467,7 +7587,7 @@ function renderMoreRows() {
   $('ex-health-heading').textContent = 'From ' + healthName();
   $('more-health').hidden = !healthShown;
   const last = Number(lsGet(HEALTH_LAST_KEY)) || 0;
-  const when = last ? new Date(last).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const when = last ? new Date(last).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '';
   const healthSub = !ios ? 'Can arrive through the Health Auto Export app on an iPhone' : !healthOn() ? 'Not connected' : when ? 'Connected, brought in at ' + when : 'Connected';
   $('more-health-sub').textContent = healthSub;
   /* Exercise: the same state as a row above the workouts */
@@ -7585,7 +7705,7 @@ function guideSay(text) {
     const u = new SpeechSynthesisUtterance(text);
     if (!guide.voice) guide.voice = pickVoice();
     if (guide.voice) u.voice = guide.voice;
-    u.lang = 'en-GB'; u.rate = 0.92;
+    u.lang = loc(); u.rate = 0.92;
     const mine = ++guide.sayId;
     u.onend = () => { if (mine !== guide.sayId || !guide.playing) return; guide.timer = setTimeout(() => guideAdvance(), 900); };
     u.onerror = u.onend;
@@ -7732,7 +7852,7 @@ function deviceWord(ua) {
 const FB_ROLE_WORDS = { family: 'family', readonly: 'read only', viewer: 'medicines and treatment only' };
 function feedbackItem(it, isNew) {
   const at = it.at ? new Date(it.at) : null;
-  const when = at ? at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const when = at ? at.toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + at.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '';
   const survey = it.kind === 'survey';
   const who = [it.name || 'Someone', FB_ROLE_WORDS[it.role] || it.role, it.own ? 'your own circle' : (it.circle ? 'circle ' + it.circle : '')].filter(Boolean).join(', ');
   const parts = [h('div', { class: 'fbitem-head' },
@@ -7765,7 +7885,7 @@ function feedbackItem(it, isNew) {
      Actioned list at the foot, on every phone (kept on the feedback by the bridge); Reopen brings it back */
   const done = Boolean(it.actioned);
   parts.push(h('div', { class: 'fbitem-act' },
-    done ? h('span', { class: 'muted', text: 'Actioned ' + new Date(it.actioned).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }) : null,
+    done ? h('span', { class: 'muted', text: 'Actioned ' + new Date(it.actioned).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) }) : null,
     h('button', { class: 'btn ' + (done ? 'btn-secondary' : 'btn-primary') + ' btn-small', type: 'button', onclick: (ev) => withBusy(ev.currentTarget, done ? 'Reopening' : 'Saving', async () => {
       try {
         const r = await bridgeCall('/usage', { what: 'feedback-actioned', id: it.id, actioned: !done });
@@ -7883,7 +8003,7 @@ function renderUsage() {
       accessIn.value = ''; saveAccess([...new Set([...accessEmails, em])], ev.currentTarget);
     } }, 'Add')));
   body.replaceChildren(
-    h('p', { class: 'muted', text: built ? 'Counted ' + built.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' at ' + built.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '. The counts are for the week to ' + fmtDayShort(u.day) + ', the Assistant for the month.' : ''}),
+    h('p', { class: 'muted', text: built ? 'Counted ' + built.toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) + ' at ' + built.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) + '. The counts are for the week to ' + fmtDayShort(u.day) + ', the Assistant for the month.' : ''}),
     tiles, features, from, trend, table, access, countBtn);
 }
 $('more-usage').addEventListener('click', openUsage);
@@ -9667,16 +9787,28 @@ $('notes-record').addEventListener('click', openAppointmentSheet);
    come from the bridge's "report" kind; without it, a plain version is made from the notes. */
 const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MON_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-function rDay(s) { const d = parseDay(s); return d.getDate() + ' ' + MON3[d.getMonth()]; }
+/* Calendars: the week starts on Monday in the United Kingdom and on Sunday in the United States (v519). calStartDow() is
+   how many empty squares come before the 1st. */
+function calStartDow(y, m) { const d = new Date(y, m - 1, 1).getDay(); return isUS() ? d : (d + 6) % 7; }
+function calDowNames() { return isUS() ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; }
+/* The reports' dates: 8 Dec in the United Kingdom, Dec 8 in the United States (v519) */
+function rDay(s) { const d = parseDay(s); return isUS() ? MON3[d.getMonth()] + ' ' + d.getDate() : d.getDate() + ' ' + MON3[d.getMonth()]; }
+function rDayYear(s) { return rDay(s) + (isUS() ? ', ' : ' ') + parseDay(s).getFullYear(); } // 8 Dec 2026, or Dec 8, 2026
+function rDayLong(d) { return isUS() ? MON_LONG[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear() : d.getDate() + ' ' + MON_LONG[d.getMonth()] + ' ' + d.getFullYear(); }
+/* Several days of one month in a sentence: 3, 5 and 8 Dec, or Dec 3, 5 and 8 */
+function rDaysOfMonth(days) {
+  const nums = days.map((d) => String(Number(d.slice(8))));
+  return isUS() ? MON3[parseDay(days[0]).getMonth()] + ' ' + joinAnd(nums) : joinAnd(nums.slice(0, -1).concat([rDay(days[days.length - 1])]));
+}
 function rRange(a, b) {
   const x = parseDay(a), y = parseDay(b);
   if (a === b) return rDay(a);
-  if (x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear()) return x.getDate() + ' to ' + rDay(b);
+  if (x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear()) return isUS() ? rDay(a) + ' to ' + y.getDate() : x.getDate() + ' to ' + rDay(b);
   return rDay(a) + ' to ' + rDay(b);
 }
 function rPeriod(from, to) {
   const x = parseDay(from), y = parseDay(to);
-  return (x.getFullYear() === y.getFullYear() ? rDay(from) : rDay(from) + ' ' + x.getFullYear()) + ' to ' + rDay(to) + ' ' + y.getFullYear();
+  return (x.getFullYear() === y.getFullYear() ? rDay(from) : rDayYear(from)) + ' to ' + rDayYear(to);
 }
 
 /* Medicine names as a clinician would write them: generic names in lower case, brand names
@@ -9972,7 +10104,7 @@ function twoPageMeds(entries, from, to) {
     const days = [...new Set(hosp.map((e) => e.day))].sort();
     const names = [];
     hosp.forEach((e) => { const n = medListName(e.medName); if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n); });
-    const dayText = days.length === 1 ? rDay(days[0]) : days.every((d) => d.slice(0, 7) === days[0].slice(0, 7)) ? joinAnd(days.slice(0, -1).map((d) => String(Number(d.slice(8)))).concat([rDay(days[days.length - 1])])) : joinAnd(days.map(rDay));
+    const dayText = days.length === 1 ? rDay(days[0]) : days.every((d) => d.slice(0, 7) === days[0].slice(0, 7)) ? rDaysOfMonth(days) : joinAnd(days.map(rDay));
     hospital = { label: `Given in hospital (${dayText}).`, text: capFirst(names.join(', ')) + '.' };
   }
   return { meds, hospital };
@@ -10132,7 +10264,7 @@ function latestSymptom(entries, report, to) {
   const fromCi = report.days.filter((d) => d.day >= since && d.day <= to)
     .flatMap((d) => d.notes.filter((n) => /^New or worse symptoms: /.test(n.text)).map((n) => ({ ...n, day: d.day })));
   const at = (day, time) => day + ' ' + (time || '00:00');
-  const cands = tile.map((e) => ({ k: at(e.day, fmtTime(entryDate(e))), e })).concat(fromCi.map((n) => ({ k: at(n.day, n.time), n })));
+  const cands = tile.map((e) => ({ k: at(e.day, hhmm(entryDate(e))), e })).concat(fromCi.map((n) => ({ k: at(n.day, n.time), n })));
   if (!cands.length) return null;
   const last = cands.sort((a, b) => a.k.localeCompare(b.k)).pop();
   const near = (day, time) => {
@@ -10168,7 +10300,7 @@ function latestSymptom(entries, report, to) {
 function whenWords(day, today) {
   if (day === today) return 'Today';
   if (day === addDays(today, -1)) return 'Yesterday';
-  return parseDay(day).toLocaleDateString('en-GB', { weekday: 'long' });
+  return parseDay(day).toLocaleDateString(loc(), { weekday: 'long' });
 }
 
 /* The report's data for report.js: R in the design's terms */
@@ -10350,7 +10482,7 @@ function buildTwoPage(n) {
   const qs = report.questions.map((q) => ({ team: q.teamLabel, text: capFirst(fixMedWords((ai && ai.questions[q.id]) || q.text).trim()), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   /* the latest symptom comes from the records themselves, with or without the Assistant's tidy-up (v447): the words as written */
   const latestRaw = latestSymptom(entries, report, to);
-  const latest = latestRaw && latestRaw.day >= from && latestRaw.day <= to ? { when1: whenWords(latestRaw.day, today), when2: rDay(latestRaw.day) + (latestRaw.time ? ', ' + latestRaw.time : ''),
+  const latest = latestRaw && latestRaw.day >= from && latestRaw.day <= to ? { when1: whenWords(latestRaw.day, today), when2: rDay(latestRaw.day) + (latestRaw.time ? ', ' + showClock(latestRaw.time) : ''),
     title: fixMedWords(latestRaw.title), who: latestRaw.who, text: fixMedWords(latestRaw.text), readings: latestRaw.readings, level: latestRaw.level } : null;
   const allWeeks = reportWeeks(from, to);
   const shown = allWeeks.slice(-2);
@@ -10377,8 +10509,8 @@ function buildTwoPage(n) {
   const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || '';
   return {
     title: 'Notes for the team',
-    subtitle: `A patient summary for the nursing and medical team.${conditionWords() ? ' ' + conditionWords().replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.') : ''} ${word} to ${t.getDate()} ${MON_LONG[t.getMonth()]} ${t.getFullYear()}.`,
-    patient, period, prepared: rDay(today) + ' ' + parseDay(today).getFullYear(),
+    subtitle: `A patient summary for the nursing and medical team.${conditionWords() ? ' ' + conditionWords().replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.') : ''} ${word} to ${rDayLong(t)}.`,
+    patient, period, prepared: rDayYear(today),
     latest, tiles, meds, hospital, steady, sideFx: twoPageSideFx(entries, new Set(fxLog ? fxLog.used : [])), results: twoPageResults(entries), own: (() => { const t = ownTally(entries, from, to); return t.length ? t.map((x) => x.short).join('. ') + '.' : null; })(),
     flares: (() => { const l = flareSteroidLines(from, to); return l.length ? l.map((x) => x.short).join('. ') + '.' : null; })(),
     questions: qs, more: 0, older: report.older.length, olderFrom: rDay(from), extraQ: [], weeksPage3: false, lines: 3,
@@ -10507,7 +10639,7 @@ function foodDaysFor(entries, from, to, index) {
     let t = null, leftOut = null, source = '';
     if (lt) {
       if (est && foods.length >= 3 && lt.kcal < FOOD_LEFT_OUT_SHARE * est.totals.kcal) {
-        leftOut = `The ${rDay(d)} totals came from ${healthSourceName(lt.source) || 'a food app'} (${Math.round(lt.kcal).toLocaleString('en-GB')} kcal, ${Math.round(lt.prot)} g protein) and do not match the ${foods.length} entries logged (about ${Math.round(est.totals.kcal).toLocaleString('en-GB')} kcal), so they are left out.`;
+        leftOut = `The ${rDay(d)} totals came from ${healthSourceName(lt.source) || 'a food app'} (${Math.round(lt.kcal).toLocaleString(loc())} kcal, ${Math.round(lt.prot)} g protein) and do not match the ${foods.length} entries logged (about ${Math.round(est.totals.kcal).toLocaleString(loc())} kcal), so they are left out.`;
       } else { t = lt; source = healthSourceName(lt.source) || 'food app'; }
     } else if (est) { t = est.totals; source = 'estimate'; }
     const tags = new Set();
@@ -10519,7 +10651,7 @@ function foodDaysFor(entries, from, to, index) {
   return { days: out, first, last };
 }
 const fmtLitres = (l) => (Math.round(l * 10) / 10).toFixed(1);
-const fmtKcal = (k) => Math.round(k).toLocaleString('en-GB');
+const fmtKcal = (k) => Math.round(k).toLocaleString(loc());
 /* A day's foods as people would say them: the meal names, a few at most */
 function foodNames(foods, max) {
   const names = [];
@@ -10673,7 +10805,7 @@ function buildFoodReport(n) {
   const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || '';
   return {
     docTitle: `Food diary, ${patient}, ${period}`,
-    patient, period, logged: first ? `${period} (${plural(D.length, 'day')})` : 'nothing in this period', prepared: rDay(today) + ' ' + parseDay(today).getFullYear(),
+    patient, period, logged: first ? `${period} (${plural(D.length, 'day')})` : 'nothing in this period', prepared: rDayYear(today),
     banner, tiles, days: D, target, pMax, pTicks, callout, lMax, lTicks, grid, points, charts, weeks,
     questions: (n.questions || []).map((q) => ({ text: capFirst(fixMedWords(q.text || '').trim()), by: `Asked by ${q.who}, ${rDay(q.day)}` })), more: 0, extraQ: [], extraPts: [], weeksPage3: false,
     caveat: (detailedNutritionOn() ? 'Calorie and macro figures are estimates from typical portion sizes, scaled by how much was eaten, or entered from the packet.' : 'Calorie and macro estimates are off in Settings.') + (D.some((d) => d.source === 'Apple Health' || d.source === 'food app') ? ' Days with food-app totals use those instead.' : '') + ' Not medical advice.'
@@ -10715,7 +10847,7 @@ function notesAllOpen() { if (!state.notesAllOpen) state.notesAllOpen = new Set(
 function fixWordsLink(src, redraw) {
   if (!src || !src.id || state.readOnly || state.viewer) return '';
   if (src.checkin && !ownsCheckin({ addedBy: src.who, uid: src.uid })) return ''; // someone else's check-in: theirs to fix (v331, the database says so too)
-  return h('button', { class: 'btn btn-link btn-small fixwords', type: 'button', 'aria-label': 'Fix the words of the ' + src.label.toLowerCase() + ', ' + fmtDayShort(src.day) + ' ' + (src.time || ''), onclick: () => openFixWords(src, redraw) },
+  return h('button', { class: 'btn btn-link btn-small fixwords', type: 'button', 'aria-label': 'Fix the words of the ' + src.label.toLowerCase() + ', ' + fmtDayShort(src.day) + ' ' + showClock(src.time || ''), onclick: () => openFixWords(src, redraw) },
     icon('edit'), 'Fix the words');
 }
 function openFixWords(src, redraw) {
@@ -10738,7 +10870,7 @@ function openFixWords(src, redraw) {
   } }, 'Save and back to the report');
   openSheet('Fix the words', h('div', null,
     h('p', { class: 'fix-where', text: src.label }),
-    h('p', { class: 'hint', text: fmtDayLong(src.day) + (src.time ? ', ' + src.time : '') + (src.who ? '. Written by ' + src.who + '.' : '.') + ' Only these words change; everything else about the entry stays as it is.' }),
+    h('p', { class: 'hint', text: fmtDayLong(src.day) + (src.time ? ', ' + showClock(src.time) : '') + (src.who ? '. Written by ' + src.who + '.' : '.') + ' Only these words change; everything else about the entry stays as it is.' }),
     box, speakButton(box) || '',
     save,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Back to the report without changing it')));
@@ -10761,9 +10893,9 @@ function renderWeeklyNotes(report) {
       ai ? h('div', null, ai.theme ? h('p', { class: 'weektheme', text: ai.theme }) : '',
           h('ul', { class: 'weekpoints' }, ...ai.entries.map((e) => h('li', { class: e.alert ? 'is-alert' : '' }, h('b', { text: (e.to && e.to !== e.day ? rRange(e.day, e.to) : rDay(e.day)) + ' ' }), e.text))))
         : h('ul', { class: 'timeline' }, ...(notesAllOpen().has(w.from) ? w.notes.slice().sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)) : w.shown).map((n) => h('li', { class: 'entry type-note' },
-            h('span', { class: 'entry-time', text: n.time }),
+            h('span', { class: 'entry-time', text: showClock(n.time) }),
             h('div', { class: 'entry-main' },
-              h('div', { class: 'entry-sub' }, h('span', { class: 'note-who', text: n.who }), ' · ' + fmtDayShort(n.day) + ' ' + n.time + (n.context ? ' · ' + n.context : '')),
+              h('div', { class: 'entry-sub' }, h('span', { class: 'note-who', text: n.who }), ' · ' + fmtDayShort(n.day) + ' ' + showClock(n.time) + (n.context ? ' · ' + n.context : '')),
               h('div', { class: 'entry-title', text: n.text }),
               fixWordsLink(n.src, renderNotesReport))))),
       ai ? h('p', { class: 'muted weekmore', text: 'Tidied from your notes by Daybook Assistant, an AI helper. It can miss or misread things; every note is in Daybook.' })
@@ -11562,7 +11694,7 @@ function notesByWeek(days, from, to) {
     return { ...w, shown, more: w.notes.length - shown.length };
   });
 }
-function weekLabel(w) { return w.from === w.to ? fmtDayLong(w.from) : `${w.from.slice(0, 7) === w.to.slice(0, 7) ? Number(w.from.slice(8)) : fmtDayShort(w.from)} to ${fmtDayShort(w.to)}`; }
+function weekLabel(w) { return w.from === w.to ? fmtDayLong(w.from) : w.from.slice(0, 7) === w.to.slice(0, 7) ? (isUS() ? fmtDayShort(w.from) + ' to ' + Number(w.to.slice(8)) : Number(w.from.slice(8)) + ' to ' + fmtDayShort(w.to)) : `${fmtDayShort(w.from)} to ${fmtDayShort(w.to)}`; }
 
 function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
   const glance = summaryRows(entries, from, to);
@@ -11589,15 +11721,15 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
     const list = (byDay[day] || []).slice().sort((a, b) => entryDate(a) - entryDate(b));
     const moodWords = moodWordsToTeam();
     const notes = list.filter((e) => e.type === 'note' || (e.note && ['temp', 'weight', 'vitals', 'med', 'pain', 'bowel', 'symptom'].concat(moodWords ? ['mood'] : []).includes(e.type)))
-      .map((e) => ({ time: fmtTime(entryDate(e)), who: e.addedBy || 'unknown', text: e.note, context: e.type === 'note' ? '' : noteContext(e), src: { id: e.id, field: 'note', words: e.note, label: e.type === 'note' ? 'Note' : 'Note ' + (/^with /.test(noteContext(e)) ? '' : 'with ') + noteContext(e), day: e.day, time: fmtTime(entryDate(e)), who: e.addedBy } }));
+      .map((e) => ({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.note, context: e.type === 'note' ? '' : noteContext(e), src: { id: e.id, field: 'note', words: e.note, label: e.type === 'note' ? 'Note' : 'Note ' + (/^with /.test(noteContext(e)) ? '' : 'with ') + noteContext(e), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy } }));
     list.filter((e) => e.type === 'checkin' && !isWeekSlot(e.slot) && !isCarerDaySlot(e.slot)).forEach((e) => {
       const keys = e.slot === 'carer' ? REPORT_CARER_KEYS : REPORT_CHECKIN_KEYS;
       keys.forEach(([k, label]) => {
-        if (e[k]) notes.push({ time: fmtTime(entryDate(e)), who: e.addedBy || 'unknown', text: label + ': ' + e[k], context: e.slot === 'carer' ? "carer's view" : e.slot + ' check-in', src: { id: e.id, field: k, words: e[k], label: checkinTitle(e.slot, e) + ': ' + label, day: e.day, time: fmtTime(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
+        if (e[k]) notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: label + ': ' + e[k], context: e.slot === 'carer' ? "carer's view" : e.slot + ' check-in', src: { id: e.id, field: k, words: e[k], label: checkinTitle(e.slot, e) + ': ' + label, day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
       });
       /* the words under a pain slider (v128): "Pain 8/10: lower back, worse when I stand" */
       (CHECKIN_QUESTIONS[e.slot] || []).filter((q) => q.note && e[q.note] && (moodWords || q.key !== 'mood')).forEach((q) => {
-        notes.push({ time: fmtTime(entryDate(e)), who: e.addedBy || 'unknown', text: CHECKIN_LABELS[q.key] + (e[q.key] != null ? ' ' + e[q.key] + '/10' : '') + ': ' + e[q.note], context: e.slot + ' check-in', src: { id: e.id, field: q.note, words: e[q.note], label: checkinTitle(e.slot, e) + ': words under ' + CHECKIN_LABELS[q.key].toLowerCase(), day: e.day, time: fmtTime(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
+        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: CHECKIN_LABELS[q.key] + (e[q.key] != null ? ' ' + e[q.key] + '/10' : '') + ': ' + e[q.note], context: e.slot + ' check-in', src: { id: e.id, field: q.note, words: e[q.note], label: checkinTitle(e.slot, e) + ': words under ' + CHECKIN_LABELS[q.key].toLowerCase(), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
       });
     });
     notes.sort((a, b) => a.time.localeCompare(b.time));
@@ -12014,7 +12146,7 @@ function fxQuestion(ses, day) {
   if (!ses) return 'Any side effects since treatment?';
   const n = dayGap(ses.day, day);
   const info = state.days[ses.day] || {};
-  return 'Since ' + (isRepeat(ses.type) ? 'your ' + sessionLabel({ ...info, treatment: ses.type.key }) : ses.type.label.toLowerCase()) + ' on ' + parseDay(ses.day).toLocaleDateString('en-GB', { weekday: 'long' }) + ' (day ' + n + ' after it), any side effects?';
+  return 'Since ' + (isRepeat(ses.type) ? 'your ' + sessionLabel({ ...info, treatment: ses.type.key }) : ses.type.label.toLowerCase()) + ' on ' + parseDay(ses.day).toLocaleDateString(loc(), { weekday: 'long' }) + ' (day ' + n + ' after it), any side effects?';
 }
 function fxText(v) {
   if (!v || !v.grades) return 'Skipped';
@@ -12211,16 +12343,16 @@ function renderCheckins() {
     }
     if (lastNight) {
       row.classList.add('is-due');
-      sub.textContent = !state.readOnly && readProgress('evening', due.day) ? "Last night's, unfinished. Tap to carry on" : state.readOnly ? "Last night's is due now" : "Last night's is due now, up to 06:00";
+      sub.textContent = !state.readOnly && readProgress('evening', due.day) ? "Last night's, unfinished. Tap to carry on" : state.readOnly ? "Last night's is due now" : "Last night's is due now, up to " + showClock('06:00');
       return;
     }
     const dueHere = isToday && due.slot === slot && due.day === day;
     if (!state.readOnly && readProgress(slot, day)) { if (dueHere) row.classList.add('is-due'); sub.textContent = 'Unfinished, kept as you left it. Tap to carry on'; }
     else if (dueHere) { row.classList.add('is-due'); sub.textContent = state.readOnly ? 'Due now' : 'Due now, a few minutes'; }
-    else if (isToday && slot === 'morning' && early) sub.textContent = 'From 06:00';
-    else if (isToday && slot === 'evening' && early) sub.textContent = 'From 18:00';
+    else if (isToday && slot === 'morning' && early) sub.textContent = 'From ' + showClock('06:00');
+    else if (isToday && slot === 'evening' && early) sub.textContent = 'From ' + showClock('18:00');
     else if (isToday && slot === 'morning') sub.textContent = state.readOnly ? 'Missed this morning' : 'Missed this morning, tap to fill in';
-    else if (isToday && slot === 'evening') sub.textContent = 'From 18:00';
+    else if (isToday && slot === 'evening') sub.textContent = 'From ' + showClock('18:00');
     else if (isToday) sub.textContent = 'Later today';
     else sub.textContent = state.readOnly ? 'Not filled in' : 'Not filled in, tap to add';
   });
@@ -12239,9 +12371,9 @@ function carerMoodRow(slot, day, isToday) {
   const due = isToday && cd.slot === (morning ? 'morning' : 'evening') && cd.day === day;
   const sub = !state.readOnly && readProgress(slot, day) ? 'Unfinished, kept as you left it. Tap to carry on'
     : due ? (state.readOnly ? 'Due now' : 'Due now, a few minutes')
-    : isToday && cd.late ? (morning ? 'From 06:00' : 'From 18:00')
+    : isToday && cd.late ? 'From ' + showClock(morning ? '06:00' : '18:00')
     : isToday && morning ? (state.readOnly ? 'Missed this morning' : 'Missed this morning, tap to fill in')
-    : isToday ? 'From 18:00'
+    : isToday ? 'From ' + showClock('18:00')
     : (state.readOnly ? 'Not filled in' : 'Not filled in, tap to add');
   const row = h('button', { class: 'checkin-row' + (due || (!state.readOnly && readProgress(slot, day)) ? ' is-due' : ''), type: 'button', id: 'carer-' + slot + (isToday ? '' : '-d'), disabled: state.readOnly, onclick: () => openCheckin(slot, day) },
     icon(morning ? 'sun' : 'moon', 'checkin-icon'),
@@ -12734,7 +12866,7 @@ function checkinPart(data) {
 async function saveCheckin(slot, day, answers, existing, opts = {}) {
   const id = existing && existing.id ? existing.id : checkinId(day, slot); // v386: an old carer check-in keeps its own id
   const today = todayStr();
-  const at = existing ? entryDate(existing) : atFromInputs(day, day === today ? fmtTime(new Date()) : (slot === 'morning' || slot === 'carermorning' ? '09:00' : slot === 'carer' ? '20:00' : '21:00'));
+  const at = existing ? entryDate(existing) : atFromInputs(day, day === today ? hhmm(new Date()) : (slot === 'morning' || slot === 'carermorning' ? '09:00' : slot === 'carer' ? '20:00' : '21:00'));
   const data = { type: 'checkin', slot, day, addedBy: existing && existing.addedBy ? existing.addedBy : state.name };
   const uid = (existing && existing.uid) || (!state.demo && myUid());
   if (uid) data.uid = uid; // the writer's sign-in id: the database lets only them change or delete it (v331)
@@ -13568,7 +13700,7 @@ function upcomingCard(m) {
 /* "Taken at 08:00 and 22:00" from the times chosen in Edit medicine (v254) */
 function medWhenText(m) {
   const t = (m.takenAt && m.takenAt.length ? m.takenAt : m.times || []).slice().sort();
-  return t.length ? 'Taken at ' + joinAnd(t) : '';
+  return t.length ? 'Taken at ' + joinAnd(t.map(showClock)) : '';
 }
 /* Both (v479, Mark: "paracetamol is as and when needed and also scheduled after treatment"): a regular medicine that follows the
    Treatment calendar can also be taken when needed on the other days (prnOtherDays). In its treatment window it is under
@@ -14177,7 +14309,7 @@ function buildMoodReport(n) {
   const period = rPeriod(from, to);
   /* the table shows what was logged: the taps' columns only when some evening has them, the sentence only with a weekly check (v157) */
   const cols = { taps: taps.length > 0, checks: wkChecks.length > 0 || carerChecks.length > 0 };
-  return { patient, period, prepared: rDay(todayStr()) + ' ' + parseDay(todayStr()).getFullYear(), tiles, chart, days: dayLabels, daysFull, brief, briefNote, quotes, quotesNote, helped, hardest, carer, moments: reportMoments, momentsAll: moments, momentsLeft, weeks, cols, questions, items, pages: [], docTitle: `Mood and wellbeing, ${patient}, ${period}` };
+  return { patient, period, prepared: rDayYear(todayStr()), tiles, chart, days: dayLabels, daysFull, brief, briefNote, quotes, quotesNote, helped, hardest, carer, moments: reportMoments, momentsAll: moments, momentsLeft, weeks, cols, questions, items, pages: [], docTitle: `Mood and wellbeing, ${patient}, ${period}` };
 }
 function fittedMoodReport() {
   return memoFit('mood', async () => {
@@ -14370,12 +14502,12 @@ function buildPainReport(n) {
     const dDoses = doses.filter((e) => e.day === d).sort((a, b) => entryDate(a) - entryDate(b));
     const sleeps = entries.filter((e) => e.type === 'sleep' && e.day === d && Number(e.value) > 0).map((e) => Number(e.value));
     const notes = [];
-    const ciSrc = (c, field, label) => ({ id: c.id, field, words: c[field], label, day: d, time: fmtTime(entryDate(c)), who: c.addedBy, uid: c.uid, checkin: true });
+    const ciSrc = (c, field, label) => ({ id: c.id, field, words: c[field], label, day: d, time: hhmm(entryDate(c)), who: c.addedBy, uid: c.uid, checkin: true });
     if (m && text(m.painNote)) notes.push({ day: d, when: dayWord(d) + ', morning', text: text(m.painNote), score: pm, src: ciSrc(m, 'painNote', 'Morning check-in: where the pain is') });
-    readings.forEach((r) => { if (r.note) notes.push({ day: d, when: dayWord(d) + ', ' + fmtTime(r.at), text: r.note, score: r.v, src: { id: r.id, field: 'note', words: r.note, label: 'Pain reading ' + r.v + '/10', day: d, time: fmtTime(r.at), who: r.who } }); });
+    readings.forEach((r) => { if (r.note) notes.push({ day: d, when: dayWord(d) + ', ' + fmtTime(r.at), text: r.note, score: r.v, src: { id: r.id, field: 'note', words: r.note, label: 'Pain reading ' + r.v + '/10', day: d, time: hhmm(r.at), who: r.who } }); });
     if (ev && text(ev.painNote)) notes.push({ day: d, when: dayWord(d) + ', evening', text: text(ev.painNote), score: pe, src: ciSrc(ev, 'painNote', 'Evening check-in: where the pain is') });
     if (ev && text(ev.worstPainNote)) notes.push({ day: d, when: dayWord(d) + ', worst today', text: text(ev.worstPainNote), score: worst, src: ciSrc(ev, 'worstPainNote', 'Evening check-in: worst pain today') });
-    dDoses.forEach((e) => { if (text(e.note)) notes.push({ day: d, when: dayWord(d) + ', ' + fmtTime(entryDate(e)) + ' with ' + (e.medName || 'pain relief'), text: text(e.note), score: null, src: { id: e.id, field: 'note', words: e.note, label: 'Note with ' + (e.medName || 'pain relief'), day: d, time: fmtTime(entryDate(e)), who: e.addedBy } }); });
+    dDoses.forEach((e) => { if (text(e.note)) notes.push({ day: d, when: dayWord(d) + ', ' + fmtTime(entryDate(e)) + ' with ' + (e.medName || 'pain relief'), text: text(e.note), score: null, src: { id: e.id, field: 'note', words: e.note, label: 'Note with ' + (e.medName || 'pain relief'), day: d, time: hhmm(entryDate(e)), who: e.addedBy } }); });
     return { day: d, dow: DOW[parseDay(d).getDay()], pm, pe, worst, readings, lo: now.length ? Math.min(...now) : null, hi: now.length ? Math.max(...now) : null, max: all.length ? Math.max(...all) : null, now,
       prn: dDoses.filter((e) => prnIds.has(e.medId)).length, dosesN: dDoses.length, doseList: dDoses.map((e) => (e.medName || 'pain relief') + (prnIds.has(e.medId) ? '' : ' (regular)') + ' ' + fmtTime(entryDate(e))), sleep: sleeps.length ? Math.round(Math.max(...sleeps) / 60 * 10) / 10 : null,
       session: isTreatmentDay(d), hospital: hospitalDays.has(d), notes };
@@ -14424,7 +14556,7 @@ function buildPainReport(n) {
   ];
   /* When the top-up doses were taken (v264, Mark chose it over the notes panel): every when-needed pain relief dose by
      hour of the day, and each medicine's doses by quarter of the day. Facts only: the pain team reads the pattern. */
-  const QUARTERS = [['night', '00:00 to 06:00'], ['morning', '06:00 to 12:00'], ['afternoon', '12:00 to 18:00'], ['evening', '18:00 to midnight']];
+  const QUARTERS = [['night', showClock('00:00') + ' to ' + showClock('06:00')], ['morning', showClock('06:00') + ' to ' + showClock('12:00')], ['afternoon', showClock('12:00') + ' to ' + showClock('18:00')], ['evening', showClock('18:00') + ' to midnight']];
   const hourly = Array(24).fill(0);
   prnDoses.forEach((e) => { hourly[entryDate(e).getHours()] += 1; });
   const timing = relief.filter((r) => r.kind !== 'Regular' && r.n).map((r) => {
@@ -14531,7 +14663,7 @@ function buildPainReport(n) {
   items.push({ t: 'sec', s: 'weeks' }); weeks.forEach((_, r) => items.push({ t: 'wk', r }));
   if (questions.length) { items.push({ t: 'sec', s: 'q' }); questions.forEach((_, q) => items.push({ t: 'q', q })); }
   const period = rPeriod(from, to);
-  return { patient, period, prepared: rDay(todayStr()) + ' ' + parseDay(todayStr()).getFullYear(), tiles, charts, key: '', days: dayLabels, daysFull, points, said, briefNote, saidNote, ai: !!ai, relief, spanDays: days.length, spanDates: rRange(from, to), hourly, timing, prnTotal: prnDoses.length, nightLine, painNights, words, wordsTotal, weeks, questions, items, pages: [], docTitle: `Pain and pain relief, ${patient}, ${period}` };
+  return { patient, period, prepared: rDayYear(todayStr()), tiles, charts, key: '', days: dayLabels, daysFull, points, said, briefNote, saidNote, ai: !!ai, relief, spanDays: days.length, spanDates: rRange(from, to), hourly, timing, prnTotal: prnDoses.length, nightLine, painNights, words, wordsTotal, weeks, questions, items, pages: [], docTitle: `Pain and pain relief, ${patient}, ${period}` };
 }
 function fittedPainReport() {
   return memoFit('pain', async () => {
@@ -14734,7 +14866,7 @@ function buildIbdReport(n) {
   items.push({ t: 'notes' });
   const period = rPeriod(from, to);
   const condition = [kindWord, stoma ? (ibdStoma() === 'ileostomy' ? 'ileostomy' : 'colostomy') : '', usual ? 'usual ' + usual + ' a day' : ''].filter(Boolean).join(', ');
-  return { patient, period, prepared: rDay(todayStr()) + ' ' + parseDay(todayStr()).getFullYear(), condition, tiles, charts, key, days: dayLabels, strip, brief, weeks, flareLog, outside: outsideRows, results: resultRows, questions, items, pages: [], docTitle: `Crohn's and colitis, ${patient}, ${period}`, stoma };
+  return { patient, period, prepared: rDayYear(todayStr()), condition, tiles, charts, key, days: dayLabels, strip, brief, weeks, flareLog, outside: outsideRows, results: resultRows, questions, items, pages: [], docTitle: `Crohn's and colitis, ${patient}, ${period}`, stoma };
 }
 function fittedIbdReport() {
   return memoFit('ibd', async () => {
@@ -14805,7 +14937,7 @@ function buildMedsReport(doses, sideFx = []) {
     const w = list.reduce((a, b) => (Number(b.value) > Number(a.value) ? b : a));
     return `Side effects: ${list.length} logged, worst ${String(w.what || 'symptom').toLowerCase()} ${w.value}/10 on ${rDay(w.day)}`;
   };
-  const yr = (d) => rDay(d) + ' ' + parseDay(d).getFullYear();
+  const yr = (d) => rDayYear(d);
   const at = (e) => rDay(e.day) + ', ' + fmtTime(entryDate(e));
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const statsFor = (list) => {
@@ -14950,7 +15082,7 @@ async function medsReportBlob() {
 async function buildMedList() {
   const today = todayStr(), since = addDays(today, -28);
   const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || 'The patient';
-  const yr = (d) => rDay(d) + ' ' + parseDay(d).getFullYear();
+  const yr = (d) => rDayYear(d);
   const now = (state.medicines || []).filter((m) => !m.hospital && m.active !== false && medStatus(m).text === 'Taking now')
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const row = (m) => {
@@ -15430,7 +15562,7 @@ async function logMed(m, at, note, doseText, forUse) {
    are worked out from it. */
 function openDoseEdit(e) {
   const dateIn = h('input', { type: 'date', value: e.day, max: todayStr() });
-  const time = h('input', { type: 'time', value: fmtTime(entryDate(e)), required: true });
+  const time = h('input', { type: 'time', value: hhmm(entryDate(e)), required: true });
   const amount = h('input', { type: 'text', value: e.dose || '', autocomplete: 'off' });
   const note = h('textarea', { rows: '2', placeholder: 'Optional' });
   note.value = e.note || '';
@@ -15743,6 +15875,7 @@ function openAddCircle() {
 function openSetUpCircle() {
   const forIn = h('input', { class: 'input', type: 'text', id: 'circle-for', maxlength: '40', autocomplete: 'off' });
   const theirs = carerConsent();
+  const where = countryChoice(); where.setCarer(true); where.show(true);
   forIn.addEventListener('input', () => theirs.setName(forIn.value));
   const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Set up their care circle');
   go.addEventListener('click', () => withBusy(go, 'Setting it up', async () => {
@@ -15750,11 +15883,11 @@ function openSetUpCircle() {
     if (!forName) { missing(forIn, 'Their first name, please'); return; }
     if (!theirs.check()) return;
     try {
-      await bridgeCall('/household', { name: state.name, relation: 'carer', forName, consent: theirs.value(), another: true });
+      await bridgeCall('/household', { name: state.name, relation: 'carer', forName, consent: theirs.value(), another: true, ...(usOffered() ? { country: where.value() } : {}) });
       closeSheet({ force: true }); toast(forName + '\'s care circle is set up. Switching to it now.'); setTimeout(() => location.reload(), 700);
     } catch (e) { toast(e.message || 'Could not set it up'); }
   }));
-  openSheet('Set one up for someone you look after', h('div', null, field('Their first name (the circle is theirs)', forIn), theirs.el, go));
+  openSheet('Set one up for someone you look after', h('div', null, field('Their first name (the circle is theirs)', forIn), where.el, theirs.el, go));
 }
 async function askToJoin(ev) {
   const btn = ev && ev.currentTarget;
@@ -16045,13 +16178,13 @@ function composeDose(count, formKey, strength) {
   const head = fmtDoseCount(c) + ' ' + (c > 1 ? f.many : f.one);
   if (!str) return head;
   const p = parseStrength(str);
-  if (p) return `${head} (${(Math.round(p.n * c * 100) / 100).toLocaleString('en-GB')} ${p.unit})`;
+  if (p) return `${head} (${(Math.round(p.n * c * 100) / 100).toLocaleString(loc())} ${p.unit})`;
   /* v198 (Mark: "if you change the number of sachets it should change the amount of water, 1 sachet 250, 2 500"):
      a volume in the strength of one is for one, so it is multiplied by the count: "2 sachets, in 500 ml water" */
   const vol = str.match(/([\d,]*\.?\d+)\s*ml\b/i);
   if (vol) {
     const per = parseFloat(vol[1].replace(/,/g, ''));
-    const scaled = str.replace(/^each\s+/i, '').replace(vol[0], (Math.round(per * c * 10) / 10).toLocaleString('en-GB') + ' ml');
+    const scaled = str.replace(/^each\s+/i, '').replace(vol[0], (Math.round(per * c * 10) / 10).toLocaleString(loc()) + ' ml');
     return `${head}, ${scaled}`;
   }
   if (/^each\b/i.test(str)) return `${head}, ${str}`; // "2 sachets, each in 250 ml water" (v197)
@@ -16081,7 +16214,7 @@ function openHospitalDose(edit, prefill) {
   routes.setAttribute('role', 'group'); routes.setAttribute('aria-label', 'How it was given');
   const dateIn = h('input', { type: 'date', value: day, max: todayStr() });
   const time = timeInput(day);
-  if (edit) time.value = fmtTime(entryDate(edit));
+  if (edit) time.value = hhmm(entryDate(edit));
   const note = h('textarea', { rows: '2', placeholder: 'e.g. over 4 hours, for dehydration (optional)' });
   note.value = (edit && edit.note) || p.note || '';
   const alsoList = h('input', { type: 'checkbox' });
@@ -16860,7 +16993,7 @@ function buildOwnCards(entries, from) {
     cards.push({ key, kind: 'symptom', name: t.name, sub: "0 to 10, the day's highest", perDay, rows: t.rows, level: (r) => (r.v >= 7 ? 'red' : r.v >= 4 ? 'amber' : ''),
       cell: (r) => { const e = r.e, c = causeOf(e); const from = e.fromCheckin && e.grade != null ? FX_WORDS[e.grade] + ', ' + slotWord(e.fromCheckin).toLowerCase() + ' check-in' : c ? 'Side effect of ' + c.name : 'Symptom tile'; return [r.v + '/10', h('small', { text: [from, e.note].filter(Boolean).join(' \u00b7 ') })]; } });
   });
-  const dayText = (s) => parseDay(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const dayText = (s) => parseDay(s).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' });
   const rangeWord = `the last ${state.trendRange} days`;
   cards.forEach((c, i) => {
     const answered = c.perDay.filter((v) => v != null);
@@ -16878,7 +17011,7 @@ function buildOwnCards(entries, from) {
     const note = c.kind === 'symptom' ? 'Amber band 4 to 6, red band 7 to 10, the same as the Pain chart.' : c.kind === 'score' ? 'No level is judged: the number is yours.' : c.kind === 'yesno' ? 'Green is yes, grey is no. A grey ? is an evening not answered.' : '';
     const wrap = c.kind === 'yesno'
       ? h('div', { class: 'chart-wrap yn-wrap' }, h('div', { class: 'yn', id: 'chart-' + c.key, role: 'img', 'aria-label': `${c.name}: ${answered.filter(Boolean).length} of ${plural(answered.length, 'day')} answered yes, ${rangeWord}.` },
-          ...days.map((d, j) => { const v = c.perDay[j]; return h('div', { class: 'yn-day' + (v == null ? '' : v ? ' is-yes' : ' is-no'), title: dayText(d) }, h('span', { text: v == null ? '?' : v ? 'Yes' : 'No' }), h('small', { text: parseDay(d).toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2) })); })))
+          ...days.map((d, j) => { const v = c.perDay[j]; return h('div', { class: 'yn-day' + (v == null ? '' : v ? ' is-yes' : ' is-no'), title: dayText(d) }, h('span', { text: v == null ? '?' : v ? 'Yes' : 'No' }), h('small', { text: parseDay(d).toLocaleDateString(loc(), { weekday: 'short' }).slice(0, 2) })); })))
       : h('div', { class: 'chart-wrap' }, h('canvas', { id: 'chart-' + c.key }));
     const card = h('div', { class: 'card chart-card chart-own', dataset: { kind: c.kind } },
       h('h2', { class: 'section-title' }, c.name, h('small', { class: 'chart-sub', text: c.sub })),
@@ -16913,7 +17046,7 @@ function drawOwnCharts(cards, o) {
     if (c.kind === 'score') {
       const pts = c.perDay.map((v, i) => (v == null ? null : { x: parseDay(days[i]).getTime() + 12 * 36e5, y: Number(v) })).filter(Boolean);
       makeChart(c.key, { type: 'line', data: { datasets: [lineSeries(T, T.teal, pts, { label: c.name })] },
-        options: lineOptions(tenScale(), { title: (items) => (items.length ? new Date(items[0].raw.x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''), label: (i) => i.raw.y + '/10' }, false, pts.length) });
+        options: lineOptions(tenScale(), { title: (items) => (items.length ? new Date(items[0].raw.x).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }) : ''), label: (i) => i.raw.y + '/10' }, false, pts.length) });
       continue;
     }
     /* a symptom: bars of the day's highest, the pain bands drawn behind them */
@@ -16932,7 +17065,7 @@ function drawOwnCharts(cards, o) {
 }
 function renderChartTables(entries, from) {
   const inRange = entries.filter((e) => e.day >= from);
-  const dayText = (s) => parseDay(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const dayText = (s) => parseDay(s).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' });
   const timeText = (e) => fmtTime(entryDate(e));
   const sub = (t) => t ? h('small', { text: t }) : null;
   const rangeWord = `the last ${state.trendRange} days`;
@@ -16949,7 +17082,7 @@ function renderChartTables(entries, from) {
     peakflow: { rows: inRange.filter((e) => e.type === 'vitals' && e.peakFlow), head: 'Peak flow', cell: (e) => [Math.round(Number(e.peakFlow)) + ' L/min', sub(e.note)] },
     weight: { rows: inRange.filter((e) => e.type === 'weight' && Number(e.value) > 0), head: 'Weight', cell: (e) => [weightPref() === 'stlb' ? fmtStLb(e.value) : fmtKg(e.value), sub([weightPref() === 'stlb' ? fmtKg(e.value) : '', Number(e.bmi) > 0 ? 'BMI ' + Number(e.bmi).toFixed(1) : '', e.note].filter(Boolean).join(' · '))] },
     sleep: { rows: inRange.filter((e) => e.type === 'sleep' || e.type === 'nap'), head: 'Asleep', timeHead: 'Bed to up',
-      time: (e) => e.type === 'nap' ? fmtTime(entryDate(e)) + ' to ' + addMinutesHm(fmtTime(entryDate(e)), e.value) : e.bedAt && e.wokeAt ? e.bedAt + ' to ' + e.wokeAt : '--',
+      time: (e) => e.type === 'nap' ? fmtTime(entryDate(e)) + ' to ' + showClock(addMinutesHm(hhmm(entryDate(e)), e.value)) : e.bedAt && e.wokeAt ? showClock(e.bedAt) + ' to ' + showClock(e.wokeAt) : '--',
       cell: (e) => { if (e.type === 'nap') return [fmtHm(Number(e.value) || 0), sub(['Nap', e.note].filter(Boolean).join(' · '))]; const st = ['deep', 'core', 'rem'].filter((k) => Number(e[k]) > 0).map((k) => (k === 'rem' ? 'REM' : k === 'core' ? stageWord(e) : 'Deep') + ' ' + fmtHm(Number(e[k]))); if (Number(e.awake) > 0) st.push('awake ' + fmtHm(Number(e.awake))); return [fmtHm(Number(e.value) || 0), sub(st.join(' · '))]; } },
     drink: { rows: inRange.filter((e) => e.type === 'drink'), head: 'Amount', cell: (e) => [(Number(e.value) || 0) + ' ml', sub(e.note)], dayNote: (day) => 'Total ' + (drinkTotals[day] || 0) + ' ml' },
     bowel: { rows: inRange.filter((e) => e.type === 'bowel'), head: 'Bowels', cell: (e) => { if (e.none) return ['None']; if (e.stoma) return ['Stoma output', sub([stomaWord(e), bowelFlagWords(e), e.note].filter(Boolean).join(' · '))]; const ts = bowelTypes(e); return [(ts.length > 1 ? 'Types ' : 'Type ') + ts.join(', '), sub([ts.map((t) => bristolName(t)).join(', '), bowelFlagWords(e), e.note].filter(Boolean).join(' · '))]; } }
@@ -17038,11 +17171,11 @@ async function renderVitals() {
 
   const days = [];
   for (let i = 0; i < state.trendRange; i++) days.push(addDays(from, i));
-  const dayLabel = (s) => parseDay(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const dayLabel = (s) => parseDay(s).toLocaleDateString(loc(), { day: 'numeric', month: 'short' });
   const start = parseDay(from).getTime(), end = parseDay(addDays(todayStr(), 1)).getTime();
   const tickDays = days.map((s) => parseDay(s).getTime());
   const timeAxis = () => Object.assign(xAxisBase(T), { type: 'linear', min: start, max: end, ticks: Object.assign(xAxisBase(T).ticks, { callback: (v) => { const t = tickDays.indexOf(v); return t >= 0 ? dayLabel(days[t]) : ''; }, stepSize: 864e5 }), afterBuildTicks: (axis) => { axis.ticks = tickDays.map((t) => ({ value: t })); } });
-  const pointTitle = (items) => items.length ? new Date(items[0].raw.x).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const pointTitle = (items) => items.length ? new Date(items[0].raw.x).toLocaleString(loc(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const lineOptions = (yAxis, tooltip, legend, pointCount) => ({
     responsive: true, maintainAspectRatio: false, layout: { padding: { top: 8, right: 10 } },
     interaction: { mode: 'nearest', intersect: false },
@@ -17110,7 +17243,7 @@ async function renderVitals() {
       pointBorderColor: (c) => (c.raw && c.raw.carried ? T.teal : c.dataIndex === wPoints.length - 1 ? T.surface : 'transparent'),
       pointRadius: (c) => (c.raw && c.raw.carried ? 4.5 : c.dataIndex === wPoints.length - 1 ? 5 : 2.5) })] },
     options: lineOptions(Object.assign(yAxisBase(T), { grace: '15%', ticks: Object.assign(yAxisBase(T).ticks, { precision: 1, callback: wTick }) }), {
-      title: (items) => (items.length && items[0].raw.carried ? 'Last weight before this period, ' + parseDay(items[0].raw.carried).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : pointTitle(items)),
+      title: (items) => (items.length && items[0].raw.carried ? 'Last weight before this period, ' + parseDay(items[0].raw.carried).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) : pointTitle(items)),
       label: (i) => (wUnit === 'kg' ? fmtKg(i.raw.y) : fmtStLb(Number(i.raw.y) * KG_PER_LB) + ' (' + fmtKg(Number(i.raw.y) * KG_PER_LB) + ')')
     }, false, wPoints.length)
   });
@@ -17241,7 +17374,7 @@ function setTrendList(key, list) { try { localStorage.setItem(key, JSON.stringif
 const ovAvg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
 const ovF1 = (v) => (v == null ? null : (Math.round(v * 10) / 10).toFixed(1));
 const ovF0 = (v) => (v == null ? null : String(Math.round(v)));
-const ovN = (v) => Number(v).toLocaleString('en-GB');
+const ovN = (v) => Number(v).toLocaleString(loc());
 /* the fortnight as a small line: 14 numbers or nulls, oldest first; a faint mark where this week starts */
 function ovSpark(series) {
   const vals = series.filter((v) => v != null && isFinite(v));
@@ -18078,7 +18211,7 @@ function recMime() {
 function recExt(mime) { return /mp4/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /webm/.test(mime) ? 'webm' : 'audio'; }
 function blobToB64(blob) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1] || ''); r.onerror = reject; r.readAsDataURL(blob); }); }
 function fmtSeconds(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + pad2(s % 60); }
-function recordingFilename(q, rec) { const d = entryDate(rec); const words = questionWords(q.note, 4).replace('…', ''); return `Daybook answer${words ? ' ' + words : ''} ${dayStr(d)} ${fmtTime(d).replace(':', '-')}.${rec.ext || recExt(rec.mime || '')}`; }
+function recordingFilename(q, rec) { const d = entryDate(rec); const words = questionWords(q.note, 4).replace('…', ''); return `Daybook answer${words ? ' ' + words : ''} ${dayStr(d)} ${hhmm(d).replace(':', '-')}.${rec.ext || recExt(rec.mime || '')}`; }
 function canRecord() { return recMime() !== null && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
 async function saveRecording(q, blob, mime, seconds) {
   const b64 = await blobToB64(blob);
@@ -18149,7 +18282,7 @@ async function loadAppointmentRecordings(from, to) {
   }
   return list.filter((r) => r.day >= from && r.day <= to).sort((a, b) => entryDate(b) - entryDate(a));
 }
-function apptFilename(rec) { const d = entryDate(rec); return `Daybook appointment ${dayStr(d)} ${fmtTime(d).replace(':', '-')}.${rec.ext || recExt(rec.mime || '')}`; }
+function apptFilename(rec) { const d = entryDate(rec); return `Daybook appointment ${dayStr(d)} ${hhmm(d).replace(':', '-')}.${rec.ext || recExt(rec.mime || '')}`; }
 /* An audio player that starts at a given second (the mark for an answer) */
 function playFrom(player, rec, seconds, label) {
   return recordingBlob(rec).then((blob) => {
@@ -18918,8 +19051,9 @@ function shiftMonth(ym, n) {
 
 function renderCalendar() {
   const [y, m] = state.chemoMonth.split('-').map(Number);
-  $('cal-title').textContent = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // Monday first
+  $('cal-title').textContent = new Date(y, m - 1, 1).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
+  const startDow = calStartDow(y, m); // Monday first, or Sunday in the United States
+  { const dw = $('cal-title').closest('.cal-head').nextElementSibling; if (dw && dw.classList.contains('cal-dow')) dw.replaceChildren(...calDowNames().map((d) => h('span', { text: d }))); }
   const daysInMonth = new Date(y, m, 0).getDate();
   const today = todayStr();
   /* the next session not yet done (today counts) is the one that gets the travelling light */
@@ -19202,8 +19336,8 @@ function openMoveSheet(key) {
   const shift = (n) => { const [y, m] = month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); month = d.getFullYear() + '-' + pad2(d.getMonth() + 1); draw(); };
   const draw = () => {
     const [y, m] = month.split('-').map(Number);
-    title.textContent = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-    const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+    title.textContent = new Date(y, m - 1, 1).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
+    const startDow = calStartDow(y, m);
     const n = new Date(y, m, 0).getDate(), today = todayStr();
     const cells = [];
     for (let i = 0; i < startDow; i++) cells.push(h('div', { class: 'cal-cell is-empty' }));
@@ -19232,7 +19366,7 @@ function openMoveSheet(key) {
         h('button', { class: 'iconbtn', id: 'mv-prev', type: 'button', 'aria-label': 'Previous month', onclick: () => shift(-1) }, '\u2039'),
         title,
         h('button', { class: 'iconbtn', id: 'mv-next', type: 'button', 'aria-label': 'Next month', onclick: () => shift(1) }, '\u203A')),
-      h('div', { class: 'cal-dow', 'aria-hidden': 'true' }, ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => h('span', { text: x }))),
+      h('div', { class: 'cal-dow', 'aria-hidden': 'true' }, ...calDowNames().map((x) => h('span', { text: x }))),
       grid),
     h('p', { class: 'hint mv-key', text: 'Days that already have a session are faded.' }),
     h('div', { class: 'mv-actions' }, go,
@@ -19936,7 +20070,7 @@ function renderExercise() {
   $('ex-next').style.visibility = day >= today ? 'hidden' : 'visible';
 
   const rec = exerciseFor(day);
-  if (rec.steps) { countTo($('ex-steps-value'), Number(rec.steps), { format: (n) => Math.round(n).toLocaleString('en-GB') }); $('ex-steps-sub').textContent = 'steps'; }
+  if (rec.steps) { countTo($('ex-steps-value'), Number(rec.steps), { format: (n) => Math.round(n).toLocaleString(loc()) }); $('ex-steps-sub').textContent = 'steps'; }
   else { clearCount($('ex-steps-value'), '--'); $('ex-steps-sub').textContent = 'not logged'; }
 
   const doneN = doneTodayCount(day);
@@ -19957,7 +20091,7 @@ function renderExercise() {
     if (w.minutes) bits.push(w.minutes + ' min');
     if (w.km) bits.push(fmtKm(w.km));
     if (w.kcal) bits.push(w.kcal + ' kcal');
-    if (w.start) bits.push(w.start);
+    if (w.start) bits.push(showClock(w.start));
     const activity = workoutActivity(w.name);
     /* a workout already counting towards something due that day says so, rather than offering to add it again */
     const counts = items.filter((it) => it.match && (it.match === 'any' || it.match === activity) && itemDue(it, day));
@@ -20069,15 +20203,15 @@ function openStepsSheet(initialDay) {
     if (v === (exerciseFor(day).steps || 0)) return;
     const savedDay = day;
     const ok = await saveStepsFor(savedDay, v);
-    if (ok) { renderExercise(); toast(fmtDayShort(savedDay) + ': ' + v.toLocaleString('en-GB') + ' steps saved'); }
+    if (ok) { renderExercise(); toast(fmtDayShort(savedDay) + ': ' + v.toLocaleString(loc()) + ' steps saved'); }
     else toast('Could not save ' + fmtDayShort(savedDay));
   }
 
   function renderCal() {
     const [y, m] = month.split('-').map(Number);
-    calTitle.textContent = new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    calTitle.textContent = new Date(y, m - 1, 1).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
     calNext.disabled = month >= today.slice(0, 7);
-    const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // Monday first
+    const startDow = calStartDow(y, m); // Monday first
     const daysInMonth = new Date(y, m, 0).getDate();
     const cells = [];
     for (let i = 0; i < startDow; i++) cells.push(h('div', { class: 'cal-cell is-empty' }));
@@ -20106,7 +20240,7 @@ function openStepsSheet(initialDay) {
   const body = h('div', null,
     h('div', { class: 'card cal' },
       h('div', { class: 'cal-head' }, calPrev, calTitle, calNext),
-      h('div', { class: 'cal-dow' }, ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dw) => h('span', { text: dw }))),
+      h('div', { class: 'cal-dow' }, ...calDowNames().map((dw) => h('span', { text: dw }))),
       calGrid,
       h('p', { class: 'cal-key' }, h('span', { class: 'key-dot key-done' }), ' Already logged')
     ),
@@ -20121,7 +20255,7 @@ function openStepsSheet(initialDay) {
       state.exerciseDay = savedDay;
       renderExercise();
       renderCal();
-      toast(fmtDayShort(savedDay) + ': ' + v.toLocaleString('en-GB') + ' steps saved');
+      toast(fmtDayShort(savedDay) + ': ' + v.toLocaleString(loc()) + ' steps saved');
     } }, 'Save'),
     h('p', { class: 'hint', text: 'Save keeps this open, so you can pick another day and carry on.' }),
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Done')
@@ -20375,7 +20509,7 @@ async function renderStepsChart() {
   for (let i = 6; i >= 0; i--) days.push(addDays(end, -i));
   const T = chartTheme();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  makeChart('steps', barChart(T, days.map((d) => parseDay(d).toLocaleDateString('en-GB', { weekday: 'short' })), days.map((d) => Number(exerciseFor(d).steps) || 0), { unit: (v) => Number(v).toLocaleString('en-GB'), tip: (v) => Number(v).toLocaleString('en-GB') + ' steps', reduced }));
+  makeChart('steps', barChart(T, days.map((d) => parseDay(d).toLocaleDateString(loc(), { weekday: 'short' })), days.map((d) => Number(exerciseFor(d).steps) || 0), { unit: (v) => Number(v).toLocaleString(loc()), tip: (v) => Number(v).toLocaleString(loc()) + ' steps', reduced }));
 }
 
 /* ------------------------------------------------------------------ */

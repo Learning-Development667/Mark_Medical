@@ -1777,6 +1777,9 @@ async function handleCreateHousehold(request, env) {
   if (beta) house.betaCode = strVal(beta.code);
   if (heardFrom) house.heardFrom = strVal(heardFrom);
   await fs.set('households/' + hid, house);
+  /* v519 (the US version): the country is the circle's own, kept on its profile where the app reads and changes it; nothing is
+     written for the United Kingdom, so a circle without one is a UK circle */
+  if (body.country === 'us') await fs.merge(hp(hid, 'profile/main'), { country: strVal('us') });
   await fs.set(hp(hid, 'members/' + who.uid), { name: strVal(name), role: strVal('family'), relation: strVal(relation), addedBy: strVal('sign-up'), addedAt: nowTs() });
   await setCircles(fs, who.uid, [...circleList(urecNow), hid], hid, name);
   if (beta) await fs.merge('betaCodes/' + beta.code, { uses: intVal(beta.uses + 1), lastUsedAt: nowTs() });

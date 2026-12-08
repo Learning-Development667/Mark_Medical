@@ -2917,3 +2917,7 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 }
 @keyframes save-glow { 0% { opacity: 0; } 15% { opacity: 1; } 55% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tile.is-glow::before, .entry.is-glow::after { display: none; } }
+
+/* v519 (8 December 2026): the country question at set-up, the same two-button look as patient or carer */
+.signup-country { margin-top: var(--s-3); }
+.signup-country .hint { margin: 0; }
