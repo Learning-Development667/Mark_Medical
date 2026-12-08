@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v517: the Beta circles' promise in the terms (8 December 2026)
+Mark agreed the sentence: "Care circles made before Daybook's launch on the App Store and Google Play keep Daybook free for good." It ends section 7, Availability, in `tpl-terms` and on the website's `terms.html` (both already dated 8 December 2026). It is a promise to the stamped Beta circles only (v516), not a statement that Daybook is free.
+
 ### v516: the record of the Beta circles (8 December 2026)
 Mark: Daybook is free for now, but if it grows and no funding comes he may have to charge, and "beta testers will still get it for free". He chose **free for good** for every care circle made **before Daybook is live on both stores**, code or no code. Household admin gains `beta-stamp-check` and `beta-stamp`: each circle's own record (`households/{hid}`, which no app or member can write) gets `betaCircle: true` and `betaCircleAt`. Run on 8 December for the circles there that day; **run it once more on the launch day, then put that day in `BETA_CIRCLES_CLOSE`** in `tools/household_admin.mjs` so a later circle is never stamped. Counts only in the log. The terms say nothing about price or free today (the handover doc's "free for a year, in the terms" was not in the terms); the words for the terms wait for Mark. Both stores have Daybook in review from this day: Apple iOS 1.0 build 50, Google production 47, United Kingdom only on both. Builds 50 and 47 carry v515; `latest.json` says so.
 
