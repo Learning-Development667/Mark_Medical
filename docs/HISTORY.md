@@ -6,6 +6,16 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v523: from Frank's book, the icons; the party popper gone (9 December 2026)
+Mark agreed the icons mock-up ("yes, party hat is a no no"). The party popper was left over from the old Chemo Party Plan name and stood for three different things; the book's point is that a picture on a button should say what the button does.
+- **Treatment tab**: `i-treat`, a calendar with a medical cross (Option A on the mock-up; Option B was a plain calendar).
+- **The care circle row under More**: `i-people`, two people.
+- **Put its dates on my calendar** (the button on a saved plan, `#doc-dates`, and the row in `openTreatDocChoice()`): `i-caladd`, a calendar with a plus.
+- **Call** on Who to contact: `i-phone`, a telephone. The loudspeaker (`i-speaker`) stays on Read it out to me and the Guide's Read the steps aloud, where it means sound.
+- `i-party` is deleted; nothing uses it. A static check found every icon name used has a symbol (the symbols `up`, `down`, `scale` and `star-line` are used by built names or not at all, as before).
+- The Guide retaken (the tab bar is in most frames) and copied to the website.
+- Checked: `t/v523.cjs`, all three previews at 390 light and 320 dark: every `<use>` resolves, no party popper left, the tab 44px or more, no sideways scroll, no page errors. Not tried on an iPhone. The store screenshots sent on 8 December still show the old tab picture; they can be replaced at the next store update.
+
 ### v522: from Frank's book, the hints and the small text; the Guide retaken (8 December 2026)
 The rest of the tidy-up batch Mark asked for ("why add them to the roadmap when we can fix them now").
 - **Hints shortened**: the 44 longest (over about 120 characters, three lines or more on a phone) in `index.html` and `scripts.js`, each rewritten to say the same thing in fewer words, by exact match, one at a time. Not touched: the sign-up line with the terms and privacy links, the consent words, the privacy, terms and About templates, the pack descriptions at set-up, the operator's usage page, and any caution about AI or about a key (the AI lines keep "AI from Anthropic, in the US" and that it can be wrong). One wording put right on the way: the treatment plan photo hint said "Claude, by Anthropic", against the rule that only the privacy page names Claude. 104 hints are still over 90 characters (two to three lines); they read well and were left.

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=522">
+  <link rel="stylesheet" href="styles.css?v=523">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -30,7 +30,10 @@
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
     <symbol id="i-pill" viewBox="0 0 24 24"><rect x="2.5" y="8.5" width="19" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/></symbol>
     <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/><path d="M3 21h18"/></symbol>
-    <symbol id="i-party" viewBox="0 0 24 24"><path d="M5 21l4.2-11.5 6.3 6.3z"/><path d="M9.2 9.5c1 .5 4.2 3.7 5.3 6.3"/><path d="M13 3l.6 2.2M18.5 5.5l-1.6 1.6M21 11l-2.2.6M16 3.5c0 2 1.5 3 3.5 3"/></symbol>
+    <symbol id="i-treat" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M12 12.6v5M9.5 15.1h5"/></symbol>
+    <symbol id="i-caladd" viewBox="0 0 24 24"><path d="M20.5 12V7.5A2.5 2.5 0 0 0 18 5H6a2.5 2.5 0 0 0-2.5 2.5V18A2.5 2.5 0 0 0 6 20.5h6"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M18 15v6M15 18h6"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M2.8 20c0-3.4 2.8-5.8 6.2-5.8s6.2 2.4 6.2 5.8"/><circle cx="17.3" cy="9.3" r="2.5"/><path d="M17 14.3c2.5.2 4.3 2.2 4.3 5.2"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.2 3.5h3.1l1.6 4.2-2.1 1.5a12.5 12.5 0 0 0 6 6l1.5-2.1 4.2 1.6v3.1a2 2 0 0 1-2.2 2A16.8 16.8 0 0 1 4.2 5.7a2 2 0 0 1 2-2.2z"/></symbol>
     <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.3"/><path d="M7 21l3-4"/><path d="M16 21l-2-4-3-3 1-6"/><path d="M6 12l2-3 4-1 3 3 3 1"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
     <symbol id="i-vitals" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.3A4.2 4.2 0 0 1 12 7.7a4.2 4.2 0 0 1 7.5 2.5c0 5.7-7.5 10.3-7.5 10.3z"/><path d="M4.5 12.5h3.2l1.6-3 2.2 6 1.6-3h3.4"/></symbol>
@@ -683,7 +686,7 @@
           <div id="doc-pages" class="pages"></div>
           <pre id="doc-text" class="doctext" hidden></pre>
           <button id="doc-save-file" class="btn btn-tint tint-warm btn-block" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save to my files</button>
-          <button id="doc-dates" class="btn btn-secondary btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-party"/></svg>Put its dates on my calendar</button>
+          <button id="doc-dates" class="btn btn-secondary btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-caladd"/></svg>Put its dates on my calendar</button>
           <button id="doc-edit" class="btn btn-link" type="button">Edit title, date or category</button>
           <p id="doc-auto-hint" class="hint" hidden>Kept up to date by Daybook from your answered questions. To take one off, reopen the question from its "..." menu on Today.</p>
           <div id="doc-explain-block">
@@ -943,7 +946,7 @@
           <h2 class="section-title">Your care circle</h2>
           <div class="menu">
             <button id="more-circle" class="checkin-row menu-row" type="button">
-              <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-party"/></svg>
+              <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-people"/></svg>
               <span class="checkin-main"><span class="checkin-title" id="more-circle-title">Your care circle</span><span class="checkin-sub" id="more-circle-sub">The people who see these records</span></span>
               <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
             </button>
@@ -1270,7 +1273,7 @@
     <nav id="tabs" class="tabs" aria-label="Sections">
       <button class="tab is-active" type="button" data-tab="today"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-sun"/></svg>Today</button>
       <button class="tab" type="button" data-tab="meds"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-pill"/></svg>Meds</button>
-      <button class="tab" type="button" data-tab="chemo"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-party"/></svg>Treatment</button>
+      <button class="tab" type="button" data-tab="chemo"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-treat"/></svg>Treatment</button>
       <button class="tab" type="button" data-tab="exercise"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-walk"/></svg>Exercise</button>
       <button class="tab" type="button" data-tab="vitals"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-list"/></svg>Reports</button>
       <button class="tab" type="button" data-tab="more"><svg class="icon tab-icon" aria-hidden="true"><use href="#i-more"/></svg>More</button>
@@ -1436,6 +1439,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=522"></script>
+  <script type="module" src="scripts.js?v=523"></script>
 </body>
 </html>

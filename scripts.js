@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '522';
+const APP_VERSION = '523';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4910,6 +4910,7 @@ const WHATS_NEW = [
     { tag: 'improved', text: 'Daybook opens sooner on a weak signal: if the network has not answered after a few seconds, it opens from the copy already on your phone and catches up when the signal returns.' },
     { tag: 'new', text: 'Under More, Help and what\'s new, You asked now marks the changes that came from something a person using Daybook told us.' },
     { tag: 'improved', text: 'The smallest labels are a little larger, the line under a figure at the top of Today is never cut short, and many of the grey help lines are shorter and plainer.' },
+    { tag: 'improved', text: 'Clearer pictures on the buttons: the Treatment tab is a calendar with a medical cross, your care circle shows two people, Put its dates on my calendar shows a calendar, and Call shows a telephone.' },
     { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
   { id: '2026-12-07', items: [
@@ -19575,7 +19576,7 @@ function openTreatDocChoice() {
   openSheet('What would you like to do?', h('div', null,
     h('p', { class: 'hint', text: 'With a treatment plan, a schedule or an appointment letter.' }),
     h('div', { class: 'menu' },
-      row('party', 'Put its dates on my calendar', 'Daybook Assistant reads the dates. You check them before any go on.', () => readSessionsPhoto(openSessionsFromPhoto, () => {})),
+      row('caladd', 'Put its dates on my calendar', 'Daybook Assistant reads the dates. You check them before any go on.', () => readSessionsPhoto(openSessionsFromPhoto, () => {})),
       row('doc', 'Keep it here to read', 'Saved under Treatment, to look at again or have explained.', () => openAddDocument('chemo')),
       row('check', 'Both', 'Keep it here, then put its dates on the calendar.', () => openAddDocument('chemo', { thenDates: true }))),
     h('p', { class: 'hint hint-small', text: 'Reading the dates sends the pages to Daybook Assistant (Claude, by Anthropic).' }),
@@ -20582,7 +20583,7 @@ function renderCalls() {
   wrap.replaceChildren(...calls.map((c, i) => {
     const act = c.email
       ? h('a', { class: 'btn btn-primary contact-act', href: 'mailto:' + encodeURIComponent(c.email), 'aria-label': 'Email ' + c.label }, icon('send', 'contact-act-icon'), 'Email')
-      : h('a', { class: 'btn btn-primary contact-act', href: telHref(c.number), 'aria-label': 'Call ' + c.label + (c.ext ? ', ' + extWords(c.ext).toLowerCase() : '') }, icon('speaker', 'contact-act-icon'), 'Call');
+      : h('a', { class: 'btn btn-primary contact-act', href: telHref(c.number), 'aria-label': 'Call ' + c.label + (c.ext ? ', ' + extWords(c.ext).toLowerCase() : '') }, icon('phone', 'contact-act-icon'), 'Call');
     return h('div', { class: 'contact' },
       h('button', { class: 'contact-main', type: 'button', onclick: () => openContactSheet(c, i), 'aria-label': c.label + (c.role ? ', ' + c.role : '') + '. Phone, email, edit' },
         h('span', { class: 'contact-name', text: c.label }),
