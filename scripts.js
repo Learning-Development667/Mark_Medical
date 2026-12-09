@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '524';
+const APP_VERSION = '525';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -216,14 +216,49 @@ function fmtDayNum(s) { return parseDay(s).toLocaleDateString(loc(), { day: 'num
 /* One rule for a temperature's level everywhere (v518): 38.0 or above red, 37.5 to 37.9 amber, under 36.0 amber (until v518 a low
    reading was amber on the entry sheet and the report but green on Today and the timeline). The word goes beside the colour, so the
    level never rests on colour alone. */
-function tempClass(v) { if (v >= 38) return 'is-red'; if (v >= 37.5 || v < 36) return 'is-amber'; return ''; }
-function tempLevel(v) { return v >= 38 ? 'High' : v >= 37.5 ? 'Raised' : v < 36 ? 'Low' : ''; }
+/* ---- Your limits (v525, Mark, 9 December 2026). The figures that turn a reading amber or red. Daybook starts with general guide
+   figures for adults (LIMIT_GUIDE), which are nobody's own: the right limits differ for everybody, and the page says to ask the
+   medical team. A circle can type its team's figures (profile/main.limits: degrees C, bpm, mmHg and %, with who gave them, the
+   tick that they came from the team, who saved them and when); every level in the app, the reports and the summaries reads
+   them through lim(). Only the patient and whoever set the circle up change them, as with the country. Facts, never advice:
+   Daybook still alerts nobody and never says what a reading means. */
+const LIMIT_GUIDE = Object.freeze({
+  temp: Object.freeze({ amber: 37.5, red: 38, low: 36 }),
+  heart: Object.freeze({ amber: 100, red: 120, low: 50 }),
+  bp: Object.freeze({ amberSys: 140, amberDia: 90, redSys: 160, redDia: 100, low: 90 }),
+  oxygen: Object.freeze({ amber: 93, red: 90 })
+});
+let limCache = { from: undefined, value: LIMIT_GUIDE };
+function lim() {
+  const own = state.profile ? state.profile.limits : undefined;
+  if (own === limCache.from) return limCache.value;
+  const out = {};
+  for (const k of Object.keys(LIMIT_GUIDE)) {
+    out[k] = { ...LIMIT_GUIDE[k] };
+    const o = own && typeof own === 'object' ? own[k] : null;
+    if (o && typeof o === 'object') for (const f of Object.keys(out[k])) { const v = Number(o[f]); if (o[f] != null && o[f] !== '' && isFinite(v) && v > 0) out[k][f] = v; }
+  }
+  limCache = { from: own, value: out };
+  return out;
+}
+/* A measure whose figures are the circle's own, not the guide's: its level is then said as "your limit" */
+function limOwn(k) { const L = lim()[k], G = LIMIT_GUIDE[k]; return Object.keys(G).some((f) => L[f] !== G[f]); }
+function tempClass(v) { const L = lim().temp; if (v >= L.red) return 'is-red'; if (v >= L.amber || v < L.low) return 'is-amber'; return ''; }
+function tempLevel(v) { const L = lim().temp; return v >= L.red ? 'High' : v >= L.amber ? 'Raised' : v < L.low ? 'Low' : ''; }
+/* The figure a temperature crossed, for "your limit 37.8" */
+function tempLine(v) { const L = lim().temp; return v >= L.red ? L.red : v >= L.amber ? L.amber : v < L.low ? L.low : null; }
 /* The same for a pulse, a blood pressure and an oxygen reading (v524): [colour, word], one rule shared by the day's list, the
    entry's own view and Trends' tables, which each had the figures written out. A low pulse or a low top number is red here, as
    those two screens always had it. */
-function heartLevel(n) { n = Number(n); return n >= 120 ? ['red', 'high'] : n <= 50 ? ['red', 'low'] : n >= 100 ? ['amber', 'raised'] : ['', '']; }
-function bpLevel(sys, dia) { const s = Number(sys), d = Number(dia); return s >= 160 || d >= 100 ? ['red', 'high'] : s <= 90 ? ['red', 'low'] : s >= 140 || d >= 90 ? ['amber', 'raised'] : ['', '']; }
-function oxygenLevel(n) { n = Number(n); return n <= 90 ? ['red', 'low'] : n <= 93 ? ['amber', 'a little low'] : ['', '']; }
+/* [colour, word, the figure crossed]; the figures are the circle's limits (v525) */
+function heartLevel(n) { n = Number(n); const L = lim().heart; return n >= L.red ? ['red', 'high', L.red] : n <= L.low ? ['red', 'low', L.low] : n >= L.amber ? ['amber', 'raised', L.amber] : ['', '', null]; }
+function bpLevel(sys, dia) {
+  const s = Number(sys), d = Number(dia), L = lim().bp;
+  return s >= L.redSys || d >= L.redDia ? ['red', 'high', L.redSys + '/' + L.redDia] : s <= L.low ? ['red', 'low', L.low] : s >= L.amberSys || d >= L.amberDia ? ['amber', 'raised', L.amberSys + '/' + L.amberDia] : ['', '', null];
+}
+function oxygenLevel(n) { n = Number(n); const L = lim().oxygen; return n <= L.red ? ['red', 'low', L.red + '%'] : n <= L.amber ? ['amber', 'a little low', L.amber + '%'] : ['', '', null]; }
+/* ", raised (your limit 100)": the word, and the figure when it is the circle's own */
+function levelSaid(lvl, key) { return lvl[1] ? ', ' + lvl[1] + (limOwn(key) && lvl[2] != null ? ' (your limit ' + lvl[2] + ')' : '') : ''; }
 /* The level a row in the day's list carries, if any (v524, from the book: colour in the list meant the kind of entry, so a
    normal pulse in crimson looked worse than a raised temperature in soft amber). Now a row is plain unless its reading is
    raised or high, the colour means the same as on the tiles and reports, and the word is in the title. Readings and scores
@@ -239,11 +274,11 @@ function entryLevel(e) {
    anything under 37.5 read "Normal range" in green and 37.5 read "Keep an eye on it") */
 /* The alert card is the chemo team's, so it is named only with the Cancer treatment pack on (v145) */
 function tempWord(v) {
-  const card = packOn('cancer');
-  if (v >= 38) return 'High, ' + tempNum(38) + ' or above.' + (card ? ' Follow your alert card.' : '');
-  if (v >= 37.5) return 'Raised, ' + tempBand() + '.' + (card ? ' Check your alert card for when to call.' : '');
-  if (v < 36) return 'Low, under ' + tempNum(36) + '.' + (card ? ' Check your alert card.' : '');
-  return 'Under ' + tempNum(37.5) + '.';
+  const card = packOn('cancer'), L = lim().temp, yours = limOwn('temp') ? ' (your limits)' : '';
+  if (v >= L.red) return 'High, ' + tempNum(L.red) + ' or above' + yours + '.' + (card ? ' Follow your alert card.' : '');
+  if (v >= L.amber) return 'Raised, ' + tempBand() + yours + '.' + (card ? ' Check your alert card for when to call.' : '');
+  if (v < L.low) return 'Low, under ' + tempNum(L.low) + yours + '.' + (card ? ' Check your alert card.' : '');
+  return 'Under ' + tempNum(L.amber) + '.';
 }
 
 /* Weight is stored and reported in kg everywhere: the timeline, Notes for the team, its PDF, the copied
@@ -260,7 +295,7 @@ function setWeightPref(u) { try { localStorage.setItem(WEIGHT_PREF_KEY, u); } ca
 const cToF = (c) => Number(c) * 9 / 5 + 32;
 function tempNum(c) { return (isUS() ? cToF(c) : Number(c)).toFixed(1); } // the figure alone
 function tempUnit() { return isUS() ? '\u00B0F' : '\u00B0C'; }
-function tempBand() { return isUS() ? '99.5 to 100.3' : '37.5 to 37.9'; } // the raised band, to one decimal place in each unit
+function tempBand() { const L = lim().temp; return tempNum(L.amber) + ' to ' + (Number(tempNum(L.red)) - 0.1).toFixed(1); } // the raised band, to one decimal place in each unit (37.5 to 37.9, or 99.5 to 100.3)
 function weightUnit() { return isUS() ? 'lb' : 'kg'; }
 function weightNum(kg) { return isUS() ? Number(kg) / KG_PER_LB : Number(kg); } // a weight, or a change in weight, in the circle's unit
 function fmtKg(kg) { return weightNum(kg).toFixed(1) + ' ' + weightUnit(); }
@@ -4534,7 +4569,7 @@ function renderToday() {
 function entryTitle(e) {
   switch (e.type) {
     case 'med': return [h('span', { text: e.medName || 'Medicine' }), e.hospital ? h('span', { class: 'pill pill-hosp', text: 'Given in hospital' }) : null];
-    case 'temp': return [h('span', { class: 'val ' + tempClass(e.value), text: fmtTemp(e.value) }), tempLevel(e.value) ? h('span', { text: ', ' + tempLevel(e.value).toLowerCase() }) : null];
+    case 'temp': return [h('span', { class: 'val ' + tempClass(e.value), text: fmtTemp(e.value) }), tempLevel(e.value) ? h('span', { text: ', ' + tempLevel(e.value).toLowerCase() + (limOwn('temp') ? ' (your limit ' + tempNum(tempLine(e.value)) + ')' : '') }) : null];
     case 'drink': return [h('span', { text: e.note || 'Drink' }), e.value ? h('span', { class: 'val', text: '  ' + fmtVol(e.value) }) : null];
     case 'food': return [h('span', { text: e.note || 'Food' })];
     case 'sleep': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: ' asleep' })];
@@ -4560,10 +4595,10 @@ function entryTitle(e) {
     case 'weight': return [h('span', { class: 'val', text: fmtKg(e.value) })];
     case 'vitals': {
       const parts = [];
-      const said = (text, lvl) => text + (lvl[1] ? ', ' + lvl[1] : ''); // the level in words beside the figure, as the temperature has (v524)
-      if (e.heartRate) parts.push(said(Math.round(e.heartRate) + ' bpm', heartLevel(e.heartRate)));
-      if (e.systolic && e.diastolic) parts.push(said(Math.round(e.systolic) + '/' + Math.round(e.diastolic), bpLevel(e.systolic, e.diastolic)));
-      if (e.oxygen) parts.push(said(Math.round(e.oxygen) + '% O2', oxygenLevel(e.oxygen)));
+      /* the level in words beside the figure, as the temperature has (v524), with the circle's own figure (v525) */
+      if (e.heartRate) parts.push(Math.round(e.heartRate) + ' bpm' + levelSaid(heartLevel(e.heartRate), 'heart'));
+      if (e.systolic && e.diastolic) parts.push(Math.round(e.systolic) + '/' + Math.round(e.diastolic) + levelSaid(bpLevel(e.systolic, e.diastolic), 'bp'));
+      if (e.oxygen) parts.push(Math.round(e.oxygen) + '% O2' + levelSaid(oxygenLevel(e.oxygen), 'oxygen'));
       if (e.peakFlow) parts.push('peak flow ' + Math.round(e.peakFlow));
       return [h('span', { class: 'val', text: parts.join('  ·  ') || 'Vitals' })];
     }
@@ -4728,13 +4763,13 @@ const ENTRY_SHEET_TITLES = { call: 'Call', result: 'Result', temp: 'Temperature'
 /* One line per reading for the entry view, coloured with the same levels as Trends' tables */
 function readingRows(e) {
   /* [name, figure, colour, the level in words]: the word goes beside the figure, so the level never rests on colour alone (v524) */
-  if (e.type === 'temp') return [['Temperature', fmtTemp(e.value), tempClass(e.value) === 'is-red' ? 'red' : tempClass(e.value) === 'is-amber' ? 'amber' : null, tempLevel(e.value).toLowerCase()]];
+  if (e.type === 'temp') return [['Temperature', fmtTemp(e.value), tempClass(e.value) === 'is-red' ? 'red' : tempClass(e.value) === 'is-amber' ? 'amber' : null, tempLevel(e.value).toLowerCase() + (tempLevel(e.value) && limOwn('temp') ? ' (your limit ' + tempNum(tempLine(e.value)) + ')' : '')]];
   if (e.type !== 'vitals') return [];
   const rows = [];
-  const row = (name, text, lvl) => rows.push([name, text, lvl[0] || null, lvl[1]]);
-  if (e.heartRate) row('Heart rate', Math.round(e.heartRate) + ' bpm', heartLevel(e.heartRate));
-  if (e.systolic && e.diastolic) row('Blood pressure', Math.round(e.systolic) + '/' + Math.round(e.diastolic) + ' mmHg', bpLevel(e.systolic, e.diastolic));
-  if (e.oxygen) row('Oxygen', Math.round(e.oxygen) + '%', oxygenLevel(e.oxygen));
+  const row = (name, text, lvl, key) => rows.push([name, text, lvl[0] || null, levelSaid(lvl, key).replace(/^, /, '')]);
+  if (e.heartRate) row('Heart rate', Math.round(e.heartRate) + ' bpm', heartLevel(e.heartRate), 'heart');
+  if (e.systolic && e.diastolic) row('Blood pressure', Math.round(e.systolic) + '/' + Math.round(e.diastolic) + ' mmHg', bpLevel(e.systolic, e.diastolic), 'bp');
+  if (e.oxygen) row('Oxygen', Math.round(e.oxygen) + '%', oxygenLevel(e.oxygen), 'oxygen');
   if (e.peakFlow) rows.push(['Peak flow', Math.round(e.peakFlow) + ' L/min', null]);
   return rows;
 }
@@ -4749,7 +4784,7 @@ function renderTiles() {
   if (temps.length) {
     const t = temps[0];
     countTo($('tile-temp-value'), Number(tempNum(t.value)), { decimals: 1, unit: tempUnit() });
-    $('tile-temp-sub').textContent = (tempLevel(t.value) ? tempLevel(t.value) + ', ' : '') + 'at ' + fmtTime(entryDate(t));
+    $('tile-temp-sub').textContent = (tempLevel(t.value) ? tempLevel(t.value) + (limOwn('temp') ? ' for your limit of ' + tempNum(tempLine(t.value)) : '') + ', ' : '') + 'at ' + fmtTime(entryDate(t));
     const c = tempClass(t.value);
     tileT.classList.add(c || 'is-green');
   } else {
@@ -4932,6 +4967,7 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Under More, Help and what\'s new, You asked now marks the changes that came from something a person using Daybook told us.' },
     { tag: 'improved', text: 'The smallest labels are a little larger, the line under a figure at the top of Today is never cut short, and many of the grey help lines are shorter and plainer.' },
     { tag: 'improved', text: 'In the list of the day on Today, a row is coloured only when its reading is raised or high: amber or red, with the word beside the figure. Everything else is plain, so colour no longer means the kind of entry, which stays on the thin line at the left.' },
+    { tag: 'improved', text: 'If you belong to more than one care circle, the line under the header saying whose circle you are in has gone. Your name button at the top right shows it, and opens your care circles.' },
     { tag: 'improved', text: 'Clearer pictures on the buttons: the Treatment tab is a calendar with a medical cross, your care circle shows two people, Put its dates on my calendar shows a calendar, and Call shows a telephone.' },
     { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
@@ -6831,7 +6867,7 @@ function openAdd(type, editEntry, preset) {
       const v = r.value;
       tHint.textContent = v == null || isNaN(v) ? 'Leave blank if not taken.' + (lastT ? ' Last: ' + fmtTemp(lastT.value) + ', ' + whenLabel(lastT) + '.' : '')
         : (r.fromF != null ? r.fromF + ' \u00B0F is ' + fmtTemp(v) + '. ' : r.fromC != null ? r.fromC + ' \u00B0C is ' + fmtTemp(v) + '. ' : '') + tempWord(v);
-      tHint.style.color = v == null || isNaN(v) ? '' : v >= 38 ? 'var(--red)' : v >= 37.5 || v < 36 ? 'var(--amber)' : '';
+      tHint.style.color = v == null || isNaN(v) ? '' : tempClass(v) === 'is-red' ? 'var(--red)' : tempClass(v) ? 'var(--amber)' : '';
     };
     const tStep = (n) => {
       const base = readNum(temp).value;
@@ -9840,8 +9876,8 @@ $('notes-record').addEventListener('click', openAppointmentSheet);
 /* ---------- The two-page Notes for the team (since v117) ---------- */
 /* Mark's brief of 5 October 2026 and the approved design: two A4 pages a patient hands to the
    nurse or doctor. report.js draws it (lazily imported); everything it shows is worked out here,
-   from the readings, the questions and the notes, never typed in. Thresholds are the app's own
-   (the same as the Summary): temperature 37.5 amber and 38.0 red, heart rate 100 and 120, blood
+   from the readings, the questions and the notes, never typed in. Thresholds are the circle's limits (lim(), v525), by
+   default Daybook's general guide figures (the same as the Summary): temperature 37.5 amber and 38.0 red, heart rate 100 and 120, blood
    pressure 140/90 amber and 160/100 red, oxygen 93 and 90, pain 5 amber and 7 red, nights under
    5 hours, protein under target, low-mood days. With Daybook Assistant (one tap, "Summarise with
    Daybook Assistant") the week cards, the latest-symptom banner and the tidied question wording
@@ -9942,12 +9978,13 @@ function twoPageCharts(entries, days) {
   const vals = (d) => d.filter((v) => v != null);
   const charts = [];
 
+  const LT = lim().temp, LH = lim().heart, LB = lim().bp, LO = lim().oxygen; // the circle's limits (v525)
   const temp = by((e) => e.type === 'temp' && Number(e.value) > 0).map((l) => maxOf(l, (e) => Number(e.value)));
   const tv = vals(temp), tPeak = tv.length ? Math.max(...tv) : null;
-  charts.push({ key: 'temp', title: 'Temperature (' + tempUnit() + ')', stat: tPeak == null ? 'No readings' : 'Peak ' + fmtTemp(tPeak), tone: tPeak == null ? '' : toneOf(tPeak >= 38, tPeak >= 37.5),
+  charts.push({ key: 'temp', title: 'Temperature (' + tempUnit() + ')', stat: tPeak == null ? 'No readings' : 'Peak ' + fmtTemp(tPeak), tone: tPeak == null ? '' : toneOf(tPeak >= LT.red, tPeak >= LT.amber),
     min: Math.min(35, ...tv.map(Math.floor)), max: Math.max(41, ...tv.map(Math.ceil)), ticks: [36, 38, 40],
-    bands: [{ from: 37.5, to: 38, c: amber }, { from: 38, to: 45, c: red }], series: [{ d: temp, c: ink }],
-    legend: [{ c: 'amber', t: 'Raised, ' + tempBand() }, { c: 'red', t: 'High, ' + tempNum(38) + ' or above' }] });
+    bands: [{ from: LT.amber, to: LT.red, c: amber }, { from: LT.red, to: 45, c: red }], series: [{ d: temp, c: ink }],
+    legend: [{ c: 'amber', t: 'Raised, ' + tempBand() }, { c: 'red', t: 'High, ' + tempNum(LT.red) + ' or above' }] });
 
   const hr = by((e) => e.type === 'vitals' && Number(e.heartRate) > 0).map((l) => maxOf(l, (e) => Number(e.heartRate)));
   const hv = vals(hr), hPeak = hv.length ? Math.max(...hv) : null;
@@ -9957,31 +9994,31 @@ function twoPageCharts(entries, days) {
   const rv = vals(rest);
   const hStat = [hPeak == null ? (rv.length ? '' : 'No readings') : 'Peak ' + Math.round(hPeak) + ' bpm', rv.length ? 'resting ' + (Math.min(...rv) === Math.max(...rv) ? Math.min(...rv) : Math.min(...rv) + ' to ' + Math.max(...rv)) + ' (Apple Health)' : ''].filter(Boolean).join(', ');
   const hAll = [...hv, ...rv];
-  charts.push({ key: 'heart', title: 'Heart rate (bpm)', stat: capFirst(hStat), tone: hPeak == null ? '' : toneOf(hPeak >= 120, hPeak >= 100 || Math.min(...hv) <= 50),
-    min: Math.min(40, ...hAll.map((v) => Math.floor(v / 10) * 10 - 10)), max: Math.max(140, ...hAll.map((v) => Math.ceil(v / 10) * 10 + 10)), ticks: [60, 100, 120],
-    bands: [{ from: 100, to: 120, c: amber }, { from: 120, to: 300, c: red }], series: [{ d: hr, c: ink }, ...(rv.length ? [{ d: rest, c: teal, dash: true }] : [])],
-    legend: [{ c: 'amber', t: '100 to 119' }, { c: 'red', t: '120 or over' }, ...(rv.length ? [{ c: teal, t: 'Resting, from ' + healthName() }] : [])] });
+  charts.push({ key: 'heart', title: 'Heart rate (bpm)', stat: capFirst(hStat), tone: hPeak == null ? '' : toneOf(hPeak >= LH.red, hPeak >= LH.amber || Math.min(...hv) <= LH.low),
+    min: Math.min(40, ...hAll.map((v) => Math.floor(v / 10) * 10 - 10)), max: Math.max(140, ...hAll.map((v) => Math.ceil(v / 10) * 10 + 10)), ticks: [...new Set([60, LH.amber, LH.red])].sort((a, b) => a - b),
+    bands: [{ from: LH.amber, to: LH.red, c: amber }, { from: LH.red, to: 300, c: red }], series: [{ d: hr, c: ink }, ...(rv.length ? [{ d: rest, c: teal, dash: true }] : [])],
+    legend: [{ c: 'amber', t: LH.amber + ' to ' + (LH.red - 1) }, { c: 'red', t: LH.red + ' or over' }, ...(rv.length ? [{ c: teal, t: 'Resting, from ' + healthName() }] : [])] });
 
   /* Blood pressure: each day's reading with the highest systolic, so the pair stays together */
   const bpDay = by((e) => e.type === 'vitals' && Number(e.systolic) > 0 && Number(e.diastolic) > 0).map((l) => (l.length ? l.reduce((a, b) => (Number(b.systolic) > Number(a.systolic) ? b : a)) : null));
   const bpAll = bpSittings(entries.filter((e) => e.type === 'vitals' && Number(e.systolic) > 0 && Number(e.diastolic) > 0));
-  const bpRed = bpAll.filter((e) => e.systolic >= 160 || e.diastolic >= 100), bpAmber = bpAll.filter((e) => e.systolic >= 140 || e.diastolic >= 90);
+  const bpRed = bpAll.filter((e) => e.systolic >= LB.redSys || e.diastolic >= LB.redDia), bpAmber = bpAll.filter((e) => e.systolic >= LB.amberSys || e.diastolic >= LB.amberDia);
   const sysV = bpAll.map((e) => Number(e.systolic)), diaV = bpAll.map((e) => Number(e.diastolic));
   const hiBp = bpAll.length ? bpAll.reduce((a, b) => (Number(b.systolic) > Number(a.systolic) ? b : a)) : null;
   charts.push({ key: 'bp', title: 'Blood pressure (mmHg)',
-    stat: !bpAll.length ? 'No readings' : bpRed.length ? bpWord(bpAll, bpRed.length) + ' over 160/100' : bpAmber.length ? bpWord(bpAll, bpAmber.length) + ' over 140/90' : 'Highest ' + Math.round(hiBp.systolic) + '/' + Math.round(hiBp.diastolic),
-    tone: !bpAll.length ? '' : toneOf(bpRed.length, bpAmber.length || sysV.some((v) => v <= 90)),
+    stat: !bpAll.length ? 'No readings' : bpRed.length ? bpWord(bpAll, bpRed.length) + ' over ' + LB.redSys + '/' + LB.redDia : bpAmber.length ? bpWord(bpAll, bpAmber.length) + ' over ' + LB.amberSys + '/' + LB.amberDia : 'Highest ' + Math.round(hiBp.systolic) + '/' + Math.round(hiBp.diastolic),
+    tone: !bpAll.length ? '' : toneOf(bpRed.length, bpAmber.length || sysV.some((v) => v <= LB.low)),
     min: Math.min(60, ...diaV.map((v) => Math.floor(v / 20) * 20 - 20)), max: Math.max(180, ...sysV.map((v) => Math.ceil(v / 20) * 20 + 20)), ticks: [80, 120, 160],
-    bands: [{ from: 140, to: 160, c: amber }, { from: 160, to: 300, c: red }],
+    bands: [{ from: LB.amberSys, to: LB.redSys, c: amber }, { from: LB.redSys, to: 300, c: red }],
     series: [{ d: bpDay.map((e) => (e ? Number(e.systolic) : null)), c: ink }, { d: bpDay.map((e) => (e ? Number(e.diastolic) : null)), c: teal }],
-    legend: [{ c: ink, t: 'Top number', line: true }, { c: teal, t: 'Bottom number', line: true }, { c: 'amber', t: 'Top 140 to 159' }, { c: 'red', t: '160 or over' }] });
+    legend: [{ c: ink, t: 'Top number', line: true }, { c: teal, t: 'Bottom number', line: true }, { c: 'amber', t: 'Top ' + LB.amberSys + ' to ' + (LB.redSys - 1) }, { c: 'red', t: LB.redSys + ' or over' }] });
 
   const ox = by((e) => e.type === 'vitals' && Number(e.oxygen) > 0).map((l) => minOf(l, (e) => Number(e.oxygen)));
   const ov = vals(ox), oLow = ov.length ? Math.min(...ov) : null;
-  charts.push({ key: 'oxygen', title: 'Oxygen (%)', stat: oLow == null ? 'No readings' : 'Low ' + Math.round(oLow) + '%', tone: oLow == null ? '' : toneOf(oLow <= 90, oLow <= 93),
+  charts.push({ key: 'oxygen', title: 'Oxygen (%)', stat: oLow == null ? 'No readings' : 'Low ' + Math.round(oLow) + '%', tone: oLow == null ? '' : toneOf(oLow <= LO.red, oLow <= LO.amber),
     min: Math.min(85, ...ov.map((v) => Math.floor(v / 5) * 5 - 5)), max: 100, ticks: [90, 95, 100],
-    bands: [{ from: 90, to: 93, c: amber }, { from: 0, to: 90, c: red }], series: [{ d: ox, c: ink }],
-    legend: [{ c: 'amber', t: '91 to 93' }, { c: 'red', t: '90 or under' }] });
+    bands: [{ from: LO.red, to: LO.amber, c: amber }, { from: 0, to: LO.red, c: red }], series: [{ d: ox, c: ink }],
+    legend: [{ c: 'amber', t: (LO.red + 1) + ' to ' + LO.amber }, { c: 'red', t: LO.red + ' or under' }] });
 
   /* Weight: the day's last reading; the axis follows the period's own lowest and highest, with room */
   const wt = by((e) => e.type === 'weight' && Number(e.value) > 0).map((l) => (l.length ? Number(l.slice().sort((a, b) => entryDate(a) - entryDate(b)).pop().value) : null));
@@ -10098,12 +10135,13 @@ function twoPageTiles(entries, from, to, f) {
   const nRead = (n, w = 'reading') => 'Average of ' + plural(n, w) + '.';
   const none = (k, what) => ({ k, v: 'None', note: 'No ' + what + ' in this period.', tone: '' });
   const tiles = [];
+  const LT = lim().temp, LH = lim().heart, LB = lim().bp, LO = lim().oxygen; // the circle's limits (v525)
   const temps = entries.filter((e) => e.type === 'temp' && Number(e.value) > 0).map((e) => Number(e.value));
   if (!temps.length) tiles.push(none('Temperature', 'readings'));
-  else { const a = r1(avg(temps)); tiles.push({ k: 'Temperature', v: tempNum(a), unit: tempUnit() + ' average', note: nRead(temps.length), tone: toneOf(a >= 38, a >= 37.5 || a < 36) }); }
+  else { const a = r1(avg(temps)); tiles.push({ k: 'Temperature', v: tempNum(a), unit: tempUnit() + ' average', note: nRead(temps.length), tone: toneOf(a >= LT.red, a >= LT.amber || a < LT.low) }); }
   const hrs = entries.filter((e) => e.type === 'vitals' && Number(e.heartRate) > 0).map((e) => Number(e.heartRate));
   if (!hrs.length) tiles.push(none('Heart rate', 'readings'));
-  else { const a = Math.round(avg(hrs)); tiles.push({ k: 'Heart rate', v: String(a), unit: 'bpm average', note: nRead(hrs.length), tone: toneOf(a >= 120, a >= 100 || a <= 50) }); }
+  else { const a = Math.round(avg(hrs)); tiles.push({ k: 'Heart rate', v: String(a), unit: 'bpm average', note: nRead(hrs.length), tone: toneOf(a >= LH.red, a >= LH.amber || a <= LH.low) }); }
   const bps = f.bpAll;
   if (!bps.length) tiles.push(none('Blood pressure', 'readings'));
   else {
@@ -10111,14 +10149,14 @@ function twoPageTiles(entries, from, to, f) {
     /* the average, coloured by it, with any very high or very low reading named (v277, Mark) */
     const bpText = (e) => Math.round(e.systolic) + '/' + Math.round(e.diastolic) + ' on ' + rDay(e.day);
     const byTime = bps.slice().sort((a, b) => entryDate(a) - entryDate(b));
-    const vHigh = byTime.filter((e) => e.systolic >= 160 || e.diastolic >= 100), vLow = byTime.filter((e) => e.systolic <= 90);
+    const vHigh = byTime.filter((e) => e.systolic >= LB.redSys || e.diastolic >= LB.redDia), vLow = byTime.filter((e) => e.systolic <= LB.low);
     const named = (list) => list.slice(0, 3).map(bpText).join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
     const extra = [vHigh.length ? 'Very high: ' + named(vHigh) + '.' : '', vLow.length ? 'Very low: ' + named(vLow) + '.' : ''].filter(Boolean).join(' ');
-    tiles.push({ k: 'Blood pressure', v: sy + '/' + di, unit: 'average', note: (bps.some((x) => x.n > 1) ? 'Average of ' + plural(bps.length, 'sitting') + ' (readings a few minutes apart count as one).' : nRead(bps.length)) + (extra ? ' ' + extra : ''), tone: toneOf(sy >= 160 || di >= 100, sy >= 140 || di >= 90 || sy <= 90) });
+    tiles.push({ k: 'Blood pressure', v: sy + '/' + di, unit: 'average', note: (bps.some((x) => x.n > 1) ? 'Average of ' + plural(bps.length, 'sitting') + ' (readings a few minutes apart count as one).' : nRead(bps.length)) + (extra ? ' ' + extra : ''), tone: toneOf(sy >= LB.redSys || di >= LB.redDia, sy >= LB.amberSys || di >= LB.amberDia || sy <= LB.low) });
   }
   const oxs = entries.filter((e) => e.type === 'vitals' && Number(e.oxygen) > 0).map((e) => Number(e.oxygen));
   if (!oxs.length) tiles.push(none('Oxygen', 'readings'));
-  else { const a = Math.round(avg(oxs)); tiles.push({ k: 'Oxygen', v: String(a), unit: '% average', note: nRead(oxs.length), tone: toneOf(a <= 90, a <= 93) }); }
+  else { const a = Math.round(avg(oxs)); tiles.push({ k: 'Oxygen', v: String(a), unit: '% average', note: nRead(oxs.length), tone: toneOf(a <= LO.red, a <= LO.amber) }); }
   /* Pain: the average of each day's score; amber from 4 (the NHS scale's moderate, v243), red from 7 */
   if (f.pAvg == null) tiles.push(none('Pain', 'pain scores'));
   else { const a = r1(f.pAvg); tiles.push({ k: 'Pain', v: String(a), unit: '/10 average', note: 'Average of ' + plural(f.pDays || 0, 'day') + ' scored.', tone: toneOf(a >= 7, a >= 4) }); }
@@ -10218,12 +10256,13 @@ function alertReasons(inWeek) {
   const why = new Map();
   const note = (day, text) => { if (!why.has(day)) why.set(day, []); if (!why.get(day).includes(text)) why.get(day).push(text); };
   const worstPain = new Map();
+  const L = lim(); // the circle's limits (v525)
   inWeek.slice().sort((x, y) => entryDate(x) - entryDate(y)).forEach((e) => {
-    if (e.type === 'temp' && Number(e.value) >= 38) note(e.day, 'Temperature ' + Number(e.value).toFixed(1) + ' °C');
+    if (e.type === 'temp' && Number(e.value) >= L.temp.red) note(e.day, 'Temperature ' + Number(e.value).toFixed(1) + ' °C');
     if (e.type === 'vitals') {
-      if (Number(e.heartRate) >= 120) note(e.day, 'heart rate ' + Math.round(e.heartRate));
-      if (Number(e.systolic) >= 160 || Number(e.diastolic) >= 100) note(e.day, 'blood pressure ' + Math.round(e.systolic) + '/' + Math.round(e.diastolic));
-      if (Number(e.oxygen) > 0 && Number(e.oxygen) <= 90) note(e.day, 'oxygen ' + Math.round(e.oxygen) + '%');
+      if (Number(e.heartRate) >= L.heart.red) note(e.day, 'heart rate ' + Math.round(e.heartRate));
+      if (Number(e.systolic) >= L.bp.redSys || Number(e.diastolic) >= L.bp.redDia) note(e.day, 'blood pressure ' + Math.round(e.systolic) + '/' + Math.round(e.diastolic));
+      if (Number(e.oxygen) > 0 && Number(e.oxygen) <= L.oxygen.red) note(e.day, 'oxygen ' + Math.round(e.oxygen) + '%');
     }
     if (e.type === 'med' && e.hospital) note(e.day, 'given in hospital: ' + medListName(e.medName));
     /* v333: a symptom says where it came from, so a score never sits in the Logged line without context (Mark: "no context") */
@@ -11188,8 +11227,8 @@ const LEVEL_RANK = { red: 0, amber: 1, teal: 2, green: 3 };
    worth checking or mentioning get a line of their own, with a trend where
    the period is long enough to compare its second half with its first; the
    topics with nothing of concern share one line, and the when-needed
-   medicines share another. Thresholds are unchanged from the old flag list
-   (temp 37.5/38.0, heart rate 100/120 or 50 and under, BP 140/90 and
+   medicines share another. Thresholds are the circle's limits (lim(), v525), by default
+   the old flag list's (temp 37.5/38.0, heart rate 100/120 or 50 and under, BP 140/90 and
    160/100 or systolic 90 and under, oxygen 93/90 and under, pain 5/7,
    sickness 6, appetite and energy 3 and under, short nights under 5 h,
    weight down 2 kg (red at 4), days under 1 L, days with nothing eaten,
@@ -11233,26 +11272,27 @@ function summaryRows(entries, from, to) {
     return { word: (higherIsWorse ? d > 0 : d < 0) ? 'worse' : 'better', a: avg(a), b: avg(b) };
   };
 
+  const LT = lim().temp, LH = lim().heart, LB = lim().bp, LO = lim().oxygen; // the circle's limits (v525)
   const temps = entries.filter((e) => e.type === 'temp' && Number(e.value) > 0);
   if (temps.length) {
     const hi = maxBy(temps, (e) => Number(e.value));
     const tDays = daysWith((e) => e.type === 'temp');
-    const highDays = daysWith((e) => e.type === 'temp' && Number(e.value) >= 38);
-    const raisedDays = daysWith((e) => e.type === 'temp' && Number(e.value) >= 37.5);
+    const highDays = daysWith((e) => e.type === 'temp' && Number(e.value) >= LT.red);
+    const raisedDays = daysWith((e) => e.type === 'temp' && Number(e.value) >= LT.amber);
     const peak = `peaking at ${fmtTemp(hi.value)} on ${when(hi)}`;
-    if (highDays) push('red', 'Temperature', `High temperature (${tempNum(38)} or over) on ${plural(highDays, 'day')} of the ${tDays} with a reading, ${peak}.`, null, `High temperature on ${plural(highDays, 'day')}, up to ${fmtTemp(hi.value)}`);
-    else if (raisedDays) push('amber', 'Temperature', `Temperature raised (${tempBand()}) on ${raisedDays} of the ${tDays} days with a reading, ${peak}, never reaching ${tempNum(38)}.`, raisedDays === 1 ? `temperature ${fmtTemp(hi.value)} on ${when(hi)}` : null, `Raised temperature on ${plural(raisedDays, 'day')}, up to ${fmtTemp(hi.value)}`);
+    if (highDays) push('red', 'Temperature', `High temperature (${tempNum(LT.red)} or over) on ${plural(highDays, 'day')} of the ${tDays} with a reading, ${peak}.`, null, `High temperature on ${plural(highDays, 'day')}, up to ${fmtTemp(hi.value)}`);
+    else if (raisedDays) push('amber', 'Temperature', `Temperature raised (${tempBand()}) on ${raisedDays} of the ${tDays} days with a reading, ${peak}, never reaching ${tempNum(LT.red)}.`, raisedDays === 1 ? `temperature ${fmtTemp(hi.value)} on ${when(hi)}` : null, `Raised temperature on ${plural(raisedDays, 'day')}, up to ${fmtTemp(hi.value)}`);
     else fine.push(`temperature (highest ${fmtTemp(hi.value)})`);
   }
 
   const hrs = entries.filter((e) => e.type === 'vitals' && Number(e.heartRate) > 0);
   if (hrs.length) {
     const hi = maxBy(hrs, (e) => Number(e.heartRate)), lo = minBy(hrs, (e) => Number(e.heartRate));
-    const fast = hrs.filter((e) => e.heartRate >= 120).length, high = hrs.filter((e) => e.heartRate >= 100).length, slow = hrs.filter((e) => e.heartRate <= 50).length;
+    const fast = hrs.filter((e) => e.heartRate >= LH.red).length, high = hrs.filter((e) => e.heartRate >= LH.amber).length, slow = hrs.filter((e) => e.heartRate <= LH.low).length;
     const range = `readings ranged ${Math.round(lo.heartRate)} to ${Math.round(hi.heartRate)} bpm`;
-    if (fast) push('red', 'Heart rate', `Heart rate 120 or over on ${plural(fast, 'reading')} of ${hrs.length}, highest ${Math.round(hi.heartRate)} on ${when(hi)}; ${range}.`, null, `Heart rate 120 or over ${times(fast)}, up to ${Math.round(hi.heartRate)} bpm`);
-    else if (high) push('amber', 'Heart rate', `Heart rate over 100 on ${plural(high, 'reading')} of ${hrs.length}, highest ${Math.round(hi.heartRate)} on ${when(hi)}; ${range}.`, high === 1 ? `heart rate ${Math.round(hi.heartRate)} bpm on ${when(hi)}` : null, `Heart rate over 100 ${times(high)}, up to ${Math.round(hi.heartRate)} bpm`);
-    else if (slow) push('amber', 'Heart rate', `Heart rate 50 or under on ${plural(slow, 'reading')} of ${hrs.length}, lowest ${Math.round(lo.heartRate)} on ${when(lo)}; ${range}.`, slow === 1 ? `heart rate ${Math.round(lo.heartRate)} bpm on ${when(lo)}` : null, `Heart rate 50 or under ${times(slow)}, down to ${Math.round(lo.heartRate)} bpm`);
+    if (fast) push('red', 'Heart rate', `Heart rate ${LH.red} or over on ${plural(fast, 'reading')} of ${hrs.length}, highest ${Math.round(hi.heartRate)} on ${when(hi)}; ${range}.`, null, `Heart rate ${LH.red} or over ${times(fast)}, up to ${Math.round(hi.heartRate)} bpm`);
+    else if (high) push('amber', 'Heart rate', `Heart rate over ${LH.amber} on ${plural(high, 'reading')} of ${hrs.length}, highest ${Math.round(hi.heartRate)} on ${when(hi)}; ${range}.`, high === 1 ? `heart rate ${Math.round(hi.heartRate)} bpm on ${when(hi)}` : null, `Heart rate over ${LH.amber} ${times(high)}, up to ${Math.round(hi.heartRate)} bpm`);
+    else if (slow) push('amber', 'Heart rate', `Heart rate ${LH.low} or under on ${plural(slow, 'reading')} of ${hrs.length}, lowest ${Math.round(lo.heartRate)} on ${when(lo)}; ${range}.`, slow === 1 ? `heart rate ${Math.round(lo.heartRate)} bpm on ${when(lo)}` : null, `Heart rate ${LH.low} or under ${times(slow)}, down to ${Math.round(lo.heartRate)} bpm`);
     else fine.push(`heart rate (${Math.round(lo.heartRate)} to ${Math.round(hi.heartRate)} bpm)`);
   }
 
@@ -11263,13 +11303,13 @@ function summaryRows(entries, from, to) {
     const paired = bps.some((x) => x.n > 1), plural_ = (n, w) => bpWord(bps, n, w);
     const meanBp = `${Math.round(avg(bps.map((e) => Number(e.systolic))))}/${Math.round(avg(bps.map((e) => Number(e.diastolic))))}`;
     const range = `${paired ? 'sittings (readings a few minutes apart averaged as one)' : 'readings'} ranged ${bp(lo)} to ${bp(hi)}, averaging ${meanBp}`;
-    const red = bps.filter((e) => e.systolic >= 160 || e.diastolic >= 100);
-    const amber = bps.filter((e) => e.systolic >= 140 || e.diastolic >= 90);
-    const low = bps.filter((e) => e.systolic <= 90);
+    const red = bps.filter((e) => e.systolic >= LB.redSys || e.diastolic >= LB.redDia);
+    const amber = bps.filter((e) => e.systolic >= LB.amberSys || e.diastolic >= LB.amberDia);
+    const low = bps.filter((e) => e.systolic <= LB.low);
     /* The reading that crossed its line by the most, whichever number did the crossing */
-    const worstOf = (list) => maxBy(list, (e) => Math.max(e.systolic - 140, (e.diastolic - 90) * 2));
-    if (red.length) { const w = worstOf(red); push('red', 'Blood pressure', `Blood pressure ${bp(w)} on ${when(w)}${red.length > 1 ? ', and over the 160/100 line on ' + plural_(red.length, 'reading') + ' in all' : ''}; ${range}.`, null, `Blood pressure over 160/100 ${times(red.length)}${red.length <= 3 ? ': ' + red.slice().sort((a, b) => entryDate(a) - entryDate(b)).map(bp).join(', ') : ', highest systolic ' + bp(hi)}`); }
-    else if (amber.length) { const w = worstOf(amber); push('amber', 'Blood pressure', `Blood pressure over the 140/90 line on ${plural_(amber.length, 'reading')} of ${bps.length}, highest ${bp(w)} on ${when(w)}; ${range}.`, amber.length === 1 ? `blood pressure ${bp(w)} on ${when(w)}` : null, `Blood pressure over 140/90 ${times(amber.length)}${amber.length <= 3 ? ': ' + amber.slice().sort((a, b) => entryDate(a) - entryDate(b)).map(bp).join(', ') : ', highest systolic ' + bp(hi)}`); }
+    const worstOf = (list) => maxBy(list, (e) => Math.max(e.systolic - LB.amberSys, (e.diastolic - LB.amberDia) * 2));
+    if (red.length) { const w = worstOf(red); push('red', 'Blood pressure', `Blood pressure ${bp(w)} on ${when(w)}${red.length > 1 ? ', and over the ' + LB.redSys + '/' + LB.redDia + ' line on ' + plural_(red.length, 'reading') + ' in all' : ''}; ${range}.`, null, `Blood pressure over ${LB.redSys}/${LB.redDia} ${times(red.length)}${red.length <= 3 ? ': ' + red.slice().sort((a, b) => entryDate(a) - entryDate(b)).map(bp).join(', ') : ', highest systolic ' + bp(hi)}`); }
+    else if (amber.length) { const w = worstOf(amber); push('amber', 'Blood pressure', `Blood pressure over the ${LB.amberSys}/${LB.amberDia} line on ${plural_(amber.length, 'reading')} of ${bps.length}, highest ${bp(w)} on ${when(w)}; ${range}.`, amber.length === 1 ? `blood pressure ${bp(w)} on ${when(w)}` : null, `Blood pressure over ${LB.amberSys}/${LB.amberDia} ${times(amber.length)}${amber.length <= 3 ? ': ' + amber.slice().sort((a, b) => entryDate(a) - entryDate(b)).map(bp).join(', ') : ', highest systolic ' + bp(hi)}`); }
     else if (low.length) { const w = minBy(low, (e) => Number(e.systolic)); push('amber', 'Blood pressure', `Low blood pressure ${bp(w)} on ${when(w)}${low.length > 1 ? ' and on ' + (low.length - 1) + ' other ' + (low.length === 2 ? bpWord(bps, 1).replace(/^1 /, '') : bpWord(bps, 2).replace(/^2 /, '')) : ''}; ${range}.`, null, `Low blood pressure ${times(low.length)}, down to ${bp(w)}`); }
     else fine.push(`blood pressure (${bp(lo)} to ${bp(hi)}, averaging ${meanBp})`);
   }
@@ -11277,8 +11317,8 @@ function summaryRows(entries, from, to) {
   const oxs = entries.filter((e) => e.type === 'vitals' && Number(e.oxygen) > 0);
   if (oxs.length) {
     const lo = minBy(oxs, (e) => Number(e.oxygen));
-    if (lo.oxygen <= 90) push('red', 'Oxygen', `Oxygen down to ${Math.round(lo.oxygen)}% on ${when(lo)} (${plural(oxs.length, 'reading')} in all).`, null, `Oxygen down to ${Math.round(lo.oxygen)}%`);
-    else if (lo.oxygen <= 93) push('amber', 'Oxygen', `Oxygen a little low, ${Math.round(lo.oxygen)}% on ${when(lo)} (${plural(oxs.length, 'reading')} in all).`, oxs.filter((e) => e.oxygen <= 93).length === 1 ? `oxygen ${Math.round(lo.oxygen)}% on ${when(lo)}` : null, `Oxygen down to ${Math.round(lo.oxygen)}%`);
+    if (lo.oxygen <= LO.red) push('red', 'Oxygen', `Oxygen down to ${Math.round(lo.oxygen)}% on ${when(lo)} (${plural(oxs.length, 'reading')} in all).`, null, `Oxygen down to ${Math.round(lo.oxygen)}%`);
+    else if (lo.oxygen <= LO.amber) push('amber', 'Oxygen', `Oxygen a little low, ${Math.round(lo.oxygen)}% on ${when(lo)} (${plural(oxs.length, 'reading')} in all).`, oxs.filter((e) => e.oxygen <= LO.amber).length === 1 ? `oxygen ${Math.round(lo.oxygen)}% on ${when(lo)}` : null, `Oxygen down to ${Math.round(lo.oxygen)}%`);
     else fine.push(`oxygen (lowest ${Math.round(lo.oxygen)}%)`);
   }
   /* Peak flow (v359): context only, the range and the latest; what is good is the person's own best, which the team knows */
@@ -14175,7 +14215,7 @@ function moodAiText(W, n) {
     if (d.wb) f.push('taps: low ' + (d.wb.low ?? '-') + ', worried ' + (d.wb.worried ?? '-') + ', enjoyed ' + (d.wb.enjoyed ?? '-'));
     if (d.session) f.push('treatment session');
     if (d.hospital) f.push('in hospital');
-    if (d.temp != null && d.temp >= 38) f.push('temperature ' + (isUS() ? tempNum(d.temp) : d.temp));
+    if (d.temp != null && d.temp >= lim().temp.red) f.push('temperature ' + (isUS() ? tempNum(d.temp) : d.temp));
     lines.push(`${d.day} (${d.dow}): ${f.join('; ')}.`);
     d.notes.forEach(([label, text]) => lines.push(`  ${label}: ${text}`));
   });
@@ -14273,7 +14313,7 @@ function buildMoodReport(n) {
     return 'Mood ' + (ci && rd ? ci + '; between, ' + rd : ci || rd);
   };
   const bestQuote = best ? (best.notes.find(([l]) => /how was today|good thing/.test(l)) || best.notes[0]) : null;
-  const worstWhy = worst ? [worst.hospital ? 'in hospital' : '', worst.pain != null && worst.pain >= 7 ? 'pain at ' + worst.pain : '', worst.temp != null && worst.temp >= 38 ? 'a temperature of ' + tempNum(worst.temp) : '', worst.sleep != null && worst.sleep < 5 ? 'after ' + worst.sleep + ' hours of sleep' : ''].filter(Boolean) : [];
+  const worstWhy = worst ? [worst.hospital ? 'in hospital' : '', worst.pain != null && worst.pain >= 7 ? 'pain at ' + worst.pain : '', worst.temp != null && worst.temp >= lim().temp.red ? 'a temperature of ' + tempNum(worst.temp) : '', worst.sleep != null && worst.sleep < 5 ? 'after ' + worst.sleep + ' hours of sleep' : ''].filter(Boolean) : [];
   const taps = daysFull.filter((d) => d.wb);
   const tapCount = (k) => taps.filter((d) => d.wb[k] != null && d.wb[k] >= 2).length;
   const tapAnswered = (k) => taps.filter((d) => d.wb[k] != null).length;
@@ -14872,7 +14912,7 @@ function buildIbdReport(n) {
   const charts = [
     { title: (stoma ? 'Bag emptied' : 'Bowel movements') + ' a day', stat: logged.length ? `Average ${one(mean)}${usual ? ', usual ' + usual : ''}, most ${most}` : 'None logged', tone: above ? 'amber' : logged.length ? 'green' : '', type: 'bars', min: 0, max: cMax, ticks: [0, Math.round(cMax / 2), cMax], bands: usual ? [{ from: 0, to: usual, c: teal }] : [], series: [{ d: countSeries, c: teal }], marks: flareMarks, dots: days.map((d, i) => (fasts.days.includes(d) ? i : -1)).filter((i) => i >= 0) },
     { title: 'Blood (0 none to 3 mostly blood)', stat: bloodDays.length ? `On ${plural(bloodDays.length, 'day')}, worst ${bloodWord(worstBlood)}` : 'No blood logged', tone: worstBlood >= 3 ? 'red' : bloodDays.length ? 'amber' : logged.length ? 'green' : '', min: 0, max: 3, ticks: [0, 1, 2, 3], bands: [{ from: 2, to: 3, c: red }], series: [{ d: bloodSeries, c: red }], marks: flareMarks },
-    { title: 'Temperature (°C)', stat: temps.length ? `Highest ${Number(tempHi.value).toFixed(1)} on ${rDay(tempHi.day)}` : 'No readings', tone: temps.length ? (Number(tempHi.value) >= 38 ? 'red' : Number(tempHi.value) >= 37.5 ? 'amber' : 'green') : '', min: 35, max: Math.max(40, ...tempVals.filter((v) => v != null)), ticks: [35, 37.5, 40], bands: [{ from: 37.5, to: 38, c: REPORT_AMBER }, { from: 38, to: 45, c: red }], series: [{ d: tempVals, c: ink }], marks: sessionMarks },
+    { title: 'Temperature (°C)', stat: temps.length ? `Highest ${Number(tempHi.value).toFixed(1)} on ${rDay(tempHi.day)}` : 'No readings', tone: temps.length ? (Number(tempHi.value) >= lim().temp.red ? 'red' : Number(tempHi.value) >= lim().temp.amber ? 'amber' : 'green') : '', min: 35, max: Math.max(40, ...tempVals.filter((v) => v != null)), ticks: [35, lim().temp.amber, 40], bands: [{ from: lim().temp.amber, to: lim().temp.red, c: REPORT_AMBER }, { from: lim().temp.red, to: 45, c: red }], series: [{ d: tempVals, c: ink }], marks: sessionMarks },
     { title: 'Weight (kg)', stat: ws.length ? `${fmtKg(wLast.value)}${wChange != null && Math.abs(wChange) >= 0.1 ? (wChange < 0 ? ', down ' : ', up ') + Math.abs(wChange) + ' kg' : ''}` : 'No readings', tone: wChange != null && wChange <= -2 ? (wChange <= -4 ? 'red' : 'amber') : ws.length ? 'green' : '', min: wLo, max: wHi, ticks: [wLo, Math.round((wLo + wHi) / 2), wHi], series: [{ d: wVals, c: teal }], marks: sessionMarks }
   ];
   const key = `<b>Bars</b> ${stoma ? 'times the bag was emptied' : 'bowel movements'} a day as logged${usual ? ', the shaded band up to the usual ' + usual : ''}. <b>Blood</b> the worst grade that day, as logged; shaded from mixed in. <b>Triangles</b> flare days on the first two charts, injections or infusions on the others. <b>Temperature</b> shaded 37.5 to 37.9 and from 38.0.${fasts.n ? ' <b>Dots</b> under the first chart, the days marked as fasting in the morning check-in.' : ''}`;
@@ -15872,8 +15912,8 @@ async function withBusy(btn, busyText, fn) {
    service. Everything else (the times, the nudge, nothing sent once a dose is logged) is the bridge's, unchanged. */
 /* ------------------------------------------------------------------ */
 /* Care circles (v467, Mark: Shelley in his circle and her mum's, one email, switching easily). One sign-in can belong to  */
-/* several circles; the name chip opens Your care circles; with more than one, the chip and a band say whose circle is in  */
-/* use. Switching asks the bridge, then reloads, so every list and listener starts again in the new circle.              */
+/* several circles; the name chip opens Your care circles; with more than one, the chip says whose circle is in use (the  */
+/* band under the header went at v525). Switching asks the bridge, then reloads, so every list and listener starts again in the new circle.              */
 /* ------------------------------------------------------------------ */
 state.circles = [];
 /* the person's name for reminders, only when this sign-in is in more than one circle (the bridge puts it before each reminder) */
@@ -15884,14 +15924,14 @@ function circleSub(c) {
   return [who, role, c.owner ? 'you set it up' : ''].filter(Boolean).join(', ');
 }
 function drawCircleChip() {
-  const chip = $('user-chip'), band = $('circle-band');
-  if (!chip || !band) return;
+  const chip = $('user-chip');
+  if (!chip) return;
   const cur = state.circles.find((c) => c.current);
   const many = state.circles.length > 1 && cur;
   chip.replaceChildren(document.createTextNode(many ? cur.name : (state.name || '')), icon('chevron', 'chip-caret'));
-  band.hidden = !many;
-  if (many) $('circle-band-text').replaceChildren(document.createTextNode('You are in '), h('b', { text: cur.name + "'s" }), document.createTextNode(' care circle'));
-  document.body.classList.toggle('has-circle-band', Boolean(many));
+  /* v525 (Mark): the band under the header ("You are in Mark's care circle") is gone; the chip alone says whose circle,
+     and a screen reader hears it in the chip's name */
+  chip.setAttribute('aria-label', many ? cur.name + "'s care circle. Your care circles" : 'Your care circles');
 }
 async function loadCircles() {
   if (!BRIDGE || state.demo || state.demoLive || !state.household) return;
@@ -16005,7 +16045,6 @@ async function answerAsk(code) {
     h('p', { class: 'fieldlabel', text: 'What can they do?' }), chips, yes, no));
 }
 $('user-chip').addEventListener('click', openCircles);
-$('circle-band-switch').addEventListener('click', openCircles);
 function nativeApp() { return Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }
 /* The plugin is reached through Capacitor's own bridge (nativePromise and addListener), because Daybook has no
    build step and so does not load @capacitor/core, which is where registerPlugin lives (v399: in v398 the switch
@@ -17000,12 +17039,12 @@ function setChartView(key, view, quiet) {
   if (table) set.add(key); else set.delete(key);
   try { localStorage.setItem(TABLE_VIEW_STORE, JSON.stringify([...set])); } catch (e) { /* fine without */ }
 }
-/* Levels follow Notes for the team: temperature 37.5 and 38.0; heart rate 100 and 120, or 50
+/* Levels follow Notes for the team and the circle's limits (lim(), v525): by default temperature 37.5 and 38.0; heart rate 100 and 120, or 50
    and under; blood pressure 140/90 and 160/100, or systolic 90 and under; oxygen 93 and 90 and
    under; pain 5 and 7; a night under 5 hours. Mood, weight and drinks carry no level. */
 function tableLevel(key, e) {
   const v = Number(e.value);
-  if (key === 'temp') return v >= 38 ? 'red' : v >= 37.5 ? 'amber' : '';
+  if (key === 'temp') { const L = lim().temp; return v >= L.red ? 'red' : v >= L.amber ? 'amber' : ''; }
   if (key === 'heart') return heartLevel(e.heartRate)[0];
   if (key === 'bp') return bpLevel(e.systolic, e.diastolic)[0];
   if (key === 'oxygen') return oxygenLevel(e.oxygen)[0];
@@ -17249,10 +17288,12 @@ async function renderVitals() {
     plugins: { legend: legend ? legendStyle(T) : { display: false }, tooltip: Object.assign(tooltipStyle(T), { callbacks: tooltip, filter: (item) => !String(item.dataset.label).startsWith('band') }) }
   });
 
-  /* Temperature: points in time across the range, with the 37.5 amber and 38.0 red thresholds as soft bands */
+  /* Temperature: points in time across the range, with the amber and red limits (37.5 and 38.0 unless the circle has its own,
+     v525) as soft bands */
   const temps = entries.filter((e) => e.type === 'temp');
   const tPoints = temps.map((e) => ({ x: entryDate(e).getTime(), y: Number(e.value) }));
-  const tempColour = (v) => v >= 38 ? T.red : v >= 37.5 ? T.amber : T.teal;
+  const LT = lim().temp;
+  const tempColour = (v) => v >= LT.red ? T.red : v >= LT.amber ? T.amber : T.teal;
   const tLast = tPoints.length - 1;
   makeChart('temp', {
     type: 'line',
@@ -17260,8 +17301,8 @@ async function renderVitals() {
       lineSeries(T, T.teal, tPoints, { label: 'Temperature',
         pointBackgroundColor: (c) => { const v = c.raw && c.raw.y; return c.dataIndex === tLast ? tempColour(v) : hexAlpha(tempColour(v), 0.7); },
         pointBorderColor: (c) => c.dataIndex === tLast ? T.surface : 'transparent' }),
-      bandSeries(start, end, 38, 37.5, hexAlpha(T.amber, 0.16), 'band-amber'),
-      bandSeries(start, end, 40.5, 38, hexAlpha(T.red, 0.12), 'band-red')
+      bandSeries(start, end, LT.red, LT.amber, hexAlpha(T.amber, 0.16), 'band-amber'),
+      bandSeries(start, end, 40.5, LT.red, hexAlpha(T.red, 0.12), 'band-red')
     ] },
     options: lineOptions(Object.assign(yAxisBase(T), { min: 35, max: 40.5, ticks: Object.assign(yAxisBase(T).ticks, { stepSize: 1, maxTicksLimit: 8, includeBounds: false, callback: (v) => tempNum(v) }) }), { // plotted in degrees C; a US circle reads the same lines in F (98.6, 100.4)
       title: pointTitle, label: (item) => fmtTemp(item.raw.y)
