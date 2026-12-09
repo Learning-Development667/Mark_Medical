@@ -6,6 +6,14 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v524: from Frank's book, colour in the day's list means level only (9 December 2026)
+Mark agreed the mock-up ("yes build both"). Until now every row in the day's list was tinted with its kind's colour (`--cat`), so a normal pulse and oxygen in crimson (`--cat-vitals`) looked worse than a raised temperature in soft amber, and much like a severe pain.
+- **A row is plain** (`--surface`) unless its reading is raised or high; then the row is tinted amber or red, its thin bar is 5px and the colour of the level, and the title is in `--warning` or `--danger` with the level in words. The kind of entry keeps its colour on the 3px bar. CSS: the plain `.entry` background where `.entry` is set; the level rules at the end of `styles.css`, as `.timeline .entry.is-amber` / `.is-red`, one class stronger than the kinds.
+- **`entryLevel(e)`** decides it: temperature (`tempClass`), vitals (the worst of its readings), pain and a 0 to 10 symptom by the NHS bands (amber 4 to 6, red 7 and over), a graded symptom (2 amber, 3 red). Nothing else carries a level.
+- **One rule per reading**: `heartLevel()`, `bpLevel()`, `oxygenLevel()` return the colour and the word, used by the day's list, the entry's own view (`readingRows()`, which now adds the word, e.g. "104 bpm, raised") and Trends' tables (`tableLevel()`). The figures are unchanged (heart rate 100 amber, 120 or over or 50 or under red; blood pressure 140/90 amber, 160/100 or a top number of 90 or under red; oxygen 93 amber, 90 red). The reports' and summaries' own copies of the figures are untouched here; v525 moves every one behind Your limits.
+- A vitals row says the level beside each figure ("104 bpm, raised · 118/76 · 97% O2").
+- Checked: `t/v524unit.cjs` (34 made-up readings through the rules), `t/v524.cjs` (all three previews, 390 light and 320 dark: plain rows all the same surface, level rows tinted, axe clean on Today, an entry's view and Trends, no sideways scroll, no page errors). The Guide is retaken once, with v525.
+
 ### v523: from Frank's book, the icons; the party popper gone (9 December 2026)
 Mark agreed the icons mock-up ("yes, party hat is a no no"). The party popper was left over from the old Chemo Party Plan name and stood for three different things; the book's point is that a picture on a button should say what the button does.
 - **Treatment tab**: `i-treat`, a calendar with a medical cross (Option A on the mock-up; Option B was a plain calendar).

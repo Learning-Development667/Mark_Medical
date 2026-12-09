@@ -813,15 +813,12 @@ input[type="range"].slider.is-pain::-moz-range-track { background: linear-gradie
   --cat: var(--teal);
 }
 .entry::before { content: ""; position: absolute; left: 9px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--cat); }
-/* Each row is tinted a couple of shades of its own category colour (the bar stays), light enough that every text token keeps its contrast */
-.entry { background: color-mix(in srgb, var(--cat) 9%, var(--surface)); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .entry { background: color-mix(in srgb, var(--cat) 16%, var(--surface)); }
-}
-:root[data-theme="dark"] .entry { background: color-mix(in srgb, var(--cat) 16%, var(--surface)); }
+/* v524 (9 December 2026, from the book, Mark agreed the mock-up): a row is plain unless its reading is raised or high. Until
+   then every row was tinted with its kind's colour, so a normal pulse in crimson looked worse than a raised temperature in
+   soft amber. The kind of entry stays on the thin bar; amber and red now mean the level, as on the tiles and the reports,
+   and the title says it in words. */
+.entry { background: var(--surface); }
 .entry.type-temp { --cat: var(--success); }
-.entry.type-temp.is-amber { --cat: var(--warning); }
-.entry.type-temp.is-red { --cat: var(--danger); }
 .entry.type-drink { --cat: var(--cat-drink); }
 .entry.type-food { --cat: var(--cat-food); }
 .entry.type-weight { --cat: var(--cat-weight); }
@@ -2945,3 +2942,11 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
    scales with the drawing). And the line under a figure on Today's tiles is never cut with an ellipsis: on a 320px phone
    "doses taken" had read "doses t...". */
 .status .tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* v524: the day's list, coloured by level only (the rows' plain surface is set where .entry is). After the kinds' colours, and
+   one class stronger, so a raised or high reading's amber or red wins over the kind of entry it is. */
+.timeline .entry.is-amber { --cat: var(--warning); background: color-mix(in srgb, var(--warning-fill) 16%, var(--surface)); }
+.timeline .entry.is-red { --cat: var(--danger); background: color-mix(in srgb, var(--danger-fill) 14%, var(--surface)); }
+.timeline .entry.is-amber::before, .timeline .entry.is-red::before { width: 5px; }
+.timeline .entry.is-amber .entry-title { color: var(--warning); }
+.timeline .entry.is-red .entry-title { color: var(--danger); }

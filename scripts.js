@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '523';
+const APP_VERSION = '524';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -218,6 +218,23 @@ function fmtDayNum(s) { return parseDay(s).toLocaleDateString(loc(), { day: 'num
    level never rests on colour alone. */
 function tempClass(v) { if (v >= 38) return 'is-red'; if (v >= 37.5 || v < 36) return 'is-amber'; return ''; }
 function tempLevel(v) { return v >= 38 ? 'High' : v >= 37.5 ? 'Raised' : v < 36 ? 'Low' : ''; }
+/* The same for a pulse, a blood pressure and an oxygen reading (v524): [colour, word], one rule shared by the day's list, the
+   entry's own view and Trends' tables, which each had the figures written out. A low pulse or a low top number is red here, as
+   those two screens always had it. */
+function heartLevel(n) { n = Number(n); return n >= 120 ? ['red', 'high'] : n <= 50 ? ['red', 'low'] : n >= 100 ? ['amber', 'raised'] : ['', '']; }
+function bpLevel(sys, dia) { const s = Number(sys), d = Number(dia); return s >= 160 || d >= 100 ? ['red', 'high'] : s <= 90 ? ['red', 'low'] : s >= 140 || d >= 90 ? ['amber', 'raised'] : ['', '']; }
+function oxygenLevel(n) { n = Number(n); return n <= 90 ? ['red', 'low'] : n <= 93 ? ['amber', 'a little low'] : ['', '']; }
+/* The level a row in the day's list carries, if any (v524, from the book: colour in the list meant the kind of entry, so a
+   normal pulse in crimson looked worse than a raised temperature in soft amber). Now a row is plain unless its reading is
+   raised or high, the colour means the same as on the tiles and reports, and the word is in the title. Readings and scores
+   that have a level word only: temperature, vitals, pain, and a symptom scored 0 to 10 or graded. */
+function entryLevel(e) {
+  if (e.type === 'temp') return tempClass(e.value);
+  if (e.type === 'vitals') { const t = readingRows(e).map((r) => r[2]); return t.includes('red') ? 'is-red' : t.includes('amber') ? 'is-amber' : ''; }
+  if (e.type === 'pain' || (e.type === 'symptom' && e.grade == null)) { const b = painBandOf(e.value); return !b ? '' : b.tone === 'severe' ? 'is-red' : b.tone === 'moderate' ? 'is-amber' : ''; }
+  if (e.type === 'symptom') return e.grade >= 3 ? 'is-red' : e.grade === 2 ? 'is-amber' : '';
+  return '';
+}
 /* Words beside a typed temperature: no reassurance, and the alert card is the guide (v116; until then
    anything under 37.5 read "Normal range" in green and 37.5 read "Keep an eye on it") */
 /* The alert card is the chemo team's, so it is named only with the Cancer treatment pack on (v145) */
@@ -4543,9 +4560,10 @@ function entryTitle(e) {
     case 'weight': return [h('span', { class: 'val', text: fmtKg(e.value) })];
     case 'vitals': {
       const parts = [];
-      if (e.heartRate) parts.push(Math.round(e.heartRate) + ' bpm');
-      if (e.systolic && e.diastolic) parts.push(Math.round(e.systolic) + '/' + Math.round(e.diastolic));
-      if (e.oxygen) parts.push(Math.round(e.oxygen) + '% O2');
+      const said = (text, lvl) => text + (lvl[1] ? ', ' + lvl[1] : ''); // the level in words beside the figure, as the temperature has (v524)
+      if (e.heartRate) parts.push(said(Math.round(e.heartRate) + ' bpm', heartLevel(e.heartRate)));
+      if (e.systolic && e.diastolic) parts.push(said(Math.round(e.systolic) + '/' + Math.round(e.diastolic), bpLevel(e.systolic, e.diastolic)));
+      if (e.oxygen) parts.push(said(Math.round(e.oxygen) + '% O2', oxygenLevel(e.oxygen)));
       if (e.peakFlow) parts.push('peak flow ' + Math.round(e.peakFlow));
       return [h('span', { class: 'val', text: parts.join('  ·  ') || 'Vitals' })];
     }
@@ -4654,7 +4672,8 @@ function lastNightPanel(tracker, w, from, weekShown) {
 
 function renderEntry(e) {
   const d = entryDate(e);
-  const cls = 'entry type-' + e.type + (e.type === 'temp' ? ' ' + tempClass(e.value) : '') + (e.hospital ? ' is-hospital' : '');
+  const lvl = entryLevel(e);
+  const cls = 'entry type-' + e.type + (lvl ? ' ' + lvl : '') + (e.hospital ? ' is-hospital' : '');
   /* a check-in is the same summary card as on Today: open it to read every answer, Edit to change them */
   if (e.type === 'checkin') {
     return h('li', { class: cls + ' has-card' },
@@ -4682,7 +4701,7 @@ function entryOptions(e) {
   const rows = readingRows(e);
   const body = h('div', null,
     rows.length ? null : h('p', null, h('strong', null, ...entryTitle(e).filter(Boolean).map((n) => n.cloneNode(true)))),
-    rows.length ? h('dl', { class: 'readings' }, ...rows.flatMap(([k, v, lvl]) => [h('dt', { text: k }), h('dd', { class: lvl ? 'lvl-' + lvl : null, text: v })])) : null,
+    rows.length ? h('dl', { class: 'readings' }, ...rows.flatMap(([k, v, lvl, word]) => [h('dt', { text: k }), h('dd', { class: lvl ? 'lvl-' + lvl : null, text: v + (word ? ', ' + word : '') })])) : null,
     h('p', { class: 'muted', text: `${fmtDayLong(e.day)} at ${fmtTime(d)}. ${entrySub(e)}` }),
     canEdit && !state.readOnly ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => (e.type === 'med' ? (e.hospital ? openHospitalDose(e) : openDoseEdit(e)) : openAdd(reading ? 'vitals' : e.type, e)) }, e.type === 'med' && !e.hospital ? 'Change the time or note' : 'Edit') : null,
     e.type === 'checkin' && ownsCheckin(e) ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet(); openCheckin(e.slot, e.day); } }, 'Edit this check-in') : null,
@@ -4708,12 +4727,14 @@ function entryOptions(e) {
 const ENTRY_SHEET_TITLES = { call: 'Call', result: 'Result', temp: 'Temperature', vitals: 'Vitals', weight: 'Weight', med: 'Medicine', drink: 'Drink', food: 'Food', note: 'Note', sleep: 'Sleep', nap: 'Nap', pain: 'Pain', mood: 'Mood', bowel: 'Bowels', symptom: 'Symptom', question: 'Question for the team' };
 /* One line per reading for the entry view, coloured with the same levels as Trends' tables */
 function readingRows(e) {
-  if (e.type === 'temp') return [['Temperature', fmtTemp(e.value), tempClass(e.value) === 'is-red' ? 'red' : tempClass(e.value) === 'is-amber' ? 'amber' : null]];
+  /* [name, figure, colour, the level in words]: the word goes beside the figure, so the level never rests on colour alone (v524) */
+  if (e.type === 'temp') return [['Temperature', fmtTemp(e.value), tempClass(e.value) === 'is-red' ? 'red' : tempClass(e.value) === 'is-amber' ? 'amber' : null, tempLevel(e.value).toLowerCase()]];
   if (e.type !== 'vitals') return [];
   const rows = [];
-  if (e.heartRate) rows.push(['Heart rate', Math.round(e.heartRate) + ' bpm', e.heartRate >= 120 || e.heartRate <= 50 ? 'red' : e.heartRate >= 100 ? 'amber' : null]);
-  if (e.systolic && e.diastolic) rows.push(['Blood pressure', Math.round(e.systolic) + '/' + Math.round(e.diastolic) + ' mmHg', e.systolic >= 160 || e.diastolic >= 100 || e.systolic <= 90 ? 'red' : e.systolic >= 140 || e.diastolic >= 90 ? 'amber' : null]);
-  if (e.oxygen) rows.push(['Oxygen', Math.round(e.oxygen) + '%', e.oxygen <= 90 ? 'red' : e.oxygen <= 93 ? 'amber' : null]);
+  const row = (name, text, lvl) => rows.push([name, text, lvl[0] || null, lvl[1]]);
+  if (e.heartRate) row('Heart rate', Math.round(e.heartRate) + ' bpm', heartLevel(e.heartRate));
+  if (e.systolic && e.diastolic) row('Blood pressure', Math.round(e.systolic) + '/' + Math.round(e.diastolic) + ' mmHg', bpLevel(e.systolic, e.diastolic));
+  if (e.oxygen) row('Oxygen', Math.round(e.oxygen) + '%', oxygenLevel(e.oxygen));
   if (e.peakFlow) rows.push(['Peak flow', Math.round(e.peakFlow) + ' L/min', null]);
   return rows;
 }
@@ -4910,6 +4931,7 @@ const WHATS_NEW = [
     { tag: 'improved', text: 'Daybook opens sooner on a weak signal: if the network has not answered after a few seconds, it opens from the copy already on your phone and catches up when the signal returns.' },
     { tag: 'new', text: 'Under More, Help and what\'s new, You asked now marks the changes that came from something a person using Daybook told us.' },
     { tag: 'improved', text: 'The smallest labels are a little larger, the line under a figure at the top of Today is never cut short, and many of the grey help lines are shorter and plainer.' },
+    { tag: 'improved', text: 'In the list of the day on Today, a row is coloured only when its reading is raised or high: amber or red, with the word beside the figure. Everything else is plain, so colour no longer means the kind of entry, which stays on the thin line at the left.' },
     { tag: 'improved', text: 'Clearer pictures on the buttons: the Treatment tab is a calendar with a medical cross, your care circle shows two people, Put its dates on my calendar shows a calendar, and Call shows a telephone.' },
     { tag: 'improved', text: 'Daybook is being readied for the App Store and Google Play. Everything works as before, your records are just as they were, and you can still tell us what you think with Provide feedback, under More, Help and what\'s new.' }
   ] },
@@ -16984,9 +17006,9 @@ function setChartView(key, view, quiet) {
 function tableLevel(key, e) {
   const v = Number(e.value);
   if (key === 'temp') return v >= 38 ? 'red' : v >= 37.5 ? 'amber' : '';
-  if (key === 'heart') { const n = Number(e.heartRate); return n >= 120 || n <= 50 ? 'red' : n >= 100 ? 'amber' : ''; }
-  if (key === 'bp') { const s = Number(e.systolic), d = Number(e.diastolic); return s >= 160 || d >= 100 || s <= 90 ? 'red' : s >= 140 || d >= 90 ? 'amber' : ''; }
-  if (key === 'oxygen') { const n = Number(e.oxygen); return n <= 90 ? 'red' : n <= 93 ? 'amber' : ''; }
+  if (key === 'heart') return heartLevel(e.heartRate)[0];
+  if (key === 'bp') return bpLevel(e.systolic, e.diastolic)[0];
+  if (key === 'oxygen') return oxygenLevel(e.oxygen)[0];
   if (key === 'pain') { const n = e.type === 'pain' ? v : Number(e.pain); return n >= 7 ? 'red' : n >= 4 ? 'amber' : ''; }
   if (key === 'sleep') return v > 0 && v < 300 ? 'amber' : '';
   if (key === 'bowel' && bowelRules() === 'ibd') { const g = bloodGradeOf(e); return g >= 2 || e.black ? 'red' : g || e.accident || Number(e.urgency) === 2 || e.night || e.output === 'watery' ? 'amber' : ''; }
