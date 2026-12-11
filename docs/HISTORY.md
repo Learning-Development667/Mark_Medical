@@ -6,6 +6,15 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v526: new care circles: no hard stop of 20 a day (11 December 2026)
+Mark, after the running-costs report found the bridge would refuse the 21st new care circle on any day: "a hard stop of 20 wouldn't work", and the bridge goes onto Cloudflare's Workers paid plan before the launch (he upgrades it in the Cloudflare dashboard; until then the free plan's limits still apply). `handleCreateHousehold` in the bridge:
+- **One internet address** sets up `HOUSEHOLDS_IP_A_DAY` (5) new circles a day, counted in Cloudflare's cache by `countToday()` (no database read or write), checked only once the sign-up's answers are good.
+- **Across everyone** `HOUSEHOLDS_A_DAY` is now 2,000 (was 20): a backstop against a flood from many addresses, not a limit anyone should meet.
+- **support@ is emailed once** the day the count reaches `HOUSEHOLDS_WARN` (500), a count only (`tellSupportBusy()`), so a real surge or a flood is seen well before the backstop.
+- Both refusals now name support@. Nothing changes in the app; no What's new line.
+- The paid plan also lifts the reminder cron's 50 outside calls a run to 1,000 and the 10 ms CPU limit; the v246 rule (no parsing megabytes in the bridge) stays good practice. Still to do for scale: the one `bridge/reminderPlan` document (about 500 to 2,000 circles) and the daily rebuild.
+- Checked: `node --check` on the bridge and the app. Not tried against a live sign-up.
+
 ### v525: the care circle band gone; one set of limits behind every level (9 December 2026)
 - **The band under the header** ("You are in Mark's care circle", with Switch), shown since v467 to anyone in more than one circle, is gone (Mark: "You only need click the top right button to find out what circles you're in. No where else"). `#circle-band`, its CSS and the Switch listener are removed; `drawCircleChip()` still puts the circle's name on the chip, and now puts it in the chip's `aria-label` too ("Mark's care circle. Your care circles"), so a screen reader still hears whose circle is in use.
 - **Limits engine (no change on screen yet):** `LIMIT_GUIDE` holds the general guide figures for adults (temperature amber 37.5, red 38, low under 36; heart amber 100, red 120, low 50; blood pressure amber 140/90, red 160/100, low top 90; oxygen amber 93, red 90). `lim()` merges a circle's own figures (`profile/main.limits`, positive numbers only) over them, cached by object; `limOwn(k)` says whether a measure's figures are the circle's own. Every level (Today, the timeline, the entry view, Trends, every report, the alert reasons and the summary) now reads `lim()`. With no limits set, all three previews' words were compared with v524 screen by screen: identical. The Your limits page that sets them comes next (v526).

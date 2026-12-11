@@ -1025,7 +1025,13 @@ const seeOfFields = (fields) => (fields && fields.see && fields.see.arrayValue ?
 const relationOf = (r) => (['patient', 'carer'].includes(r) ? r : '');
 const INVITE_DAYS = 7;
 const BETA_TRIES_A_DAY = 8;  // wrong Beta codes a sign-in may try in a day (v431)
-const HOUSEHOLDS_A_DAY = 20; // new households a day across everyone, so a bored stranger cannot fill the free tier
+/* New care circles a day (v526, Mark, 11 December 2026: "a hard stop of 20 wouldn't work", with the bridge on Cloudflare's paid
+   plan before the launch). One internet address sets up HOUSEHOLDS_IP_A_DAY a day (a family on one connection has room; a script
+   on one machine does not); HOUSEHOLDS_A_DAY across everyone is only a backstop against a flood from many addresses, and support@
+   is emailed once on the day the count reaches HOUSEHOLDS_WARN, so a real surge or a flood is seen long before the backstop. */
+const HOUSEHOLDS_A_DAY = 2000;
+const HOUSEHOLDS_IP_A_DAY = 5;
+const HOUSEHOLDS_WARN = 500;
 function randomCode() { const b = new Uint8Array(18); crypto.getRandomValues(b); return b64url(b); }
 async function memberOf(fs, uid) {
   const rec = await fs.get('users/' + uid);
@@ -1724,6 +1730,17 @@ async function tellSupportAuthority(env, hid, name, au) {
   } catch (e) { console.error('authority email', e && e.message); }
 }
 
+/* (v526) one email to support@ the day new circles reach HOUSEHOLDS_WARN: a count only, no names */
+async function tellSupportBusy(env, n) {
+  if (!env.RESEND_API_KEY) return;
+  const text = n + ' new care circles have been set up today (London time). The most a day is ' + HOUSEHOLDS_A_DAY + ', and one internet connection can set up ' + HOUSEHOLDS_IP_A_DAY + '.\n\n' +
+    'If this is a real surge, raise HOUSEHOLDS_A_DAY in worker/src/index.js before it is reached. If it looks like a flood, run the Household admin workflow with list to see the new circles.';
+  try {
+    await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: 'My Medical Daybook <' + (env.SEND_FROM || SEND_FROM) + '>', to: ['support@mymedicaldaybook.co.uk'], subject: 'Daybook: ' + n + ' new care circles today', text }) });
+  } catch (e) { console.error('busy email', e && e.message); }
+}
+
 /* POST /household { name, relation, forName?, carerAgreed?, betaCode?, heardFrom? }: a sign-in with no circle makes its own and becomes its
    owner. Since v199 a carer setting one up for someone else names them (forName) and confirms they have that person's agreement, or
    are acting for someone who cannot decide for themselves; the confirmation is kept on the circle (consent) with the time. */
@@ -1766,11 +1783,13 @@ async function handleCreateHousehold(request, env) {
   if (!env.BETA_CODES_REQUIRED && betaCode) beta = await betaCodeRecord(fs, betaCode).catch(() => null);
   const heardFrom = clean(body.heardFrom, 80);
   const day = londonNow().day;
+  if (!(await countToday(request, 'circle-ip', HOUSEHOLDS_IP_A_DAY))) return json({ error: 'limit', message: 'That is as many new care circles as one internet connection can set up in a day. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
   const g = await fs.get('bridge/global');
   const made = g && f(g.fields, 'day') === day ? Number(f(g.fields, 'households') || 0) : 0;
-  if (made >= HOUSEHOLDS_A_DAY) return json({ error: 'limit', message: 'Daybook cannot take more new care circles today. Try again tomorrow.' }, 429);
+  if (made >= HOUSEHOLDS_A_DAY) return json({ error: 'limit', message: 'Daybook cannot take more new care circles today. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
   /* v466 (review H1): merge, never set, so the Assistant's and the confirmation emails' counts on the same document survive */
   await fs.merge('bridge/global', { day: strVal(day), households: intVal(made + 1), updatedAt: nowTs() });
+  if (made + 1 === HOUSEHOLDS_WARN) await tellSupportBusy(env, made + 1);
   const hid = randomCode().slice(0, 20);
   const house = { name: strVal(relation === 'carer' && forName ? forName : name), owner: strVal(who.uid), createdAt: nowTs() };
   if (relation === 'carer' && forName) house.patientName = strVal(forName);
