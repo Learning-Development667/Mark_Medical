@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '526';
+const APP_VERSION = '527';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4960,6 +4960,9 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-11', items: [
+    { tag: 'improved', asked: true, text: 'A treatment session still to come can now be marked Cancelled on its calendar day, with the reason, for example when the team advises a rest week instead. It stays on the calendar with a dashed edge, is not counted, and medicines for treatment days stand down.' }
+  ] },
   { id: '2026-12-08', items: [
     { tag: 'fixed', text: 'A low temperature (under 36.0) now shows amber on Today and in the timeline, as it already did on the report, and a raised, high or low reading says so in words beside the colour.' },
     { tag: 'improved', text: 'When you check your answers at the end of a check-in, a long answer now sits under its question and reads from the left, and short answers such as Skipped are no longer split across two lines on a small phone.' },
@@ -13710,6 +13713,8 @@ function tidyCalendarMeds(list) {
   (list || []).forEach((m) => { if (onTreatmentDays(m) && (m.courseEnd || m.courseStart)) { delete m.courseEnd; delete m.courseStart; } });
   return list;
 }
+/* v527: a session marked not given before its day is a cancelled one */
+function notGivenWord(day) { return day > todayStr() ? 'cancelled' : 'not given'; }
 function isTreatmentDay(day) { return !!(state.days[day] && state.days[day].chemo && !state.days[day].notGiven && state.days[day].treatment !== 'appt'); }
 function treatAfterOf(m) { return Math.max(0, Math.min(7, Number(m.treatAfter) || 0)); }
 function inTreatmentWindow(m, day) {
@@ -19182,7 +19187,7 @@ function renderCalendar() {
     const steroids = steroidOn(key);
     if (steroids.length) cls.push('is-steroid');
     if (info.flare) cls.push('is-flare');
-    const label = [fmtDayLong(key), info.chemo ? sessionLabel(info) + (info.chemoDone ? ' session done' : info.notGiven ? ' session not given' : key === nextSession ? ' session, the next one' : ' session') : null,
+    const label = [fmtDayLong(key), info.chemo ? sessionLabel(info) + (info.chemoDone ? ' session done' : info.notGiven ? ' session ' + notGivenWord(key) + (info.notGivenWhy ? ' (' + info.notGivenWhy + ')' : '') : key === nextSession ? ' session, the next one' : ' session') : null,
       info.chemo && ci && ci.session ? cycleWords(ci).toLowerCase() : null, !info.chemo && ci && ci.rest ? 'rest week of cycle ' + ci.index : null,
       steroids.length ? 'on a steroid course (' + steroids.map((m) => m.name).join(', ') + ')' : null,
       info.flare ? 'flare day' : null,
@@ -19279,7 +19284,7 @@ function openDaySheet(key) {
   const info = state.days[key] || {};
 
   if (state.readOnly) {
-    const chemoStatus = info.chemo ? treatmentOf(info).label + (info.chemoDone ? ' session, done' : info.notGiven ? ' session, not given' + (info.notGivenWhy ? ': ' + info.notGivenWhy : '') : ' session planned') : 'No treatment session this day';
+    const chemoStatus = info.chemo ? treatmentOf(info).label + (info.chemoDone ? ' session, done' : info.notGiven ? ' session, ' + notGivenWord(key) + (info.notGivenWhy ? ': ' + info.notGivenWhy : '') : ' session planned') : 'No treatment session this day';
     const good = dayGoodWords(key, info);
     const moodInfo = dayMoodOf(key) ? 'Mood that day: ' + MOODS[dayMoodOf(key) - 1].label.toLowerCase() + (good ? '. ' + good + (/[.!?]$/.test(good.trim()) ? '' : '.') : '.') : '';
     openSheet(fmtDayLong(key), h('div', null,
@@ -19304,7 +19309,11 @@ function openDaySheet(key) {
   cbNot.checked = !!info.notGiven && !info.chemoDone;
   const whyIn = h('input', { type: 'text', id: 'day-notgiven-why', autocomplete: 'off', maxlength: '200', value: info.notGivenWhy || '' });
   const whyField = field('Why? (optional)', whyIn);
-  const notRow = h('div', null, h('label', { class: 'check' }, cbNot, h('span', { text: plainWords ? 'Did not happen' : 'Not given: the hospital did not do this session' })), whyField);
+  /* v527 (Mark: the doctor advised a rest week in place of a session still to come, and it could only be removed): a session
+     ahead of today can be marked Cancelled, with the reason; the same record (notGiven), worded for a day still to come */
+  const ahead = key > todayStr();
+  const notText = ahead ? (plainWords ? 'Cancelled' : 'Cancelled: this session will not go ahead') : (plainWords ? 'Did not happen' : 'Not given: the hospital did not do this session');
+  const notRow = h('div', null, h('label', { class: 'check' }, cbNot, h('span', { text: notText })), whyField);
   const syncNot = () => { whyField.hidden = !cbNot.checked; };
   cbNot.addEventListener('change', () => { if (cbNot.checked) cbDone.checked = false; syncNot(); if (cbNot.checked) whyIn.focus(); });
   cbDone.addEventListener('change', () => { if (cbDone.checked) { cbNot.checked = false; syncNot(); } });
@@ -19335,7 +19344,7 @@ function openDaySheet(key) {
   }
   const repeatNow = () => isRepeat(TREATMENTS.find((t) => t.key === treatment));
   const syncDone = () => {
-    doneRow.hidden = !cbChemo.checked; notRow.hidden = !cbChemo.checked || key > todayStr(); typeRow.hidden = !cbChemo.checked; if (!cbChemo.checked) cbDone.checked = false;
+    doneRow.hidden = !cbChemo.checked; notRow.hidden = !cbChemo.checked; typeRow.hidden = !cbChemo.checked; if (!cbChemo.checked) cbDone.checked = false;
     cycleRow.hidden = !cbChemo.checked || TREATMENTS.find((t) => t.key === treatment).cycle === 'never' || repeatNow();
     /* v381 (review item 21): an appointment is named too ("Rheumatology", "Physio") */
     nameRow.hidden = !cbChemo.checked || !(repeatNow() || treatment === 'appt');

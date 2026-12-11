@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v527: a session still to come can be marked Cancelled, with the reason (11 December 2026)
+Mark's own use: his team advised a rest week in place of a planned chemo session, and the only way to clear it was to untick it, with nowhere to say why. The day sheet (`openDaySheet`) hid the Not given row for any day after today (`notRow.hidden = !cbChemo.checked || key > todayStr()`). Now the row shows on every session day: on a future day it reads "Cancelled: this session will not go ahead" ("Cancelled" for a Something else only circle), on a past day it still reads "Not given: the hospital did not do this session". Both store the same `notGiven` and `notGivenWhy` (v469), so a cancelled session keeps its dashed edge, is not counted, is not the next session and stands down treatment-day medicines, and the cycle keeps its plan numbering. `notGivenWord(day)` gives "cancelled" or "not given" for the read-only status and the calendar cell's label; the key says "Not given or cancelled". Tested (`v527.cjs`): cancer 390 light, 320 dark, general 390, the cell's label after Save, the past-day wording unchanged, axe clean. No Guide frame shows a cancelled or not-given day, so no retake.
+
 ### v526: new care circles: no hard stop of 20 a day (11 December 2026)
 Mark, after the running-costs report found the bridge would refuse the 21st new care circle on any day: "a hard stop of 20 wouldn't work", and the bridge goes onto Cloudflare's Workers paid plan before the launch (he upgrades it in the Cloudflare dashboard; until then the free plan's limits still apply). `handleCreateHousehold` in the bridge:
 - **One internet address** sets up `HOUSEHOLDS_IP_A_DAY` (5) new circles a day, counted in Cloudflare's cache by `countToday()` (no database read or write), checked only once the sign-up's answers are good.
