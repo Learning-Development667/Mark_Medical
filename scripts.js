@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '527';
+const APP_VERSION = '528';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4211,16 +4211,36 @@ function packMl(text) {
 /* v463 (a Beta tester: Huel powder, 500 ml, was costed as 500 g of powder, 2,222 kcal): a drink made up from a powder is sold
    by weight with no ml on the pack (or says powder). Its figures are per 100 g of powder, so the estimate is sized by the
    powder (a portion row, starting at the pack's serving) and the ml only counts towards the day's drinks. */
-function powderDrink(name, quantity, serving, drink) {
+/* v528 (Mark, a Yop drinking yoghurt: the pack says 500 g and it was logged as 200 ml): a ready drink sold by weight is
+   about 1 g to 1 ml, so its weight is its size. It is a powder only when its name says so or its figures are a powder's:
+   300 kcal or more per 100 g (Huel and Complan powders are about 400; no ready drink comes near). With no figures a pack
+   by weight stays a powder, as before. */
+const POWDER_KCAL = 300;
+function powderDrink(name, quantity, serving, drink, per100) {
   if (!drink) return false;
   if (packMl(quantity) || packMl(serving)) return false;
-  return /\bpowder\b/i.test(String(name || '')) || Boolean(packGrams(quantity) || packGrams(serving));
+  if (/\bpowder\b/i.test(String(name || ''))) return true;
+  if (!(packGrams(quantity) || packGrams(serving))) return false;
+  return !(per100 && per100.kcal != null) || Number(per100.kcal) >= POWDER_KCAL;
+}
+/* A drink's pack size in ml: the ml on the pack, else the weight of a ready drink sold by weight; 0 when neither */
+function drinkPackMl(name, quantity, serving, drink, per100) {
+  const ml = packMl(quantity) || packMl(serving);
+  if (ml) return ml;
+  if (!drink || powderDrink(name, quantity, serving, drink, per100)) return 0;
+  const g = packGrams(quantity) || packGrams(serving);
+  return g >= 20 && g <= 3000 ? g : 0;
 }
 function drinkInfo(name) {
   const n = String(name || '').trim();
   if (!n) return null;
   const custom = customFoodByName(n);
-  if (custom && (custom.drink || custom.ml)) return { ml: custom.ml || (DRINK_ML.find(([re]) => re.test(n)) || [0, 250])[1], nutri: custom.noFigures ? NUTRI_DRINK_RE.test(n) : Boolean(custom.kcal || custom.prot), powder: Boolean(custom.drink && !custom.ml && (custom.packG > 0 || /\bpowder\b/i.test(n))) };
+  if (custom && (custom.drink || custom.ml)) {
+    /* v528: a ready drink saved by weight before (no ml, figures under a powder's) takes its weight as its ml */
+    const powder = Boolean(custom.drink && !custom.ml && (/\bpowder\b/i.test(n) || (custom.packG > 0 && !(custom.kcal != null && custom.kcal < POWDER_KCAL))));
+    const byWeight = !powder && custom.drink && !custom.ml && custom.packG >= 20 && custom.packG <= 3000 ? custom.packG : 0;
+    return { ml: custom.ml || byWeight || (DRINK_ML.find(([re]) => re.test(n)) || [0, 250])[1], nutri: custom.noFigures ? NUTRI_DRINK_RE.test(n) : Boolean(custom.kcal || custom.prot), powder };
+  }
   if (NOT_A_DRINK_RE.test(n) && !/hot chocolate/i.test(n)) return null;
   if (!NUTRI_DRINK_RE.test(n)) return null;
   return { ml: (DRINK_ML.find(([re]) => re.test(n)) || [0, 250])[1], nutri: true };
@@ -4961,6 +4981,7 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-11', items: [
+    { tag: 'fixed', asked: true, text: 'A drink sold by weight, such as a 500 g bottle of drinking yoghurt, now logs as the whole bottle (500 ml) when you scan its barcode or photograph its label. It used to fall back to 200 ml. Powdered drinks are still measured by the powder.' },
     { tag: 'improved', asked: true, text: 'A treatment session still to come can now be marked Cancelled on its calendar day, with the reason, for example when the team advises a rest week instead. It stays on the calendar with a dashed edge, is not counted, and medicines for treatment days stand down.' }
   ] },
   { id: '2026-12-08', items: [
@@ -5551,7 +5572,9 @@ function labelPhotoControl(opts) {
     };
     const rows = [];
     for (let i = 0; i < LABEL_FIELDS.length; i += 2) rows.push(h('div', { class: 'field-row' }, ...LABEL_FIELDS.slice(i, i + 2).map(([k, l]) => box(k, l, d[k]))));
-    const packV = opts.drink ? (d.packMl || '') : (d.servingG || d.packG || '');
+    /* v528: a ready drink's label that gives its size in grams ("500 g") fills the ml box with it; a powder's does not */
+    const readyByWeight = d.packG && !/\bpowder\b/i.test(String(opts.name() || '')) && !(d.kcal != null && d.kcal >= POWDER_KCAL) ? d.packG : '';
+    const packV = opts.drink ? (d.packMl || readyByWeight) : (d.servingG || d.packG || '');
     const packBox = h('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: String(packV) });
     /* v328, Mark: "one was save to my foods and the other was save to my log": this button only keeps the figures,
        so it is worded and coloured apart from the sheet's own Save, which logs what was had */
@@ -5581,7 +5604,7 @@ function labelPhotoControl(opts) {
       const before = customFoodByName(name) || {};
       const size = labelNum(packBox.value);
       const code = opts.barcode || before.barcode;
-      const extra = { barcode: code, source: before.barcode ? (before.source || 'Open Food Facts') + ', figures from the label' : 'Label photo', drink: opts.drink || before.drink, ml: opts.drink ? (size || before.ml) : before.ml };
+      const extra = { barcode: code, source: before.barcode ? (before.source || 'Open Food Facts') + ', figures from the label' : 'Label photo', drink: opts.drink || before.drink, ml: opts.drink ? (size || before.ml || (before.drink && before.packG >= 20 && before.packG <= 3000 && per100.kcal != null && per100.kcal < POWDER_KCAL && !/\bpowder\b/i.test(name) ? before.packG : undefined)) : before.ml };
       if (!opts.drink && size) extra.g = size;
       save.disabled = true;
       await saveCustomFood(name, per100, extra);
@@ -6058,7 +6081,7 @@ function openAdd(type, editEntry, preset) {
     syncLabel();
     const drinkScan = !editEntry && explainAvailable() ? foodScanControl((r) => {
       what.value = r.name;
-      const ml0 = packMl(r.quantity) || packMl(r.serving);
+      const ml0 = drinkPackMl(r.name, r.quantity, r.serving, true, r.hasFigures ? r.per100 : null);
       if (ml0) ml.value = String(volNum(ml0));
       /* saved with no figures too (v323), so the name is kept whole and the barcode is there for the label's figures;
          one already in My foods (a label photo, v327) is not saved again */
@@ -6243,7 +6266,11 @@ function openAdd(type, editEntry, preset) {
       /* a scanned product the database had no figures for: said plainly, so the total is never read as complete (v302) */
       if (macroOn && c.food && c.food.noFigures && !portion.override) row.append(h('p', { class: 'hint hint-warn', text: 'Not counted in the estimate: the food database has no figures for this. Enter them from the packet below to count it.' }));
       /* no figures, or not in the table: a photo of the label fills them in (v323) */
-      if (macroOn && explainAvailable() && ((c.food && c.food.noFigures) || !known || product)) row.append(labelPhotoControl({ name: () => product || c.phrase, drink: Boolean(drinkHint), onSaved: rebuild }));
+      if (macroOn && explainAvailable() && ((c.food && c.food.noFigures) || !known || product)) row.append(labelPhotoControl({ name: () => product || c.phrase, drink: Boolean(drinkHint), onSaved: () => {
+        const cf = customFoodByName(product || c.phrase);
+        if (drinkHint && cf && cf.ml) { drinkHint.ml = cf.ml; if (!drinkTyped) drinkMlIn.value = String(volNum(cf.ml)); }
+        rebuild();
+      } }));
       if (macroOn) row.append(h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => {
         portion.override = { kcal: null, prot: null, carb: null, fat: null, per: 'portion', grams: portionGrams(c.food, portion.size, scale, portion.qty) };
         rebuild();
@@ -6351,8 +6378,8 @@ function openAdd(type, editEntry, preset) {
       }, 450);
     };
     const takePackaged = (p) => {
-      saveCustomFood(p.name, p.hasFigures ? p.per100 : {}, { barcode: p.code, source: p.source, drink: p.drink, ml: packMl(p.quantity) || packMl(p.serving), ...labelSize(p), noFigures: !p.hasFigures });
-      drinkHint = p.drink ? { ml: packMl(p.quantity) || packMl(p.serving) || (DRINK_ML.find(([re]) => re.test(p.name)) || [0, 250])[1], powder: powderDrink(p.name, p.quantity, p.serving, p.drink) } : null;
+      saveCustomFood(p.name, p.hasFigures ? p.per100 : {}, { barcode: p.code, source: p.source, drink: p.drink, ml: drinkPackMl(p.name, p.quantity, p.serving, p.drink, p.hasFigures ? p.per100 : null), ...labelSize(p), noFigures: !p.hasFigures });
+      drinkHint = p.drink ? { ml: drinkPackMl(p.name, p.quantity, p.serving, p.drink, p.hasFigures ? p.per100 : null) || (DRINK_ML.find(([re]) => re.test(p.name)) || [0, 250])[1], powder: powderDrink(p.name, p.quantity, p.serving, p.drink, p.hasFigures ? p.per100 : null) } : null;
       choose(p.name, null);
       toast(p.hasFigures ? 'Found ' + p.name + ' (Open Food Facts), saved to My foods' : 'Found ' + p.name + ', but the database has no nutrition figures for it. Enter them from the packet to count it.');
     };
@@ -6414,8 +6441,8 @@ function openAdd(type, editEntry, preset) {
     loadFoodTable().then(() => { if (!pick.hidden) renderPick(); syncFood(); });
     const scanControl = explainAvailable() ? foodScanControl((r) => {
       const label = r.name + (r.hasFigures ? ': ' + (r.per100.kcal != null ? Math.round(r.per100.kcal) + ' kcal' : '') + (r.per100.prot != null ? ', ' + r.per100.prot + ' g protein' : '') + ' per 100 g' : '');
-      if (!r.mine) saveCustomFood(r.name, r.hasFigures ? r.per100 : {}, { barcode: r.code, source: r.source, drink: r.drink, ml: packMl(r.quantity) || packMl(r.serving), ...labelSize(r), noFigures: !r.hasFigures });
-      drinkHint = r.drink ? { ml: packMl(r.quantity) || packMl(r.serving) || (DRINK_ML.find(([re]) => re.test(r.name)) || [0, 250])[1], powder: powderDrink(r.name, r.quantity, r.serving, r.drink) } : null;
+      if (!r.mine) saveCustomFood(r.name, r.hasFigures ? r.per100 : {}, { barcode: r.code, source: r.source, drink: r.drink, ml: drinkPackMl(r.name, r.quantity, r.serving, r.drink, r.hasFigures ? r.per100 : null), ...labelSize(r), noFigures: !r.hasFigures });
+      drinkHint = r.drink ? { ml: drinkPackMl(r.name, r.quantity, r.serving, r.drink, r.hasFigures ? r.per100 : null) || (DRINK_ML.find(([re]) => re.test(r.name)) || [0, 250])[1], powder: powderDrink(r.name, r.quantity, r.serving, r.drink, r.hasFigures ? r.per100 : null) } : null;
       choose(r.name, null);
       toast(r.hasFigures ? 'Found ' + label + (r.mine ? ' (My foods)' : r.source === 'USDA FoodData Central' ? ' (US food database)' : ' (Open Food Facts)') : 'Found ' + r.name + ', but the database has no nutrition figures for it. Enter them from the packet to count it.');
     }) : null;
