@@ -1,0 +1,26 @@
+# (v528) Puts the newest build on Google Play's internal testing onto the production track, the public store page, and sends it
+# for Google's review. Run by hand once the Android build has gone through. Prints build numbers and states only.
+name: Google Play production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Send the newest build to production
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: production
+        run: node tools/play_promote.mjs
