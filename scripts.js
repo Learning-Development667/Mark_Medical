@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '528';
+const APP_VERSION = '529';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -20041,7 +20041,7 @@ function openExercisePicker() {
   }
 }
 const PROGRAMME_SECTIONS = [['exercise', 'Daily exercises'], ['stretch', 'Gentle exercises'], ['physio', 'Physio plan']];
-/* Swipe a Gentle exercises row to the left to reveal Remove (touch only; Edit programme and the picker's tick boxes are the other ways) */
+/* Swipe a Gentle exercises row to the left to reveal Remove (touch only; Add/Edit programme and the picker's tick boxes are the other ways) */
 function swipeToRemove(wrap, item) {
   const behind = h('button', { class: 'swipe-remove', type: 'button', 'aria-label': 'Remove ' + item.name + ' from Gentle exercises', onclick: async () => {
     const items = programmeItems().map((it) => ({ ...it })).filter((it) => it.id !== item.id);

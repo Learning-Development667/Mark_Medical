@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v529: Add/Edit programme (13 December 2026)
+Mark: the Exercise tab's button "needs to say Add/Edit programme to make it clearer that this is also where you can add your physio or training programmes". `#ex-goals-edit` now reads **Add/Edit programme**, and the empty line (`#ex-goals-empty`) says "Tap Add/Edit programme to add your own, or a physio or training programme." No Guide frame shows the button. Checked in the scratchpad's `yop/extest.cjs` at 390 light (cancer preview) and 320 dark (general preview): one line, 54px high, no sideways scroll, no page errors. Not tried on an iPhone.
+
 ### v528: a drink sold by weight logs the whole pack (12 December 2026)
 Mark's own use: a Yop drinking yoghurt was found by its barcode with the right figures, but logged as 200 ml when the pack is 500 g, and a photo of the label kept the 200 ml. Open Food Facts gives its size as "500 g", and `packMl()` reads only ml, cl or litres, so the Drink sheet kept its default and the Food sheet used `DRINK_ML`'s 200 for "yop".
 - **`drinkPackMl(name, quantity, serving, drink, per100)`**: the ml on the pack, else for a ready drink the pack's weight in grams as ml (about 1 g to 1 ml). Used by the Drink sheet's scan, the Food sheet's scanned and searched products (`takePackaged`), and what is saved to My foods (`ml`).
