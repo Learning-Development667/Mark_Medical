@@ -6,6 +6,7 @@ New
 - Questions can now be labelled Physio. They go on the Exercise and physio report until marked as answered.
 
 Improved
+- The Mood and wellbeing report now carries a carer's whole end of week check, as they saw it: their four answers and everything they wrote, in its own section after Week by week, kept apart from your own scores. It used to show only one line of it.
 - The Exercise tab's button now reads Add/Edit programme, so it is clear this is where a physio or training programme goes.
 
 You are welcome to use Daybook for real. It is still in Beta, so keep your own copy of anything vital. Anything confusing or broken, tell us through Provide feedback under More, Help and what's new.

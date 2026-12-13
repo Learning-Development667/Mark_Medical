@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '530';
+const APP_VERSION = '531';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4990,6 +4990,7 @@ const WHATS_NEW = [
     { tag: 'new', asked: true, text: 'A new Exercise and physio report under Reports, for your physio or trainer: the programme as set, which exercises were done each day, how you felt exercising, your notes, pain and steps on the same days, and your questions. Preview it, print it, save it as a PDF or send it by email.' },
     { tag: 'new', asked: true, text: 'On the Exercise tab, once you tick an exercise you can add a note to it, for example "a little more difficult today", and answer How did you feel exercising, from 0 very poorly to 10 very well. Both go on the new report.' },
     { tag: 'new', text: 'Questions can now be labelled Physio. They go on the Exercise and physio report until marked as answered.' },
+    { tag: 'improved', asked: true, text: 'The Mood and wellbeing report now carries a carer\'s whole end of week check, as they saw it: their four answers and everything they wrote, in its own section after Week by week, kept apart from your own scores. It used to show only one line of it.' },
     { tag: 'improved', asked: true, text: 'The Exercise tab\'s button now reads Add/Edit programme, so it is clear this is where a physio or training programme goes.' }
   ] },
   { id: '2026-12-11', items: [
@@ -14229,6 +14230,14 @@ async function renderMoodReport() {
       d.moods ? h('p', { class: 'wk-sub', text: d.moods }) : null,
       ...d.texts.map((t) => h('p', { class: 'wk-sentence', text: t })))));
   }
+  $('mood-carerwk-section').hidden = !W.carerWk;
+  if (W.carerWk) {
+    $('mood-carerwk-title').textContent = W.carerWk.title;
+    $('mood-carerwk').replaceChildren(...W.carerWk.days.map((d) => h('div', { class: 'card wkcard carer-card' },
+      h('div', { class: 'wk-head' }, h('span', { text: d.when })),
+      d.moods ? h('p', { class: 'wk-sub', text: d.moods }) : '',
+      ...d.texts.map((t) => h('p', { class: 'wk-sentence', text: t })))));
+  }
   /* the weeks */
   $('mood-weeks').replaceChildren(...W.weeks.map((w) => w._none ? h('div', { class: 'card wkcard' }, h('div', { class: 'wk-head' }, h('span', { text: w.label }), h('span', { class: 'muted', text: 'Nothing logged' }))) : h('div', { class: 'card wkcard' },
     h('div', { class: 'wk-head' }, h('span', { text: w.label }), h('span', { class: 'muted', text: 'Sleep ' + w.sleep })),
@@ -14474,13 +14483,18 @@ function buildMoodReport(n) {
   if (helped.length || hardest.length) items.push({ t: 'two' });
   const carer = carerLog(entries, from, to);
   if (carer) { items.push({ t: 'sec', s: 'carer' }); carer.days.forEach((_, r) => items.push({ t: 'cd', r })); }
+  /* the carer's weekly check in full (v531, Mark: Shelley's end of week comments), after the weeks; the one line under each
+     week then goes, so nothing is said twice */
+  const carerWk = carerWeekLog(entries, from, to);
+  if (carerWk) weeks.forEach((w) => { w.carer = ''; });
   items.push({ t: 'sec', s: 'weeks' }); weeks.forEach((_, r) => items.push({ t: 'wk', r }));
+  if (carerWk) { items.push({ t: 'sec', s: 'carerwk' }); carerWk.days.forEach((_, r) => items.push({ t: 'cw', r })); }
   if (questions.length) { items.push({ t: 'sec', s: 'q' }); questions.forEach((_, q) => items.push({ t: 'q', q })); }
   /* v307 (Mark): no Notes from the session panel; the therapist writes in their own notes */
   const period = rPeriod(from, to);
   /* the table shows what was logged: the taps' columns only when some evening has them, the sentence only with a weekly check (v157) */
-  const cols = { taps: taps.length > 0, checks: wkChecks.length > 0 || carerChecks.length > 0 };
-  return { patient, period, prepared: rDayYear(todayStr()), tiles, chart, days: dayLabels, daysFull, brief, briefNote, quotes, quotesNote, helped, hardest, carer, moments: reportMoments, momentsAll: moments, momentsLeft, weeks, cols, questions, items, pages: [], docTitle: `Mood and wellbeing, ${patient}, ${period}` };
+  const cols = { taps: taps.length > 0, checks: wkChecks.length > 0 || (carerChecks.length > 0 && !carerWk) };
+  return { patient, period, prepared: rDayYear(todayStr()), tiles, chart, days: dayLabels, daysFull, brief, briefNote, quotes, quotesNote, helped, hardest, carer, carerWk, moments: reportMoments, momentsAll: moments, momentsLeft, weeks, cols, questions, items, pages: [], docTitle: `Mood and wellbeing, ${patient}, ${period}` };
 }
 function fittedMoodReport() {
   return memoFit('mood', async () => {

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=530">
+  <link rel="stylesheet" href="styles.css?v=531">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -766,31 +766,36 @@
         </div>
         <p class="hint">For a therapist, counsellor or GP. Your notes stay in Daybook; only the brief and a few quotes go on the report.</p>
         <div id="mood-questions-section" hidden>
-          <h3 class="section-title">Questions for the therapist</h3>
+          <h2 class="section-title">Questions for the therapist</h2>
           <p class="hint">From Question for the team on Today, labelled Wellbeing. On the report until marked as answered.</p>
           <div id="mood-questions" class="cards"></div>
         </div>
         <div class="status" role="group" aria-label="At a glance">
           <div class="tiles tiles-2" id="mood-tiles"></div>
         </div>
-        <h3 class="section-title">The period in brief</h3>
+        <h2 class="section-title">The period in brief</h2>
         <button id="mood-brief" class="btn btn-tint tint-blue btn-block" type="button" hidden>Write the brief with Daybook Assistant</button>
         <p id="mood-brief-note" class="mood-brief-note"></p>
         <textarea id="mood-brief-text" class="brief-box" aria-label="The period in brief" readonly></textarea>
         <button id="mood-brief-undo" class="btn btn-link" type="button" hidden>Use the app's plain version instead</button>
         <div id="mood-moments-section" hidden>
-          <h3 class="section-title">The highs and lows, in your words</h3>
+          <h2 class="section-title">The highs and lows, in your words</h2>
           <p class="hint">Every mood of 4 or under, or 8 or over, that has words beside it. The report carries the five lowest and five highest.</p>
           <div id="mood-moments"></div>
         </div>
         <div id="mood-carer-section" hidden>
-          <h3 class="section-title" id="mood-carer-title"></h3>
+          <h2 class="section-title" id="mood-carer-title"></h2>
           <p class="hint" id="mood-carer-hint"></p>
           <div id="mood-carer"></div>
         </div>
-        <h3 class="section-title">Week by week</h3>
+        <h2 class="section-title">Week by week</h2>
         <p class="hint" id="mood-weeks-hint">The three evening taps, sleep, and your weekly check in your own words. Your week is on Today, five minutes once a week.</p>
         <div id="mood-weeks"></div>
+        <div id="mood-carerwk-section" hidden>
+          <h2 class="section-title" id="mood-carerwk-title"></h2>
+          <p class="hint">Their weekly check on how you seemed, in full on the report, kept apart from your own scores.</p>
+          <div id="mood-carerwk"></div>
+        </div>
       </section>
 
       <section id="view-pain" class="view" data-view="pain" hidden>
@@ -1475,6 +1480,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=530"></script>
+  <script type="module" src="scripts.js?v=531"></script>
 </body>
 </html>
