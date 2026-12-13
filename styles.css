@@ -2947,3 +2947,13 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .timeline .entry.is-amber::before, .timeline .entry.is-red::before { width: 5px; }
 .timeline .entry.is-amber .entry-title { color: var(--warning); }
 .timeline .entry.is-red .entry-title { color: var(--danger); }
+
+/* v530: a note under a ticked exercise, and the How did you feel card (Exercise tab) */
+.goal-noteline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); margin: -2px 0 var(--s-2) 46px; }
+.goal-notetext { margin: 0; flex: 1 1 14em; font-size: 15px; color: var(--text-primary, inherit); font-style: italic; overflow-wrap: anywhere; }
+.goal-notebtn { min-height: 44px; border: 0; background: none; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 600; color: var(--teal); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ex-feel { margin: var(--s-4) 0; }
+.ex-feel-q { font-weight: 600; font-size: 17px; margin: 0 0 2px; }
+.ex-feel .wiz-num { font-size: 44px; min-height: 52px; }
+.ex-feel .wiz-num.is-unset { font-size: 17px; padding-top: 14px; min-height: 40px; }
+.ex-feel-ro { font-family: var(--font-head); font-weight: 600; font-size: 28px; color: var(--teal); margin: 4px 0 0; }

@@ -1549,3 +1549,133 @@ ${pages}
 </html>`;
 }
 export function fitIbdReport(frame, I, opts = {}) { return paginate(frame, I, ibdReportHtml, opts); }
+
+/* ------------------------------------------------------------------ */
+/* The Exercise and physio report (v530, agreed from the mock-up on 13 December 2026). The house style, as many A4  */
+/* pages as it needs: the tiles, the programme as set, the tick grid in blocks of up to four weeks, the charts (how  */
+/* it felt, pain the same days, steps), the workouts, every note in full on its own line, and the Physio questions.  */
+/* Every figure arrives in X already worked out (buildExReport() in scripts.js). Paginated by paginate().           */
+/* ------------------------------------------------------------------ */
+const EX_CSS = `
+.tiles.ex .tile .v{font-size:14.5pt}
+.wbody{flex:1;display:flex;flex-direction:column;gap:2.6mm;min-height:0}
+.wsec{display:flex;flex-direction:column;gap:1.8mm}
+.wbody>.prow,.wbody>.wrow,.wbody>.nrow,.wbody>.phead{margin-top:-2.6mm}
+.phead,.prow{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.7fr 25mm;gap:2mm;align-items:start}
+.phead{font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);background:var(--mist);padding:1.4mm 2mm;border-bottom:1.3px solid var(--ink);font-weight:600}
+.prow{padding:1.5mm 2mm;border-bottom:1px solid var(--line);font-size:7.8pt;line-height:1.35}
+.prow b{font-weight:600}
+.prow .sm{display:block;color:var(--slate);font-size:7pt}
+.prow .n{font-variant-numeric:tabular-nums}
+.xgrid{display:flex;flex-direction:column;gap:1.4mm}
+.xg{display:grid;gap:.5mm;align-items:center;font-size:7pt}
+.xg .nm{padding-right:1.6mm;line-height:1.2;overflow-wrap:anywhere}
+.xg .hd{text-align:center;color:var(--slate);font-size:5.8pt;line-height:1.15;font-variant-numeric:tabular-nums}
+.xg .hd.mon{font-weight:600;color:var(--ink)}
+.xg .cl{height:3.6mm;border-radius:.7mm}
+.xg .cl.d{background:#1E7F86}
+.xg .cl.m{border:.35mm solid #8C9AA8;background:#fff}
+.xg .cl.x{background:var(--mist);height:1.1mm;margin:0 .6mm}
+.xkey{display:flex;flex-wrap:wrap;gap:4mm;font-size:6.8pt;color:var(--slate);align-items:center}
+.xkey i{display:inline-block;width:3mm;height:3mm;border-radius:.6mm;vertical-align:-.6mm;margin-right:1mm}
+.cgrid.ex{margin-top:0}
+.cnote{font-size:7pt;color:var(--slate)}
+.wrow{display:grid;grid-template-columns:26mm 60mm 1fr;gap:2mm;padding:1.2mm 2mm;border-bottom:1px solid var(--line);font-size:7.8pt}
+.wrow .w{font-weight:600;color:var(--teal);font-size:7.2pt}
+.nrow{padding:1.6mm 2mm;border-bottom:1px solid var(--line);font-size:7.9pt;line-height:1.4}
+.nrow .lg{color:var(--slate);font-size:7.2pt}
+.nrow .lg b{color:var(--teal);font-weight:600}
+.nrow .wr{margin-top:.5mm}
+.nrow .wr b{font-weight:600;font-size:7pt;color:#C2703D;margin-right:1.4mm}
+.nnone{font-size:7.8pt;color:var(--slate)}
+.wq{display:grid;grid-template-columns:1fr 1fr;gap:2.6mm}
+`;
+/* X: { patient, first, period, prepared, spanDays, spanDates, tiles[{ k, v, unit, n }], prog[{ name, amount, days, since, note, done, doneSub }],
+   grids[{ range, head[{ n, dow, mon }], rows[{ name, cells['d'|'m'|'x'] }] }], charts[renderChart configs], days[labels], workouts[{ when, name, detail }],
+   notes[{ when, what, text }], questions[{ team, text, by }], items[{ t: 'sec'|'pr'|'grid'|'charts'|'wo'|'nt'|'none'|'q', s, r, g, q }], pages[[item index]], healthName } */
+export function exReportHtml(X) {
+  const total = X.pages.length;
+  const SEC = {
+    prog: ['The programme as set', 'Amounts and days as entered in Daybook; done on the days each was due.'],
+    wo: ['Workouts', `From ${X.healthName}, as recorded.`],
+    nt: [`${X.first}'s notes`, 'Written under the exercise on the day, in full.'],
+    q: ['Questions for the physio', 'Labelled Physio in the app.']
+  };
+  const secOf = (it) => (it.t === 'pr' ? 'prog' : it.t === 'wo' ? 'wo' : it.t === 'nt' || it.t === 'none' ? 'nt' : it.t === 'q' ? 'q' : null);
+  const phead = '<div class="phead"><span>Exercise</span><span>Amount</span><span>Days</span><span>Notes from the plan</span><span>Done</span></div>';
+  const pages = X.pages.map((idx, p) => {
+    let html = '', qOpen = false;
+    const closeQ = () => { if (qOpen) { html += '</div>'; qOpen = false; } };
+    idx.forEach((i, k) => {
+      const it = X.items[i];
+      const s = secOf(it);
+      /* a section carried over from the page before opens with its heading again, marked continued */
+      if (k === 0 && s && it.t !== 'sec') {
+        html += `<h2 class="sec">${esc(SEC[s][0])}, continued</h2>` + (s === 'prog' ? phead : '');
+      }
+      if (it.t === 'sec') {
+        closeQ();
+        html += `<h2 class="sec" data-i="${i}">${esc(SEC[it.s][0])} <small>${esc(SEC[it.s][1])}</small></h2>` + (it.s === 'prog' ? phead : '');
+        return;
+      }
+      if (it.t === 'pr') {
+        const r = X.prog[it.r];
+        html += `<div class="prow" data-i="${i}"><span><b>${esc(r.name)}</b>${r.since ? `<span class="sm">Since ${esc(r.since)}</span>` : ''}</span><span>${esc(r.amount)}</span><span>${esc(r.days)}</span><span>${esc(r.note || '')}</span><span class="n"><b>${esc(r.done)}</b>${r.doneSub ? `<span class="sm">${esc(r.doneSub)}</span>` : ''}</span></div>`;
+        return;
+      }
+      if (it.t === 'grid') {
+        closeQ();
+        const G = X.grids[it.g], cols = `grid-template-columns:30mm repeat(${G.head.length},minmax(0,1fr))`;
+        const head = `<span></span>${G.head.map((d) => `<span class="hd${d.mon ? ' mon' : ''}">${esc(d.dow)}<br>${esc(d.n)}</span>`).join('')}`;
+        const rows = G.rows.map((r) => `<span class="nm">${esc(r.name)}</span>${r.cells.map((c) => `<span class="cl ${c}"></span>`).join('')}`).join('');
+        const last = it.g === X.grids.length - 1;
+        html += `<div class="xgrid" data-i="${i}"><h2 class="sec">Day by day <small>${esc(G.range)}. Each square is a day.</small></h2><div class="xg" style="${cols}" role="img" aria-label="Which exercises were done each day, ${esc(G.range)}">${head}${rows}</div>${last ? '<div class="xkey"><span><i style="background:#1E7F86"></i>Done</span><span><i style="border:.35mm solid #8C9AA8;background:#fff"></i>Due, not ticked</span><span><i style="background:#EEF3F6;height:1.1mm;vertical-align:.4mm"></i>Not due that day</span></div>' : ''}</div>`;
+        return;
+      }
+      if (it.t === 'charts') {
+        closeQ();
+        const charts = X.charts.map((c) => `<div class="c"><div class="h"><h3>${esc(c.title)}</h3><span class="stat">${esc(c.stat)}</span></div>${renderChart(c, X.days)}${chartLegend(c)}</div>`).join('');
+        html += `<div class="wsec" data-i="${i}"><h2 class="sec">How it went <small>Over the ${X.spanDays} days, ${esc(X.spanDates)}${X.hasPain ? '. Shown side by side; Daybook does not link one to another' : ''}.</small></h2><div class="cgrid ex">${charts}</div></div>`;
+        return;
+      }
+      if (it.t === 'wo') {
+        const w = X.workouts[it.r];
+        html += `<div class="wrow" data-i="${i}"><span class="w">${esc(w.when)}</span><span>${esc(w.name)}</span><span>${esc(w.detail)}</span></div>`;
+        return;
+      }
+      if (it.t === 'nt') {
+        const n = X.notes[it.r];
+        html += `<div class="nrow" data-i="${i}"><div class="lg"><b>${esc(n.when)}</b> · ${esc(n.what)}</div><div class="wr"><b>${esc(X.first)} wrote</b>“${esc(n.text)}”</div></div>`;
+        return;
+      }
+      if (it.t === 'none') { html += `<p class="nnone" data-i="${i}">No notes written in this period.</p>`; return; }
+      if (it.t === 'q') {
+        if (!qOpen) { html += '<div class="wq">'; qOpen = true; }
+        const q = X.questions[it.q];
+        html += `<article class="q" data-i="${i}"><header><div>${q.team ? `<div class="team">${esc(q.team)}</div>` : ''}<h3>${esc(q.text)}</h3><div class="by">${esc(q.by)}</div></div></header><div class="lines" style="min-height:16.2mm">${lines(3)}</div></article>`;
+      }
+    });
+    closeQ();
+    const top = p === 0
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Exercise and physio</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">The programme as set, what was done day by day, how it felt, and ${esc(X.first)}'s own notes, for the physio or trainer.</div></div><div class="who"><strong>${esc(X.patient)}</strong>Period: ${esc(X.period)}<br>Prepared: ${esc(X.prepared)}</div></div>`
+        + `<div class="tiles ex">${X.tiles.map((t) => `<div class="tile"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div><div class="n">${esc(t.n)}</div></div>`).join('')}</div>`
+      : `<div class="runner"><h2>Exercise and physio</h2><span>${esc(X.patient)} · ${esc(X.period)}</span></div>`;
+    return `<section class="page" id="page${p + 1}">${top}<div class="wbody">${html}</div><div class="foot"><span>Ticks, scores and notes as logged in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
+  }).join('\n');
+  return `<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Exercise and physio, ${esc(X.patient)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${CSS}${EX_CSS}</style>
+</head>
+<body class="ex">
+${pages}
+</body>
+</html>`;
+}
+export function fitExReport(frame, X, opts = {}) { return paginate(frame, X, exReportHtml, opts); }

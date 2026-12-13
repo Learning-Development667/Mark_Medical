@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=529">
+  <link rel="stylesheet" href="styles.css?v=530">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -479,6 +479,7 @@
           <button id="rep-notes" class="report report-feature tint-teal" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-list"/></svg><span class="report-text"><span class="report-name">Notes for the team</span><span class="report-sub">Two pages for your next appointment: preview, print or email</span></span><svg class="icon report-go" aria-hidden="true"><use href="#i-chevron"/></svg></button>
           <div class="reports reports-2">
             <button id="rep-pain" class="report tint-blue" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-bolt"/></svg><span class="report-name">Pain and pain relief</span><span class="report-sub">For the pain nurse or team</span></button>
+            <button id="rep-exrep" class="report tint-green" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="report-name">Exercise and physio</span><span class="report-sub">For the physio or trainer</span></button>
             <button id="rep-ibd" class="report tint-warm" type="button" hidden><svg class="icon report-icon" aria-hidden="true"><use href="#i-bowel"/></svg><span class="report-name">Crohn's and colitis</span><span class="report-sub">For the IBD team</span></button>
           </div>
           <h2 class="reports-group">For the dietitian, therapist or GP</h2>
@@ -664,6 +665,7 @@
           <div id="ex-physio" class="goals"></div>
           <p id="ex-physio-not-today" class="muted ex-not-today" hidden></p>
         </div>
+        <div id="ex-feel" class="card ex-feel" role="group" aria-labelledby="ex-feel-q" hidden></div>
         <button id="ex-goals-edit" class="btn btn-secondary btn-block" type="button">Add/Edit programme</button>
       </section>
 
@@ -842,6 +844,44 @@
           <p class="hint">Not printed on the report, which carries key points from them. Each can be read in full and fixed here.</p>
           <div id="pain-words"></div>
         </details>
+      </section>
+
+      <section id="view-exrep" class="view" data-view="exrep" hidden>
+        <div class="diary-head">
+          <button id="exrep-back" class="btn btn-link" type="button">&#8249; Back</button>
+          <button id="exrep-print" class="btn btn-tint tint-green btn-small" type="button"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Print</button>
+        </div>
+        <p id="exrep-sub" class="muted"></p>
+        <div class="segmented" role="group" aria-label="Range">
+          <button class="seg is-active" type="button" data-range="14">2 weeks</button>
+          <button class="seg" type="button" data-range="28">4 weeks</button>
+          <button class="seg" type="button" data-range="42">6 weeks</button>
+          <button class="seg" type="button" data-range="custom">Custom</button>
+        </div>
+        <div id="exrep-custom" class="field-row custom-range" hidden>
+          <label class="field"><span>From</span><input id="exrep-custom-from" type="date"></label>
+          <label class="field"><span>To</span><input id="exrep-custom-to" type="date"></label>
+        </div>
+        <p id="exrep-custom-msg" class="hint hint-warn" hidden></p>
+        <button id="exrep-send" class="btn btn-primary btn-block" type="button"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Send by email</button>
+        <div class="btnrow">
+          <button id="exrep-preview" class="btn btn-tint tint-plum" type="button"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Preview</button>
+          <button id="exrep-pdf" class="btn btn-tint tint-warm" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save as PDF</button>
+        </div>
+        <p class="hint">For the physio or trainer: the programme, what was done, how it felt and your notes.</p>
+        <div id="exrep-questions-section" hidden>
+          <h2 class="section-title">Questions for the physio</h2>
+          <p class="hint">From Question for the team on Today, labelled Physio. On the report until marked as answered.</p>
+          <div id="exrep-questions" class="cards"></div>
+        </div>
+        <div class="status" role="group" aria-label="At a glance">
+          <div class="tiles tiles-2" id="exrep-tiles"></div>
+        </div>
+        <h2 class="section-title">The programme</h2>
+        <div id="exrep-prog"></div>
+        <h2 class="section-title">Your notes</h2>
+        <p class="hint">Written under a ticked exercise on the Exercise tab. Each prints in full.</p>
+        <div id="exrep-notes"></div>
       </section>
 
       <section id="view-ibd" class="view" data-view="ibd" hidden>
@@ -1435,6 +1475,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=529"></script>
+  <script type="module" src="scripts.js?v=530"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '529';
+const APP_VERSION = '530';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -1044,6 +1044,7 @@ const state = {
   notesRange: 7,
   moodRange: 7,
   painRange: 7, // every report opens on 1 week (Mark, 24 October 2026)
+  exrepRange: 14, // the Exercise and physio report opens on 2 weeks, a physio's usual gap (v530)
   ibdRange: 7,
   foodRangeMode: 'preset',
   notesRangeMode: 'preset',
@@ -2145,6 +2146,10 @@ function buildDemoFixture() {
   exercise[day(0)] = { day: day(0), steps: 1200, done: { pressups: true, situps: true, plank: false, squats: false, ankle: true }, workouts: [{ name: 'Outdoor Walk', minutes: 18, km: 1.1, kcal: 70, start: '08:40' }] };
   exercise[day(-4)] = { day: day(-4), steps: 1600, done: { pressups: true, situps: false, plank: false, squats: true } };
   exercise[day(-6)] = { day: day(-6), steps: 900, done: {} };
+  /* v530: how Sam felt exercising and two notes, for the Exercise and physio report (made-up) */
+  Object.assign(exercise[day(-1)], { feel: 7, notes: { pressups: 'A little more difficult today.' } });
+  Object.assign(exercise[day(-2)], { feel: 6 });
+  Object.assign(exercise[day(-4)], { feel: 5, notes: { squats: 'Left knee clicked on the last set. No pain after.' } });
   /* v472: Sam's resting heart rate from a watch, one a day, for the Trends card and the At a glance tile (made-up) */
   [66, 67, 65, 66, 68, 66, 67, 64, 63, 62, 61, 60, 59, 58].forEach((v, i) => { const k = day(i - 13); exercise[k] = { day: k, ...(exercise[k] || {}), restingHr: v }; });
 
@@ -2588,7 +2593,7 @@ function setSeeFrom(account) {
 }
 /* reports about something a member may not see are not offered to them */
 function applySeeToReports() {
-  [['rep-pain', 'pain'], ['rep-ibd', 'pain'], ['rep-food', 'food'], ['rep-mood', 'wellbeing'], ['rep-docs', 'letters'], ['rep-results', 'letters']].forEach(([id, g]) => { const b = document.getElementById(id); if (b) b.classList.toggle('see-off', !seesGroup(g)); });
+  [['rep-pain', 'pain'], ['rep-ibd', 'pain'], ['rep-exrep', 'readings'], ['rep-food', 'food'], ['rep-mood', 'wellbeing'], ['rep-docs', 'letters'], ['rep-results', 'letters']].forEach(([id, g]) => { const b = document.getElementById(id); if (b) b.classList.toggle('see-off', !seesGroup(g)); });
 }
 function seesType(t) { return !state.seeTypes || state.seeTypes.includes(t); }
 function seesCol(c) { return !state.seeCols || state.seeCols.includes(c); }
@@ -4278,7 +4283,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
 
 /* The topbar carries the page name ("Care Log: Food diary"), so the report
    pages and the Chemo tab no longer need a heading of their own */
-const PAGE_TITLES = { today: 'Today', meds: 'Medicines', vitals: 'Reports', chemo: 'Treatment plan', exercise: 'Exercise', more: 'More', food: 'Food diary', notes: 'Notes for the team', mood: 'Mood and wellbeing', pain: 'Pain and pain relief', docs: 'Documents', settings: 'Settings', guide: 'Guide', usage: 'Usage', results: 'Results', ibd: "Crohn's and colitis" };
+const PAGE_TITLES = { today: 'Today', meds: 'Medicines', vitals: 'Reports', chemo: 'Treatment plan', exercise: 'Exercise', more: 'More', food: 'Food diary', notes: 'Notes for the team', mood: 'Mood and wellbeing', pain: 'Pain and pain relief', docs: 'Documents', settings: 'Settings', guide: 'Guide', usage: 'Usage', results: 'Results', ibd: "Crohn's and colitis", exrep: 'Exercise and physio' };
 function setBrand(page) {
   $('brand').replaceChildren('Daybook', ...(page ? [h('span', { class: 'brand-page', text: ': ' + page })] : [])); // never a bare null: replaceChildren() writes it as the word (v230)
   document.title = page ? 'Daybook: ' + page : 'My Medical Daybook';
@@ -4290,7 +4295,7 @@ function showTab(name) {
   if (name === 'docs') highlight = state.docsReturn || 'more';
   if (name === 'settings') highlight = state.settingsReturn || 'more';
   if (name === 'guide' || name === 'usage') highlight = 'more';
-  if (highlight === 'food' || highlight === 'notes' || highlight === 'mood' || highlight === 'pain' || highlight === 'results' || highlight === 'ibd') highlight = state.reportReturn || 'vitals';
+  if (highlight === 'food' || highlight === 'notes' || highlight === 'mood' || highlight === 'pain' || highlight === 'results' || highlight === 'ibd' || highlight === 'exrep') highlight = state.reportReturn || 'vitals';
   document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.tab === highlight; b.classList.toggle('is-active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== name; });
   if (name !== 'guide' && document.body.dataset.page === 'guide' && typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } } // a tab tapped mid-reading (v409); the player stops itself
@@ -4314,6 +4319,7 @@ function showTab(name) {
   if (name === 'pain') renderPainReport();
   if (name === 'results') renderResults();
   if (name === 'ibd') renderIbdReport();
+  if (name === 'exrep') renderExReport();
   if (name === 'chemo') renderChemo();
   if (name === 'exercise') renderExercise();
   if (name === 'docs') showDocsList();
@@ -4653,7 +4659,7 @@ function entrySub(e) {
   if (e.type === 'track') { bits.push('Something you track'); if (e.note) bits.push(e.note); }
   if (e.type === 'symptom') { const c = causeOf(e); bits.push(c ? 'Side effect of ' + c.name + (e.sessionDay ? ' on ' + fmtDayShort(e.sessionDay) : '') : 'Symptom'); if (e.fromCheckin) bits.push('From the ' + slotWord(e.fromCheckin).toLowerCase() + ' check-in'); if (e.note) bits.push(e.note); }
   if (e.type === 'bowel') { const ts = bowelTypes(e); if (ts.length > 1) bits.push(ts.map((t) => bristolName(t)).join(', ')); const f = bowelFlagWords(e); if (f) bits.push(f); if (e.note) bits.push(e.note); }
-  if (e.type === 'question') bits.push((isDietitianQ(e) ? 'Question for the dietitian' : isWellbeingQ(e) ? 'Question for the therapist' : isPainQ(e) ? 'Question for the pain team' : packOn('ibd') && isGastroQ(e) ? 'Question for the gastro team' : 'Question for the team') + (e.answered ? ', answered' : '') + (isDietitianQ(e) || isWellbeingQ(e) || isPainQ(e) ? '' : ' · ' + teamLabel(teamOf(e))));
+  if (e.type === 'question') bits.push((isDietitianQ(e) ? 'Question for the dietitian' : isWellbeingQ(e) ? 'Question for the therapist' : isPainQ(e) ? 'Question for the pain team' : isPhysioQ(e) ? 'Question for the physio' : packOn('ibd') && isGastroQ(e) ? 'Question for the gastro team' : 'Question for the team') + (e.answered ? ', answered' : '') + (isDietitianQ(e) || isWellbeingQ(e) || isPainQ(e) ? '' : ' · ' + teamLabel(teamOf(e))));
   if (e.type === 'sent') bits.push('By email to ' + (e.to || '') + (e.copyTo ? ', with a copy to ' + e.copyTo : ''));
   if (e.type === 'call') { bits.push(e.note ? 'They said: ' + e.note : 'Logged from I think I\'m flaring'); }
   if (e.type === 'result') { bits.push('Result' + (e.source ? ' from ' + e.source : '') + ', as given'); if (e.range) bits.push('range ' + e.range); if (e.note) bits.push(e.note); }
@@ -4980,6 +4986,12 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-13', items: [
+    { tag: 'new', asked: true, text: 'A new Exercise and physio report under Reports, for your physio or trainer: the programme as set, which exercises were done each day, how you felt exercising, your notes, pain and steps on the same days, and your questions. Preview it, print it, save it as a PDF or send it by email.' },
+    { tag: 'new', asked: true, text: 'On the Exercise tab, once you tick an exercise you can add a note to it, for example "a little more difficult today", and answer How did you feel exercising, from 0 very poorly to 10 very well. Both go on the new report.' },
+    { tag: 'new', text: 'Questions can now be labelled Physio. They go on the Exercise and physio report until marked as answered.' },
+    { tag: 'improved', asked: true, text: 'The Exercise tab\'s button now reads Add/Edit programme, so it is clear this is where a physio or training programme goes.' }
+  ] },
   { id: '2026-12-11', items: [
     { tag: 'fixed', asked: true, text: 'A drink sold by weight, such as a 500 g bottle of drinking yoghurt, now logs as the whole bottle (500 ml) when you scan its barcode or photograph its label. It used to fall back to 200 ml. Powdered drinks are still measured by the powder.' },
     { tag: 'improved', asked: true, text: 'A treatment session still to come can now be marked Cancelled on its calendar day, with the reason, for example when the team advises a rest week instead. It stays on the calendar with a dashed edge, is not counted, and medicines for treatment days stand down.' }
@@ -6871,7 +6883,7 @@ function openAdd(type, editEntry, preset) {
          and whichever this question already has */
       const fits = ([k]) => k === team || (k === 'oncology' ? packOn('cancer') : k === 'gastro' ? packOn('cancer') || packOn('ibd') : true);
       teamRow.replaceChildren(...QUESTION_TEAMS.filter(fits).map(([k, label]) => h('button', { class: 'preset' + (team === k ? ' is-active' : ''), type: 'button', 'aria-pressed': team === k ? 'true' : 'false', onclick: () => { team = k; drawTeams(); } }, label)));
-      teamHint.textContent = team === 'dietitian' ? 'Goes on the Food diary screen and report, for the dietitian, and stays there until it is marked as answered.' : team === 'wellbeing' ? 'Goes on the Mood and wellbeing screen and report, for a therapist, counsellor or GP, until marked as answered.' : team === 'pain' ? 'Goes on the Pain screen and report, for the pain nurse or team, and stays there until it is marked as answered.' : team === 'gastro' && packOn('ibd') ? "Goes on the Crohn's and colitis report, for the IBD team, and stays there until it is marked as answered." : 'Goes to the top of Notes for the team, and stays there until it is marked as answered.';
+      teamHint.textContent = team === 'dietitian' ? 'Goes on the Food diary screen and report, for the dietitian, and stays there until it is marked as answered.' : team === 'wellbeing' ? 'Goes on the Mood and wellbeing screen and report, for a therapist, counsellor or GP, until marked as answered.' : team === 'pain' ? 'Goes on the Pain screen and report, for the pain nurse or team, and stays there until it is marked as answered.' : team === 'physio' ? 'Goes on the Exercise and physio report, for the physio or trainer, until it is marked as answered.' : team === 'gastro' && packOn('ibd') ? "Goes on the Crohn's and colitis report, for the IBD team, and stays there until it is marked as answered." : 'Goes to the top of Notes for the team, and stays there until it is marked as answered.';
     };
     drawTeams();
     body.append(
@@ -8190,6 +8202,9 @@ $('rep-notes').addEventListener('click', () => openReport('notes', 'vitals'));
 $('rep-docs').addEventListener('click', () => openDocs('vitals'));
 $('rep-mood').addEventListener('click', () => openReport('mood', 'vitals'));
 $('rep-pain').addEventListener('click', () => openReport('pain', 'vitals'));
+$('rep-exrep').addEventListener('click', () => openReport('exrep', 'vitals'));
+$('exrep-back').addEventListener('click', () => showTab(state.reportReturn || 'vitals'));
+$('exrep-print').addEventListener('click', () => openReportViewer('exrep', true));
 $('rep-results').addEventListener('click', () => openReport('results', 'vitals'));
 $('results-back').addEventListener('click', () => showTab(state.reportReturn || 'vitals'));
 $('pain-back').addEventListener('click', () => showTab(state.reportReturn || 'vitals'));
@@ -8261,6 +8276,7 @@ wireReportRange('food', () => renderFoodDiary());
 wireReportRange('notes', () => renderNotesReport());
 wireReportRange('mood', () => renderMoodReport());
 wireReportRange('pain', () => renderPainReport());
+wireReportRange('exrep', () => renderExReport());
 
 function fmtMl(ml) {
   if (isUS()) return fmtVol(ml);
@@ -9662,6 +9678,16 @@ const SEND_KINDS = {
     attached: (range) => `Attached: Pain and pain relief, ${range}.`,
     check: ' Use Preview on the Pain screen to look at it first.'
   },
+  exrep: {
+    data: () => state.exrepPdf,
+    file: (n) => n.filename,
+    blob: () => exReportBlob(),
+    subject: (range) => `My exercise programme, ${range}`,
+    named: (who, range) => `Exercise and physio: ${who}, ${range}`,
+    words: (range, n) => `Ahead of our session, here is my exercise report from Daybook for ${range}: the programme as set, what I did day by day, how I felt exercising and the notes I wrote${n && n.questions && n.questions.length ? `, and ${n.questions.length === 1 ? 'a question' : n.questions.length + ' questions'} I would like to ask` : ''}.`,
+    attached: (range) => `Attached: Exercise and physio, ${range}.`,
+    check: ' Use Preview on the Exercise and physio screen to look at it first.'
+  },
   ibd: {
     data: () => state.ibdPdf,
     file: (n) => n.filename,
@@ -9895,6 +9921,9 @@ function openSendSheet(kind) {
 $('notes-send').addEventListener('click', () => openSendSheet('notes'));
 $('food-send').addEventListener('click', () => openSendSheet('food'));
 $('mood-send').addEventListener('click', () => openSendSheet('mood'));
+$('exrep-send').addEventListener('click', () => openSendSheet('exrep'));
+$('exrep-preview').addEventListener('click', () => { if (state.exrepPdf) openReportViewer('exrep', false); });
+$('exrep-pdf').addEventListener('click', () => { if (state.exrepPdf) savePdf(state.exrepPdf.filename, state.exrepPdf.title, exReportBlob); });
 $('mood-preview').addEventListener('click', () => { if (state.moodPdf) openReportViewer('mood', false); });
 $('mood-pdf').addEventListener('click', () => { if (state.moodPdf) savePdf(state.moodPdf.filename, state.moodPdf.title, moodReportBlob); });
 $('pain-send').addEventListener('click', () => openSendSheet('pain'));
@@ -10653,7 +10682,7 @@ function buildTwoPage(n) {
 
 /* The report fitted into a hidden frame (two A4 pages or nothing), ready to print or turn into a PDF */
 let reportModule = null;
-const REPORT_NAMES = { notes: 'Notes for the team', food: 'Food diary', meds: 'Medicine history', medlist: 'My medicines', mood: 'Mood and wellbeing', pain: 'Pain and pain relief', ibd: "Crohn's and colitis" };
+const REPORT_NAMES = { notes: 'Notes for the team', food: 'Food diary', meds: 'Medicine history', medlist: 'My medicines', mood: 'Mood and wellbeing', pain: 'Pain and pain relief', ibd: "Crohn's and colitis", exrep: 'Exercise and physio' };
 /* One hidden frame per report (v121), so the fitted Notes for the team survives a Food diary fit */
 function reportFrame(kind) {
   const id = 'report-frame-' + (kind || 'notes');
@@ -10671,14 +10700,15 @@ function reportFrame(kind) {
    because every Preview, Print, Save and Send fitted the whole report again). The key is the report's
    own data object (replaced on every redraw), the Daybook Assistant summary and the settings the
    report reads; fits on one frame run one after another, never at once. */
-const fitMemo = { notes: null, food: null, meds: null, medlist: null, mood: null, pain: null, ibd: null };
-const fitQueue = { notes: Promise.resolve(), food: Promise.resolve(), meds: Promise.resolve(), medlist: Promise.resolve(), mood: Promise.resolve(), pain: Promise.resolve(), ibd: Promise.resolve() };
+const fitMemo = { notes: null, food: null, meds: null, medlist: null, mood: null, pain: null, ibd: null, exrep: null };
+const fitQueue = { notes: Promise.resolve(), food: Promise.resolve(), meds: Promise.resolve(), medlist: Promise.resolve(), mood: Promise.resolve(), pain: Promise.resolve(), ibd: Promise.resolve(), exrep: Promise.resolve() };
 function fitKey(kind) {
   const p = state.profile || {};
   if (kind === 'meds') return [state.medsPdf, p.reportName, state.patientName, state.medicines];
   if (kind === 'medlist') return [state.medListPdf, p.reportName, state.patientName, state.medicines, state.days];
   if (kind === 'mood') return [state.moodPdf, state.moodAI, p.reportName, state.patientName, state.days];
   if (kind === 'pain') return [state.painPdf, state.painAI, p.reportName, state.patientName, state.days, state.medicines];
+  if (kind === 'exrep') return [state.exrepPdf, p.reportName, state.patientName, state.exercise, p.programme];
   if (kind === 'ibd') return [state.ibdPdf, p.reportName, state.patientName, state.days, state.medicines, p.ibd, p.flarePlan, p.calls];
   return kind === 'food' ? [state.foodPdf, p.reportName, state.patientName, p.proteinTarget, p.detailedNutrition, state.nutrition]
     : [state.notesPdf, state.notesAI, p.reportName, state.patientName, p.proteinTarget, p.moodWordsToTeam];
@@ -10696,7 +10726,7 @@ function memoFit(kind, run) {
 function warmReport(kind) {
   setTimeout(() => {
     if ($('view-' + (kind === 'notes' ? 'notes' : kind)).hidden) return;
-    (kind === 'food' ? fittedFoodReport() : kind === 'mood' ? fittedMoodReport() : kind === 'pain' ? fittedPainReport() : kind === 'ibd' ? fittedIbdReport() : fittedReport()).catch(() => {});
+    (kind === 'food' ? fittedFoodReport() : kind === 'mood' ? fittedMoodReport() : kind === 'pain' ? fittedPainReport() : kind === 'ibd' ? fittedIbdReport() : kind === 'exrep' ? fittedExReport() : fittedReport()).catch(() => {});
     loadScript(CDN.jspdf).catch(() => {});
     loadScript(CDN.html2canvas).catch(() => {});
   }, 900);
@@ -11105,7 +11135,8 @@ const REPORT_KINDS = {
   medlist: { data: () => state.medListPdf, fit: () => fittedMedListReport(), blob: () => medListReportBlob(), html: (R) => reportModule.medListHtml(R) },
   mood: { data: () => state.moodPdf, fit: () => fittedMoodReport(), blob: () => moodReportBlob(), html: (R) => reportModule.moodReportHtml(R) },
   pain: { data: () => state.painPdf, fit: () => fittedPainReport(), blob: () => painReportBlob(), html: (R) => reportModule.painReportHtml(R) },
-  ibd: { data: () => state.ibdPdf, fit: () => fittedIbdReport(), blob: () => ibdReportBlob(), html: (R) => reportModule.ibdReportHtml(R) }
+  ibd: { data: () => state.ibdPdf, fit: () => fittedIbdReport(), blob: () => ibdReportBlob(), html: (R) => reportModule.ibdReportHtml(R) },
+  exrep: { data: () => state.exrepPdf, fit: () => fittedExReport(), blob: () => exReportBlob(), html: (R) => reportModule.exReportHtml(R) }
 };
 let PDF_INSET_MM = 0;
 async function printThroughShare(kind, makeBlob) {
@@ -11830,7 +11861,7 @@ function weekLabel(w) { return w.from === w.to ? fmtDayLong(w.from) : w.from.sli
 function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
   const glance = summaryRows(entries, from, to);
   /* Open questions by team (v133): the oncologist's first, then gastro, general and not sure; dietitian ones go to the Food diary report and are only counted here */
-  const open = sortQuestions(questionsAll.filter((q) => !q.answered && !isDietitianQ(q) && !isWellbeingQ(q) && !isPainQ(q) && !(packOn('ibd') && isGastroQ(q))));
+  const open = sortQuestions(questionsAll.filter((q) => !q.answered && !isDietitianQ(q) && !isWellbeingQ(q) && !isPainQ(q) && !isPhysioQ(q) && !(packOn('ibd') && isGastroQ(q))));
   const shape = (q) => ({ id: q.id, team: teamOf(q), teamLabel: teamLabel(teamOf(q)), text: q.note, who: q.addedBy || 'unknown', day: q.day });
   /* Only questions added in the report's period are printed (v207, Mark: an older list that was dealt with in clinic
      but never marked as answered kept printing). Older open ones are counted, and listed on the screen to be tidied. */
@@ -11839,6 +11870,7 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
   const dietitian = questionsAll.filter((q) => !q.answered && isDietitianQ(q)).length;
   const wellbeing = questionsAll.filter((q) => !q.answered && isWellbeingQ(q)).length;
   const painQ = questionsAll.filter((q) => !q.answered && isPainQ(q)).length;
+  const physioQ = questionsAll.filter((q) => !q.answered && isPhysioQ(q)).length;
   const gastroQ = packOn('ibd') ? questionsAll.filter((q) => !q.answered && isGastroQ(q)).length : 0;
   const dayAnswered = (q) => answeredDayOf(q) || q.day;
   const answers = questionsAll.filter((q) => q.answered && dayAnswered(q) >= from && dayAnswered(q) <= to)
@@ -11876,6 +11908,7 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
   if (dietitian) lines.push(`- ${plural(dietitian, 'question')} for the dietitian ${dietitian === 1 ? 'is' : 'are'} on the Food diary report.`);
   if (wellbeing) lines.push(`- ${plural(wellbeing, 'question')} for the therapist ${wellbeing === 1 ? 'is' : 'are'} on the Mood and wellbeing report.`);
   if (painQ) lines.push(`- ${plural(painQ, 'question')} for the pain team ${painQ === 1 ? 'is' : 'are'} on the Pain report.`);
+  if (physioQ) lines.push(`- ${plural(physioQ, 'question')} for the physio ${physioQ === 1 ? 'is' : 'are'} on the Exercise and physio report.`);
   if (gastroQ) lines.push(`- ${plural(gastroQ, 'question')} for the gastro team ${gastroQ === 1 ? 'is' : 'are'} on the Crohn's and colitis report.`);
   lines.push('', 'Summary (simple checks by the app, not a diagnosis):');
   if (glance.length) glance.forEach((g) => lines.push(`- ${LEVEL_WORD[g.level]}: ${g.text}`));
@@ -11893,7 +11926,7 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
     d.notes.forEach((n) => lines.push(`- ${n.who}, ${n.time}${n.context ? ' (' + n.context + ')' : ''}: ${n.text}`));
   });
   else lines.push('- No written notes in this period.');
-  return { questions, older, dietitian, wellbeing, painQ, gastroQ, answers, answered, glance, days, weeks: notesByWeek(days, from, to), rangeLabel, text: lines.join('\n') };
+  return { questions, older, dietitian, wellbeing, painQ, physioQ, gastroQ, answers, answered, glance, days, weeks: notesByWeek(days, from, to), rangeLabel, text: lines.join('\n') };
 }
 
 /* The name on the report: Settings' "Name on the report" if set, else the member whose relation is the patient */
@@ -11966,6 +11999,7 @@ async function renderNotesReport() {
   if (report.dietitian) $('notes-questions').append(h('p', { class: 'muted', text: `${plural(report.dietitian, 'question')} for the dietitian ${report.dietitian === 1 ? 'is' : 'are'} on the Food diary, with its report.` }));
   if (report.wellbeing) $('notes-questions').append(h('p', { class: 'muted', text: `${plural(report.wellbeing, 'question')} for the therapist ${report.wellbeing === 1 ? 'is' : 'are'} on the Mood and wellbeing report.` }));
   if (report.painQ) $('notes-questions').append(h('p', { class: 'muted', text: `${plural(report.painQ, 'question')} for the pain team ${report.painQ === 1 ? 'is' : 'are'} on the Pain report.` }));
+  if (report.physioQ) $('notes-questions').append(h('p', { class: 'muted', text: `${plural(report.physioQ, 'question')} for the physio ${report.physioQ === 1 ? 'is' : 'are'} on the Exercise and physio report.` }));
   if (report.gastroQ) $('notes-questions').append(h('p', { class: 'muted', text: `${plural(report.gastroQ, 'question')} for the gastro team ${report.gastroQ === 1 ? 'is' : 'are'} on the Crohn's and colitis report.` }));
   /* Answered questions are filed, not listed (v114): one line and a way to the documents */
   syncAnswerDocs(questionsAll);
@@ -14814,6 +14848,139 @@ function fittedPainReport() {
 }
 async function painReportBlob() {
   const res = await fittedPainReport();
+  return res ? reportPdfBlob(res) : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* The Exercise and physio report (v530, Mark: "an exercise report that could be given to a physio", agreed from the   */
+/* mock-up on 13 December 2026). The house style, as many A4 pages as it needs: four tiles, the programme as set, a tick */
+/* grid day by day, how the exercising felt (0 to 10), pain and steps on the same days, workouts from the phone's health */
+/* app, the notes written under ticked exercises in full, and the questions labelled Physio. Facts as logged, never advice. */
+/* ------------------------------------------------------------------ */
+async function renderExReport() {
+  const range = reportRange('exrep');
+  const { from, to } = range;
+  $('exrep-sub').textContent = reportRangeLabel('exrep', range);
+  const [loaded, questionsAll] = await Promise.all([loadEntriesFrom(from), loadQuestions()]);
+  if (!loaded) return;
+  const entries = loaded.filter((e) => e.day <= to);
+  const qs = sortQuestions(questionsAll.filter((q) => !q.answered && isPhysioQ(q)));
+  state.exrepPdf = { from, to, entries, questions: qs.map((q) => ({ id: q.id, team: 'physio', teamLabel: 'Physio', text: q.note, who: q.addedBy || 'unknown', day: q.day })), filename: `Daybook exercise ${to}.pdf`, title: 'Exercise and physio' };
+  loadPatientName();
+  $('exrep-questions-section').hidden = !qs.length;
+  $('exrep-questions').replaceChildren(...state.exrepPdf.questions.map((q) => questionCard(q, renderExReport)));
+  const P = buildExReport(state.exrepPdf);
+  $('exrep-tiles').replaceChildren(...P.tiles.map((t) => h('div', { class: 'tile' },
+    h('span', { class: 'tile-label', text: t.k }), h('span', { class: 'tile-value' }, t.v, t.unit ? h('small', { text: t.unit }) : ''), h('span', { class: 'tile-sub', text: t.n }))));
+  $('exrep-prog').replaceChildren(...(P.prog.length ? P.prog.map((r) => h('div', { class: 'card wkcard' },
+    h('div', { class: 'wk-head' }, h('span', { text: r.name }), h('span', { class: 'muted', text: r.done })),
+    h('p', { class: 'wk-sub', text: [r.amount, r.days, r.since ? 'since ' + r.since : ''].filter(Boolean).join(', ') }),
+    r.note ? h('p', { class: 'wk-sentence', text: r.note }) : '')) : [h('p', { class: 'hint', text: 'No exercises on the programme yet. Add them on the Exercise tab.' })]));
+  $('exrep-notes').replaceChildren(...(P.notes.length ? P.notes.map((n) => h('div', { class: 'card wordcard' },
+    h('span', { class: 'word-when', text: n.when + ' · ' + n.what }), h('p', { text: n.text }))) : [h('p', { class: 'hint', text: 'No notes written in this period.' })]));
+  $('exrep-send').hidden = state.readOnly || state.viewer;
+  warmReport('exrep');
+}
+function buildExReport(n) {
+  const { from, to, entries } = n;
+  const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayWord = (d) => DOW[parseDay(d).getDay()] + ' ' + rDay(d);
+  const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || 'The patient';
+  const first = String(patient).split(/\s+/)[0];
+  const items = programmeItems();
+  const recs = days.map((d) => exerciseFor(d));
+  const avg = (l) => (l.length ? Math.round(l.reduce((t, v) => t + v, 0) / l.length * 10) / 10 : null);
+  /* the programme, item by item: how often it was done on the days it was due */
+  let dueAll = 0, doneAll = 0;
+  const prog = items.map((it) => {
+    let due = 0, done = 0, extra = 0;
+    days.forEach((d, i) => { const isDue = itemDue(it, d), did = isItemDone(it, recs[i]); if (isDue) { due += 1; if (did) done += 1; } else if (did) extra += 1; });
+    dueAll += due; doneAll += done;
+    return { name: it.name, amount: itemTarget(it), days: itemDaysText(it), since: it.since && it.since > from ? rDay(it.since) : '', note: it.note || '',
+      done: due ? `${done} of ${due}` + (extra ? `, plus ${plural(extra, 'other day')}` : '') : extra ? `${extra}, not due` : 'Not due', doneSub: due ? 'days it was due' : '' };
+  });
+  /* the tick grid, in blocks of no more than four weeks so a long custom range carries on rather than shrinking */
+  const blocks = Math.max(1, Math.ceil(days.length / 28)), size = Math.ceil(days.length / blocks);
+  const grids = [];
+  for (let b = 0; b < blocks; b++) {
+    const ds = days.slice(b * size, (b + 1) * size);
+    if (!ds.length) continue;
+    grids.push({ range: rRange(ds[0], ds[ds.length - 1]), head: ds.map((d) => ({ n: String(parseDay(d).getDate()), dow: DOW[parseDay(d).getDay()][0], mon: parseDay(d).getDay() === 1 })),
+      rows: items.map((it) => ({ name: it.name, cells: ds.map((d) => { const did = isItemDone(it, exerciseFor(d)); return did ? 'd' : itemDue(it, d) ? 'm' : 'x'; }) })) });
+  }
+  /* how it felt, pain the same days (the day's average of the check-ins and pain readings), steps and workouts */
+  const feel = recs.map((r) => exFeel(r));
+  const feltN = feel.filter((v) => v != null);
+  const ci = entries.filter((e) => isPatientCheckin(e) && e.slot !== 'week');
+  const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
+  const pain = days.map((d) => {
+    const l = [...ci.filter((e) => e.day === d).map((e) => num(e.pain)), ...entries.filter((e) => e.type === 'pain' && e.day === d).map((e) => num(e.value))].filter((v) => v != null);
+    return avg(l);
+  });
+  const painN = pain.filter((v) => v != null);
+  const steps = recs.map((r) => (Number(r.steps) > 0 ? Number(r.steps) : null));
+  const stepsN = steps.filter((v) => v != null);
+  const workouts = [];
+  days.forEach((d, i) => (recs[i].workouts || []).forEach((w) => {
+    const bits = [];
+    if (Number(w.minutes) > 0) bits.push(Math.round(Number(w.minutes)) + ' min');
+    if (Number(w.km) > 0) bits.push(fmtMetres(Number(w.km) * 1000));
+    workouts.push({ when: dayWord(d), name: String(w.name || 'Workout'), detail: bits.join(', ') });
+  }));
+  /* the notes, oldest first, each under the exercise it was written on */
+  const notes = [];
+  days.forEach((d, i) => {
+    const ns = exNotes(recs[i]);
+    Object.keys(ns).forEach((id) => {
+      const text = String(ns[id] || '').trim();
+      if (!text) return;
+      const it = items.find((x) => x.id === id);
+      notes.push({ when: dayWord(d), what: it ? `${it.name}, ${itemTarget(it)}, ${isItemDone(it, recs[i]) ? 'done' : 'not ticked'}` : 'An exercise no longer on the programme', text });
+    });
+  });
+  const ticked = days.filter((d, i) => items.some((it) => isItemDone(it, recs[i]))).length;
+  const fAvg = avg(feltN), pAvg = avg(painN), sAvg = stepsN.length ? Math.round(stepsN.reduce((t, v) => t + v, 0) / stepsN.length) : null;
+  const tiles = [
+    { k: 'Days with exercise ticked', v: String(ticked), unit: 'of ' + days.length, n: 'Any exercise on the programme' },
+    { k: 'Done when due', v: dueAll ? String(doneAll) : 'None due', unit: dueAll ? 'of ' + dueAll : '', n: dueAll ? `${Math.round(doneAll / dueAll * 100)}% of the exercises due` : 'No exercise was due' },
+    { k: 'How it felt', v: fAvg == null ? 'Not answered' : String(fAvg), unit: fAvg == null ? '' : 'of 10', n: feltN.length ? `Average of ${plural(feltN.length, 'day')}, 10 is very well` : 'How did you feel, on the Exercise tab' },
+    sAvg != null ? { k: 'Steps a day', v: sAvg.toLocaleString(loc()), unit: '', n: `Average of ${plural(stepsN.length, 'day')}, from ${healthName()}` }
+      : { k: 'Notes written', v: String(notes.length), unit: '', n: 'Under ticked exercises' }
+  ];
+  const dayLabels = days.map((d, i) => (days.length > 31 || i === 0 || i === days.length - 1 || parseDay(d).getDate() === 1 ? rDay(d) : String(parseDay(d).getDate())));
+  const charts = [{ title: `How ${first} felt exercising`, stat: fAvg == null ? 'Not answered' : `Average ${fAvg} of 10`, min: 0, max: 10, ticks: [0, 5, 10], series: [{ c: '#1E7F86', d: feel }],
+    legend: [{ c: '#1E7F86', t: '0 very poorly, 10 very well, on the days answered', dot: true }] }];
+  if (painN.length) charts.push({ title: 'Pain on the same days', stat: `Average ${pAvg} of 10`, min: 0, max: 10, ticks: [0, 5, 10], series: [{ c: '#C2703D', d: pain }],
+    bands: [{ from: 4, to: 7, c: '#E0A030' }, { from: 7, to: 10, c: '#C8453B' }], legend: [{ c: '#C2703D', t: "The day's average of the check-ins and readings", dot: true }, { c: 'amber', t: '4 to 6' }, { c: 'red', t: '7 to 10' }] });
+  if (stepsN.length) {
+    const top = Math.max(...stepsN), step = top > 20000 ? 10000 : top > 8000 ? 5000 : top > 3000 ? 2000 : 1000, max = Math.ceil(top / step) * step;
+    charts.push({ title: 'Steps a day', stat: `Average ${sAvg.toLocaleString(loc())}`, type: 'bars', min: 0, max, ticks: [0, max / 2, max], tickFmt: (t) => (t >= 1000 ? (Math.round(t / 100) / 10) + 'k' : String(t)), series: [{ c: '#1E7F86', d: steps }],
+      legend: [{ c: '#1E7F86', t: 'From ' + healthName() }] });
+  }
+  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Physio', text: fixMedWords(q.text), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
+  const its = [{ t: 'sec', s: 'prog' }];
+  prog.forEach((_, r) => its.push({ t: 'pr', r }));
+  grids.forEach((_, g) => its.push({ t: 'grid', g }));
+  its.push({ t: 'charts' });
+  if (workouts.length) { its.push({ t: 'sec', s: 'wo' }); workouts.forEach((_, r) => its.push({ t: 'wo', r })); }
+  its.push({ t: 'sec', s: 'nt' });
+  if (notes.length) notes.forEach((_, r) => its.push({ t: 'nt', r })); else its.push({ t: 'none', s: 'nt' });
+  if (questions.length) { its.push({ t: 'sec', s: 'q' }); questions.forEach((_, q) => its.push({ t: 'q', q })); }
+  return { patient, first, period: rPeriod(from, to), prepared: rDayYear(todayStr()), spanDays: days.length, spanDates: rRange(from, to), tiles, prog, grids, charts, days: dayLabels, workouts, notes, questions, items: its, healthName: healthName(), hasPain: !!painN.length };
+}
+function fittedExReport() {
+  return memoFit('exrep', async () => {
+    if (!state.exrepPdf) return null;
+    if (!reportModule) reportModule = await import('./report.js?v=' + APP_VERSION);
+    const P = buildExReport(state.exrepPdf);
+    const res = await reportModule.fitExReport(reportFrame('exrep'), P);
+    if (!res.ok) { toast('One entry is too long to fit on a page. Shorten it and try again.'); return null; }
+    return res;
+  });
+}
+async function exReportBlob() {
+  const res = await fittedExReport();
   return res ? reportPdfBlob(res) : null;
 }
 
@@ -18329,7 +18496,7 @@ function allQuestions() { return state.demo ? state.recentEntries.filter((e) => 
    question saved before v133 has none and counts as General. Dietitian questions go to the Food
    diary screen and report; the rest head Notes for the team. The order here is the order they are
    listed in, so the oncologist's come first. */
-const QUESTION_TEAMS = [['oncology', 'Oncology'], ['gastro', 'Gastro'], ['general', 'General'], ['unsure', 'Not sure'], ['dietitian', 'Dietitian'], ['wellbeing', 'Wellbeing'], ['pain', 'Pain team']];
+const QUESTION_TEAMS = [['oncology', 'Oncology'], ['gastro', 'Gastro'], ['general', 'General'], ['unsure', 'Not sure'], ['dietitian', 'Dietitian'], ['wellbeing', 'Wellbeing'], ['pain', 'Pain team'], ['physio', 'Physio']];
 function teamOf(q) { return QUESTION_TEAMS.some(([k]) => k === (q && q.team)) ? q.team : 'general'; }
 function teamLabel(key) { const t = QUESTION_TEAMS.find(([k]) => k === key); return t ? t[1] : 'General'; }
 function teamRank(q) { return QUESTION_TEAMS.findIndex(([k]) => k === teamOf(q)); }
@@ -18337,6 +18504,8 @@ function isDietitianQ(q) { return teamOf(q) === 'dietitian'; }
 /* Wellbeing questions (v155) go to the Mood and wellbeing report, for a therapist, counsellor or GP */
 function isWellbeingQ(q) { return teamOf(q) === 'wellbeing'; }
 function isPainQ(q) { return teamOf(q) === 'pain'; }
+/* Physio questions (v530) go to the Exercise and physio report, for the physio or trainer */
+function isPhysioQ(q) { return teamOf(q) === 'physio'; }
 /* Oldest first within each team, the teams in QUESTION_TEAMS order */
 function sortQuestions(list) { return list.slice().sort((a, b) => teamRank(a) - teamRank(b) || entryDate(a) - entryDate(b)); }
 /* A few words of a question, for a chip or a file name: "Scan results when", never the whole sentence */
@@ -20204,6 +20373,74 @@ function goalRow(item, done, day) {
   return h('div', { class: 'goal-wrap' }, btn, side);
 }
 
+/* v530 (Mark, 13 December 2026: "the option to add text. Bench press was a little more difficult today", and "a how do you
+   feel chart", for the Exercise and physio report): a note on any exercise once it is ticked, kept on the day's exercise
+   record as notes { itemId: text }, and one optional 0 to 10 score for the day, feel (0 very poorly, 10 very well). */
+const EX_NOTE_MAX = 300;
+function exNotes(rec) { return rec && rec.notes && typeof rec.notes === 'object' ? rec.notes : {}; }
+function exFeel(rec) { const v = rec ? rec.feel : null; return Number.isInteger(v) && v >= 0 && v <= 10 ? v : null; }
+async function saveExerciseDay(day, fields, local) {
+  const rec = exerciseFor(day);
+  state.exercise[day] = { ...rec, ...local, day };
+  if (state.demo) return true;
+  try { await setDoc(hdoc('exercise', day), { day, ...fields, addedBy: state.name, updatedAt: serverTimestamp() }, { merge: true }); return true; }
+  catch (e) { console.error(e); state.exercise[day] = rec; toast('Could not save'); return false; }
+}
+function exNoteLine(item, day, done) {
+  const text = String(exNotes(exerciseFor(day))[item.id] || '').trim();
+  if (!text && (!done || state.readOnly)) return null;
+  const line = h('div', { class: 'goal-noteline' });
+  if (text) line.append(h('p', { class: 'goal-notetext' }, h('span', { class: 'sr-only', text: 'Note on ' + item.name + ': ' }), text));
+  if (!state.readOnly) line.append(h('button', { class: 'linkbtn goal-notebtn', type: 'button', 'aria-label': (text ? 'Change the note on ' : 'Add a note to ') + item.name, onclick: () => openExNoteSheet(item, day) }, text ? 'Change note' : 'Add a note'));
+  return line;
+}
+function openExNoteSheet(item, day) {
+  const before = String(exNotes(exerciseFor(day))[item.id] || '');
+  const box = h('textarea', { id: 'ex-note-text', rows: '3', maxlength: String(EX_NOTE_MAX), placeholder: 'For example, a little more difficult today' });
+  box.value = before;
+  const save = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Save note');
+  const remove = before ? h('button', { class: 'btn btn-plain btn-block', type: 'button' }, 'Remove the note') : null;
+  const put = async (text) => {
+    const notes = { ...exNotes(exerciseFor(day)) };
+    if (text) notes[item.id] = text; else delete notes[item.id];
+    const ok = await saveExerciseDay(day, { notes: { [item.id]: text || deleteField() } }, { notes });
+    if (!ok) return;
+    closeSheet({ force: true });
+    renderExercise();
+    toast(text ? 'Note saved' : 'Note removed');
+  };
+  save.addEventListener('click', () => put(box.value.trim().slice(0, EX_NOTE_MAX)));
+  if (remove) remove.addEventListener('click', () => put(''));
+  openSheet('Note on ' + item.name, h('div', null,
+    h('p', { class: 'hint', text: fmtDayLong(day) + '. It goes on the Exercise and physio report under this exercise.' }),
+    h('label', { class: 'field', for: 'ex-note-text' }, h('span', { class: 'field-label', text: 'Your note' }), box),
+    save, ...(remove ? [remove] : [])));
+}
+function renderExFeel(day, rec, anyDone) {
+  const box = $('ex-feel');
+  if (!box) return;
+  const feel = exFeel(rec);
+  const show = anyDone || feel != null;
+  box.hidden = !show;
+  if (!show) { box.replaceChildren(); box.dataset.key = ''; return; }
+  const key = day + '|' + feel + '|' + Boolean(state.readOnly);
+  if (box.dataset.key === key) return; // left alone while it is being slid, so a save coming back does not rebuild it
+  box.dataset.key = key;
+  const qText = day === todayStr() ? 'How did you feel exercising today?' : 'How did you feel exercising that day?';
+  if (state.readOnly) {
+    box.replaceChildren(h('p', { class: 'ex-feel-q', id: 'ex-feel-q', text: qText }), h('p', { class: 'ex-feel-ro', text: feel + ' out of 10' }));
+    return;
+  }
+  let timer = null;
+  const saveFeel = async (v) => {
+    box.dataset.key = day + '|' + v + '|false';
+    await saveExerciseDay(day, { feel: v == null ? deleteField() : v }, { feel: v });
+  };
+  const sl = sliderBlock({ q: qText, min: 0, low: '0 Very poorly', high: '10 Very well' }, feel, () => { clearTimeout(timer); timer = setTimeout(() => saveFeel(sl.value()), 700); });
+  const clear = feel != null ? h('button', { class: 'btn btn-plain btn-small', type: 'button', onclick: async () => { clearTimeout(timer); await saveFeel(null); box.dataset.key = ''; renderExercise(); } }, 'Clear the answer') : null;
+  box.replaceChildren(h('p', { class: 'ex-feel-q', id: 'ex-feel-q', text: qText }), h('p', { class: 'hint', text: 'Optional. It goes on the Exercise and physio report.' }), ...sl.nodes, ...(clear ? [clear] : []));
+}
+
 function renderExercise() {
   const day = state.exerciseDay;
   const today = todayStr();
@@ -20248,7 +20485,7 @@ function renderExercise() {
     const mine = items.filter((it) => it.section === section);
     const due = mine.filter((it) => itemDue(it, day));
     const off = mine.filter((it) => !itemDue(it, day));
-    $(listId).replaceChildren(...due.map((it) => { const row = goalRow(it, isItemDone(it, rec), day); return section === 'stretch' && !state.readOnly ? swipeToRemove(row, it) : row; }));
+    $(listId).replaceChildren(...due.flatMap((it) => { const done = isItemDone(it, rec); const row = goalRow(it, done, day); const note = exNoteLine(it, day, done); return [section === 'stretch' && !state.readOnly ? swipeToRemove(row, it) : row, ...(note ? [note] : [])]; }));
     const not = $(notId);
     not.hidden = !off.length;
     not.textContent = off.length ? 'Not today: ' + off.map((it) => it.name + ' (' + itemDaysText(it) + ')').join(', ') : '';
@@ -20264,6 +20501,7 @@ function renderExercise() {
   $('ex-physio-section').hidden = !(nPh > 0 || header);
   $('ex-physio-hint').hidden = !header;
   $('ex-physio-hint').textContent = header;
+  renderExFeel(day, rec, doneN > 0);
   renderStepsChart();
 }
 
