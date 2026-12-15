@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '531';
+const APP_VERSION = '532';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2173,8 +2173,13 @@ function buildDemoFixture() {
     { id: fakeId('meal'), name: 'Homity pie', parts: 'peas, mash, gravy', addedBy: 'Shelley' },
     { id: fakeId('meal'), name: 'Scrambled egg on toast', parts: 'two eggs, wholemeal toast', addedBy: 'Mark' },
     { id: fakeId('meal'), name: 'Grapes', parts: '', addedBy: 'Shelley' },
-    { id: fakeId('meal'), name: 'Cheese and crackers', parts: 'cheddar, water biscuits', addedBy: 'Shelley' }
+    { id: fakeId('meal'), name: 'Cheese and crackers', parts: 'cheddar, water biscuits', addedBy: 'Shelley' },
+    /* v532: a recipe for the whole pot, logged a portion at a time */
+    { id: fakeId('meal'), name: 'Chilli con carne', recipe: true, makes: 4, addedBy: 'Shelley', parts: 'Beef, mince, extra lean, stewed; Beans, red kidney, canned in water, re-heated, drained; Tomatoes, canned, whole contents; Onions, raw; Oil, olive',
+      ings: [{ n: 'Beef, mince, extra lean, stewed', c: '18-507', g: 500, pc: null, o: null }, { n: 'Beans, red kidney, canned in water, re-heated, drained', c: '13-660', g: 240, pc: null, o: null },
+        { n: 'Tomatoes, canned, whole contents', c: '13-530', g: 400, pc: null, o: null }, { n: 'Onions, raw', c: '13-499', g: 150, pc: null, o: null }, { n: 'Oil, olive', c: '17-038', g: 15, pc: null, o: null }] }
   ];
+  profile.drinkNames = [{ name: 'Yop strawberry', ml: 500, at: Date.now() - 3 * 864e5 }, { name: 'Oat latte', ml: 250, at: Date.now() - 5 * 864e5 }];
 
   return { entries, documents, days, exercise, profile, meals };
 }
@@ -4986,6 +4991,11 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-15', items: [
+    { tag: 'new', asked: true, text: 'My recipes, from the Food tile: save a dish you cook with what goes in it for the whole pot and how many portions it makes, then log a portion of it next time (½, 1, 1½, 2 or any number). With food estimates on, Daybook works out one portion\'s share. Everyone in the care circle sees the same recipes.' },
+    { tag: 'new', asked: true, text: 'Logging a home-made meal with what is in it? Tick Save as a recipe and say how many portions those amounts made, and it is in My recipes for next time.' },
+    { tag: 'improved', asked: true, text: 'Drinks you have typed before now come up as you type, with the amount you had last time, and your three most recent sit first among the drink buttons. You can still change the amount.' }
+  ] },
   { id: '2026-12-13', items: [
     { tag: 'new', asked: true, text: 'A new Exercise and physio report under Reports, for your physio or trainer: the programme as set, which exercises were done each day, how you felt exercising, your notes, pain and steps on the same days, and your questions. Preview it, print it, save it as a PDF or send it by email.' },
     { tag: 'new', asked: true, text: 'On the Exercise tab, once you tick an exercise you can add a note to it, for example "a little more difficult today", and answer How did you feel exercising, from 0 very poorly to 10 very well. Both go on the new report.' },
@@ -6044,7 +6054,31 @@ function openAdd(type, editEntry, preset) {
     const what = h('input', { type: 'text', placeholder: 'What was it?', value: whatDefault });
     /* a text box with a number keypad read by readNum() (v376): as type=number, "250ml" or an empty box saved 0 ml */
     const ml = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: mlDefault });
-    const whatPresets = presets(['Water', 'Tea', 'Coffee', 'Squash', 'Juice', 'Milk', 'Supplement drink'], what, whatDefault);
+    /* Your drinks (v532, Mark: a drink he typed "doesn't come up as suggested as you're typing"): every drink typed before,
+       newest first, offered as you type with last time's amount, and the three most recent as buttons before the usual ones */
+    const past = editEntry ? [] : pastDrinks();
+    const mine = past.filter((d) => !DRINK_PRESETS.some((p) => p.toLowerCase() === d.name.toLowerCase())).slice(0, 3);
+    const whatPresets = presets([...mine.map((d) => d.name), ...DRINK_PRESETS], what, whatDefault);
+    const fillMl = (d) => { if (d && d.ml) { ml.value = String(volNum(d.ml)); ml.dispatchEvent(new Event('input')); } };
+    whatPresets.querySelectorAll('.preset').forEach((b) => {
+      const d = mine.find((x) => x.name === b.dataset.value);
+      if (d) { b.classList.add('is-mine'); b.addEventListener('click', () => { fillMl(d); hideSugg(); }); }
+    });
+    const sugg = h('div', { class: 'picklist drink-sugg', role: 'group', 'aria-label': 'Your drinks' });
+    sugg.hidden = true;
+    const hideSugg = () => { sugg.hidden = true; sugg.replaceChildren(); };
+    const showSugg = () => {
+      const q = what.value.trim().toLowerCase();
+      const hits = q ? past.filter((d) => d.name.toLowerCase().includes(q) && d.name.toLowerCase() !== q)
+        .sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q))).slice(0, 5) : [];
+      if (!hits.length) { hideSugg(); return; }
+      sugg.replaceChildren(h('p', { class: 'pick-head', text: 'Your drinks' }), ...hits.map((d) => h('button', { class: 'pickrow', type: 'button', onclick: () => {
+        what.value = d.name; what.dispatchEvent(new Event('input')); fillMl(d); hideSugg(); ml.focus({ preventScroll: true });
+      } }, h('span', { class: 'pickrow-main' }, h('span', { class: 'pickrow-title', text: d.name }),
+        h('span', { class: 'pickrow-sub', text: [d.ml ? fmtVol(d.ml) : '', d.at ? 'last ' + fmtDayShort(dayStr(new Date(d.at))) : ''].filter(Boolean).join(' · ') })), icon('chevron'))));
+      sugg.hidden = false;
+    };
+    what.addEventListener('input', showSugg);
     const mlPresets = presets(isUS() ? ['2', '4', '6', { value: '8', label: '8 cup' }, { value: '12', label: '12 can' }, { value: '16', label: '16 pint' }, { value: '20', label: '20 bottle' }, '32']
       : ['50', '100', '150', '200', '250', { value: '300', label: '300 cup' }, { value: '568', label: '568 pint' }, { value: '900', label: '900 bottle' }], ml, mlDefault);
     const howMany = stepper(1, 1, 1, 'How many');
@@ -6106,7 +6140,7 @@ function openAdd(type, editEntry, preset) {
       else toast('Found ' + r.name + (r.source === 'USDA FoodData Central' ? ' (US food database)' : '') + (ml0 ? ', ' + fmtVol(ml0) : '') + (r.hasFigures ? '. Its nutrition counts in the food totals too.' : '. No nutrition figures for it yet: take a photo of the label to add them.'));
     }, { drink: true }) : null;
     body.append(
-      field('Drink', what), ...(drinkScan ? [drinkScan] : []), whatPresets, nutriLine, labelBox,
+      field('Drink', what), sugg, ...(drinkScan ? [drinkScan] : []), whatPresets, nutriLine, labelBox,
       field('Amount of each (' + volUnit() + ')', ml), mlPresets,
       h('p', { class: 'fieldlabel', text: 'How many' }), howMany.el,
       field('Time', time)
@@ -6125,10 +6159,10 @@ function openAdd(type, editEntry, preset) {
           const comps = entryMacros(foodIndex, { note: name }).components;
           if (comps.length === 1) data.portions = { [comps[0].key]: { size: 'M', override: null, qty: { unit: 'g', n: total } } };
         }
-        data._remember = () => saveMeal(findMeal(name) ? findMeal(name).id : null, name, '', data.portions || null, data.meal, findMeal(name));
+        data._remember = () => { rememberDrink(name, volToMl(read.value)); return saveMeal(findMeal(name) ? findMeal(name).id : null, name, '', data.portions || null, data.meal, findMeal(name)); };
         return data;
       }
-      return { type: 'drink', value: total, note: name };
+      return { type: 'drink', value: total, note: name, ...(n > 1 ? { each: Math.round(volToMl(read.value)) } : {}), ...(editEntry ? {} : { _remember: () => rememberDrink(name, volToMl(read.value)) }) };
     };
   }
 
@@ -6167,14 +6201,18 @@ function openAdd(type, editEntry, preset) {
     const drinkActive = () => !drinkWrap.hidden && drinkMlVal() > 0;
     const totalsEl = h('p', { class: 'macro-total' });
     totalsEl.hidden = true;
-    const draft = () => ({ note: what.value, detail: parts.value, amount: amount.value, portions: portionsState });
+    /* A recipe chosen (v532): a portion of it, sized by how many portions are served, in place of what is in it */
+    let recipeSel = editEntry && editEntry.recipe ? { id: editEntry.recipe.id || null, name: editEntry.note, makes: Number(editEntry.recipe.makes) || 1, ings: editEntry.recipe.ings || [] } : null;
+    let servesN = editEntry && editEntry.recipe ? (Number(editEntry.serves) || 1) : 1;
+    const draft = () => (recipeSel ? { note: recipeSel.name, amount: amount.value, recipe: recipeSel, serves: servesN }
+      : { note: what.value, detail: parts.value, amount: amount.value, portions: portionsState });
     /* v462: Add on a meal's row picks that meal (as tapping its chip would) and goes to the food box */
     const dayPanel = foodDayPanel(day, editId, (k) => { meal = k; mealPicked = true; markMeal(); toast('Adding to ' + MEALS.find(([m]) => m === k)[2].replace(/s$/, '').toLowerCase()); what.focus(); });
     const refreshTotals = () => {
       if (!macroOn || !foodIndex) return;
       const m = entryMacros(foodIndex, draft());
       dayPanel.update(details.hidden ? null : m.totals);
-      if (!lastComponents.length) { totalsEl.hidden = true; return; }
+      if (!lastComponents.length && !recipeSel) { totalsEl.hidden = true; return; }
       totalsEl.hidden = false;
       totalsEl.textContent = m.any
         ? 'Estimated: ' + fmtMacroLine(m.totals) + (m.excluded.length ? '. Not counted: ' + m.excluded.join(', ') : '')
@@ -6292,6 +6330,7 @@ function openAdd(type, editEntry, preset) {
       return row;
     };
     const rebuildRows = () => {
+      if (recipeSel) { rowsWrap.replaceChildren(); lastComponents = []; amountBlock.hidden = false; refreshTotals(); return; }
       if (!foodIndex) { rowsWrap.replaceChildren(); return; }
       let m = entryMacros(foodIndex, draft());
       lastComponents = m.components;
@@ -6344,7 +6383,7 @@ function openAdd(type, editEntry, preset) {
     const syncFood = () => {
       if (saveBtn) saveBtn.textContent = editEntry ? 'Save changes' : details.hidden ? 'Next' : 'Save';
       const name = what.value.trim();
-      warn.hidden = details.hidden || !foodIndex || !name || Boolean(parts.value.trim()) || entryNutrition(foodIndex, { note: name }).matches.length > 0;
+      warn.hidden = details.hidden || Boolean(recipeSel) || !foodIndex || !name || Boolean(parts.value.trim()) || entryNutrition(foodIndex, { note: name }).matches.length > 0;
       if (!warn.hidden) warn.replaceChildren(h('p', { text: `"${name}" is not in the UK food table yet, so the diary cannot add nutrition tags for it. It saves either way; add what is in it above for a better match.` }));
     };
     onSaveReady = (b) => { saveBtn = b; syncFood(); };
@@ -6354,8 +6393,12 @@ function openAdd(type, editEntry, preset) {
       pick.hidden = true;
       details.hidden = false;
       dayPanel.list.hidden = true;
-      const named = drinkInfo(what.value);
-      const info = editEntry && Number(editEntry.drinkMl) > 0 ? { ml: Number(editEntry.drinkMl), powder: Boolean(named && named.powder) } : drinkHint || named;
+      const inRecipe = Boolean(recipeSel);
+      recipeHint.hidden = !inRecipe; servesBlock.hidden = !inRecipe; partsField.hidden = inRecipe;
+      if (inRecipe) recipeHint.textContent = 'From My recipes: makes ' + plural(recipeSel.makes, 'portion') + '.';
+      syncRecTick();
+      const named = inRecipe ? null : drinkInfo(what.value);
+      const info = inRecipe ? null : editEntry && Number(editEntry.drinkMl) > 0 ? { ml: Number(editEntry.drinkMl), powder: Boolean(named && named.powder) } : drinkHint || named;
       drinkWrap.hidden = !info;
       drinkPowder = Boolean(info && info.powder);
       powderHint.hidden = !drinkPowder;
@@ -6365,7 +6408,17 @@ function openAdd(type, editEntry, preset) {
       syncFood();
       if (saveBtn) saveBtn.scrollIntoView({ block: 'nearest' });
     };
+    const chooseRecipe = (rec) => {
+      recipeSel = { id: rec.id, name: rec.name, makes: Number(rec.makes) || 1, ings: rec.ings || [] };
+      what.value = rec.name; parts.value = ''; portionsState = {}; pendingCount = null; pickedRawName = null; drinkHint = null;
+      servesSt.set(1);
+      amount.value = 'All of it'; amount.dispatchEvent(new Event('input'));
+      showDetails();
+    };
     const choose = (rawName, meal) => {
+      const rec = meal && meal.recipe ? meal : findRecipe(parseQuantityName(rawName).name);
+      if (rec) { chooseRecipe(rec); return; }
+      recipeSel = null;
       const parsed = parseQuantityName(rawName);
       pickedRawName = meal && parsed.name.toLowerCase() !== String(meal.name || '').toLowerCase() ? meal.name : null;
       what.value = parsed.name;
@@ -6421,7 +6474,7 @@ function openAdd(type, editEntry, preset) {
           .sort((a, b) => Number((b.name || '').toLowerCase().startsWith(q)) - Number((a.name || '').toLowerCase().startsWith(q)) || (a.name || '').localeCompare(b.name || ''))
           .slice(0, 5);
         if (!exact) rows.push(pickRow(cleaned.count ? `Log ${fmtQtyNumber(cleaned.count)} ${cleaned.name}` : `Log "${typed}"`, 'As typed', () => choose(typed, null)));
-        mealHits.forEach((m) => rows.push(pickRow(cleanName(m.name), m.parts || 'Saved meal', () => choose(cleaned.count ? `${cleaned.count} x ${m.name}` : m.name, m))));
+        mealHits.forEach((m) => rows.push(pickRow(cleanName(m.name), m.recipe ? 'My recipes, makes ' + plural(Number(m.makes) || 1, 'portion') : m.parts || 'Saved meal', () => choose(cleaned.count ? `${cleaned.count} x ${m.name}` : m.name, m))));
         /* My foods by every word typed, in any order (v302): "cherry yogurt" finds the scanned Aldi one */
         const qWords = foodClean(cleaned.name).split(' ').filter((w) => w.length >= 2 && !FOOD_STOP.has(w)).map(foodSingular);
         const customHits = ((state.profile && state.profile.customFoods) || []).filter((f) => {
@@ -6459,7 +6512,14 @@ function openAdd(type, editEntry, preset) {
       choose(r.name, null);
       toast(r.hasFigures ? 'Found ' + label + (r.mine ? ' (My foods)' : r.source === 'USDA FoodData Central' ? ' (US food database)' : ' (Open Food Facts)') : 'Found ' + r.name + ', but the database has no nutrition figures for it. Enter them from the packet to count it.');
     }) : null;
-    pick.append(field('Food', what), ...(scanControl ? [scanControl] : []), list); // no camera: nothing between (v201; `null` drew the word)
+    /* My recipes (v532): one wide button under the scan buttons, to the circle's recipes */
+    const nRec = recipes().length;
+    const recipesBtn = h('button', { class: 'recipes-btn', type: 'button', onclick: () => openRecipes() },
+      h('span', { class: 'recipes-ic', 'aria-hidden': 'true' }, icon('food')),
+      h('span', { class: 'recipes-main' }, h('span', { class: 'recipes-title', text: 'My recipes' }),
+        h('span', { class: 'recipes-sub', text: nRec ? plural(nRec, 'recipe') + ' saved' : 'Save your own, then log a portion' })),
+      icon('chevron'));
+    pick.append(field('Food', what), ...(scanControl ? [scanControl] : []), recipesBtn, list); // no camera: nothing between (v201; `null` drew the word)
 
     /* Which meal (v285): four buttons, picked by the time until one is tapped */
     let meal = editEntry ? mealOf(editEntry) : mealSlot(time.value), mealPicked = Boolean(editEntry && editEntry.meal);
@@ -6476,20 +6536,47 @@ function openAdd(type, editEntry, preset) {
     const timeLine = h('p', { class: 'hint timeline-note' }, 'Time ', timeShown, ' ',
       h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => { timeLine.hidden = true; timeField.hidden = false; time.focus(); } }, 'Change'));
     timeLine.hidden = Boolean(editEntry);
+    const recipeHint = h('p', { class: 'hint recipe-from' });
+    const SERVES = [0.5, 1, 1.5, 2];
+    const servesChips = SERVES.map((v) => h('button', { class: 'preset', type: 'button', text: fmtServes(v), 'aria-label': servesText(v), onclick: () => servesSt.set(v) }));
+    const markServes = () => servesChips.forEach((b, i) => { const on = SERVES[i] === servesN; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
+    const servesSt = stepper(servesN, 0.5, 0.5, 'How many portions', (v) => { servesN = v; markServes(); refreshTotals(); });
+    markServes();
+    const servesBlock = h('div', { class: 'recipe-serves' }, h('p', { class: 'fieldlabel', text: 'How many portions?' }), servesSt.el,
+      h('div', { class: 'presets', role: 'group', 'aria-label': 'Portions' }, ...servesChips));
+    const partsField = field('What is in it (optional)', parts);
+    /* Save as a recipe (v532): a home-made meal logged with what is in it can be kept whole, for the batch it made */
+    const recTick = h('input', { type: 'checkbox', id: 'food-save-recipe' });
+    const recLine = h('p', { class: 'hint' });
+    const recMakes = stepper(1, 1, 1, 'How many portions these amounts made', () => syncRecTick());
+    const recMore = h('div', { class: 'recipe-tick-more' }, h('p', { class: 'fieldlabel', text: 'These amounts made how many portions?' }), recMakes.el, recLine);
+    const recBox = h('div', { class: 'recipe-tick' }, h('label', { class: 'check', for: 'food-save-recipe' }, recTick, h('span', { text: 'Save as a recipe' })), recMore);
+    const syncRecTick = () => {
+      recBox.hidden = Boolean(editEntry) || Boolean(recipeSel) || !parts.value.trim();
+      recMore.hidden = !recTick.checked;
+      const n = Math.max(1, Math.round(recMakes.value()) || 1);
+      recLine.textContent = n > 1 ? 'Logged now as 1 portion of the ' + n + '. Next time, find it in My recipes.' : 'Next time, find it in My recipes.';
+    };
+    recTick.addEventListener('change', syncRecTick);
+    parts.addEventListener('input', syncRecTick);
     details.append(
       h('div', { class: 'chosen' }, chosenName,
-        h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => { details.hidden = true; pick.hidden = false; dayPanel.list.hidden = false; drinkHint = null; drinkTyped = false; dayPanel.update(null); renderPick(); syncFood(); what.focus(); } }, 'Change')),
+        h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => { recipeSel = null; details.hidden = true; pick.hidden = false; dayPanel.list.hidden = false; drinkHint = null; drinkTyped = false; dayPanel.update(null); renderPick(); syncFood(); what.focus(); } }, 'Change')),
+      recipeHint,
       mealField,
       drinkWrap,
-      field('What is in it (optional)', parts),
+      partsField,
       rowsWrap,
+      servesBlock,
       amountBlock,
       totalsEl,
+      recBox,
       timeLine, timeField,
       warn
     );
     body.append(dayPanel.el, pick, details);
-    if (editEntry) showDetails(); else renderPick();
+    const presetRecipe = !editEntry && preset && preset.recipeId ? state.meals.find((m) => m.id === preset.recipeId && m.recipe) : null;
+    if (editEntry) showDetails(); else if (presetRecipe) chooseRecipe(presetRecipe); else renderPick();
     const unsaved = h('div', { class: 'nudge food-unsaved', role: 'alert' });
     unsaved.hidden = true;
     details.after(unsaved);
@@ -6519,6 +6606,14 @@ function openAdd(type, editEntry, preset) {
         choose(what.value.trim(), findMeal(what.value) || findMeal(cleanName(what.value)));
         return { hold: true };
       }
+      if (recipeSel) {
+        if (!(servesN > 0)) return missing(servesSt.el.querySelector('input'), 'Say how many portions', CHECK);
+        const rd = { type: 'food', note: recipeSel.name, amount: amount.value, meal, serves: servesN, recipe: { id: recipeSel.id || null, makes: recipeSel.makes, ings: recipeSel.ings.map(cleanIng) } };
+        if (editEntry) { if (editEntry.portions) rd.portions = null; if (editEntry.detail) rd.detail = ''; if (editEntry.drinkMl) rd.drinkMl = 0; }
+        const live = !editEntry && state.meals.find((m) => m.id === recipeSel.id);
+        if (live) rd._remember = () => saveMeal(live.id, live.name, live.parts || '', null, meal, live);
+        return rd;
+      }
       const name = what.value.trim();
       if (!name) return missing(what, 'Type what was eaten');
       const detail = parts.value.trim();
@@ -6541,7 +6636,22 @@ function openAdd(type, editEntry, preset) {
       else if (editEntry && editEntry.drinkMl) data.drinkMl = 0;
       if (detail) data.detail = detail;
       if (portions) data.portions = portions;
+      if (editEntry && editEntry.recipe) { data.recipe = null; data.serves = null; }
       if (!editEntry) data._remember = () => saveMeal(existing ? existing.id : null, name, detail, portions, meal, existing);
+      if (!editEntry && recTick.checked && !recBox.hidden) {
+        /* the ingredients are what was typed under What is in it, never the dish's own name (a "sausage casserole" is not one of its ingredients) */
+        const comps = foodIndex ? entryMacros(foodIndex, { note: detail }).components : [];
+        let ings = comps.filter((c) => !(portionsState[c.key] && portionsState[c.key].removed))
+          .map((c) => ingFromComponent(c, portionsState[c.key] || { size: 'M', qty: defaultQty(c.phrase, c.food, detail), override: null }));
+        if (!ings.length) ings = detail.split(/[,;]/).map((x) => x.trim()).filter(Boolean).map((n) => cleanIng({ n, g: 0 }));
+        const mk = Math.max(1, Math.round(recMakes.value()) || 1);
+        const rid = existing ? existing.id : newMealId();
+        data._remember = () => saveRecipe(rid, { name, makes: mk, ings }, meal, existing);
+        if (mk > 1) {
+          delete data.portions; delete data.detail;
+          Object.assign(data, { serves: 1, recipe: { id: rid, makes: mk, ings } });
+        }
+      }
       return data;
     };
   }
@@ -7609,6 +7719,243 @@ function saveMeal(id, name, parts, portions, usedSlot, existing) {
   return setDoc(ref, data, { merge: true }).catch((e) => { console.error(e); toast('Could not save the meal'); });
 }
 
+/* Your drinks (v532): the name and the amount of one, kept on profile/main.drinkNames (newest 40) so a drink typed weeks ago
+   is still offered; written only when a name is new or its amount changed, so logging the usual tea costs no write. The
+   last seven days of entries are read too, for drinks logged before v532 and for the order. */
+const DRINK_PRESETS = ['Water', 'Tea', 'Coffee', 'Squash', 'Juice', 'Milk', 'Supplement drink'];
+function pastDrinks() {
+  const byName = new Map();
+  const add = (name, ml, at) => {
+    const n = String(name || '').trim(), k = n.toLowerCase();
+    if (!k || k === 'drink') return;
+    const was = byName.get(k);
+    if (!was || at > was.at) byName.set(k, { name: was && at <= was.at ? was.name : n, ml: Number(ml) > 0 ? Math.round(Number(ml)) : (was ? was.ml : null), at });
+  };
+  ((state.profile && state.profile.drinkNames) || []).forEach((d) => add(d.name, d.ml, Number(d.at) || 0));
+  const seen = new Set();
+  [...state.dayEntries, ...state.recentEntries].forEach((e) => {
+    if (seen.has(e.id)) return; seen.add(e.id);
+    if (e.type === 'drink' && !e.fromFood && e.note) add(e.note, e.each || e.value, entryDate(e).getTime());
+    else if (e.type === 'food' && Number(e.drinkMl) > 0 && e.note) add(e.note, e.drinkMl, entryDate(e).getTime());
+  });
+  return [...byName.values()].sort((a, b) => b.at - a.at);
+}
+function rememberDrink(name, ml) {
+  const n = String(name || '').trim(), k = n.toLowerCase();
+  if (!k || k === 'drink' || state.readOnly || state.viewer) return;
+  const each = Number(ml) > 0 ? Math.round(Number(ml)) : null;
+  const list = ((state.profile && state.profile.drinkNames) || []).filter((d) => d && d.name);
+  const was = list.find((d) => d.name.toLowerCase() === k);
+  if (was && was.ml === each) return;
+  const next = [{ name: n, ml: each, at: Date.now() }, ...list.filter((d) => d.name.toLowerCase() !== k)].slice(0, 40);
+  state.profile = { ...(state.profile || {}), drinkNames: next };
+  if (state.demo) return;
+  setDoc(hdoc('profile', 'main'), { drinkNames: next }, { merge: true }).catch((e) => console.error(e));
+}
+
+/* ------------------------------------------------------------------ */
+/* My recipes (v532, Mark: "when you name a home recipe that you have added the ingredients by hand it saves the whole    */
+/* recipe and it can be used again"). A recipe is a saved meal (meals/{id}) with recipe: true, makes (the portions the     */
+/* whole batch makes) and ings, each { n: name, c: UK food table code or null, g: grams in the whole batch, pc: { n, each, */
+/* one, many } when counted, o: figures from the packet or null }. Logging one is a food entry with serves (portions       */
+/* served) and a copy of the recipe as it was (recipe: { id, makes, ings }), so changing a recipe never changes what was    */
+/* logged. Its estimate is the batch's, times serves over makes, times how much was eaten.                                */
+/* ------------------------------------------------------------------ */
+function recipes() { return state.meals.filter((m) => m.recipe).sort((a, b) => (a.name || '').localeCompare(b.name || '')); }
+function findRecipe(name) { const m = findMeal(name); return m && m.recipe ? m : null; }
+function newMealId() { return state.demo ? fakeId('meal') : doc(hcol('meals')).id; }
+/* ½, 1, 1½, 2: halves as the fraction, anything else as a number */
+function fmtServes(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v * 2 - Math.round(v * 2)) > 1e-9) return fmtQtyNumber(v);
+  const w = Math.floor(v), half = v - w > 0;
+  return (w ? String(w) : '') + (half ? '½' : '') || '0';
+}
+function servesText(n) { const v = Number(n) || 0; return fmtServes(v) + (v > 0 && v <= 1 ? ' portion' : ' portions'); }
+function ingText(ings) { return (ings || []).map((g) => g.n).filter(Boolean).join('; '); }
+function cleanIng(g) {
+  const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+  return {
+    n: String(g.n || '').trim(), c: g.c || null, g: Math.round((Number(g.g) || 0) * 10) / 10,
+    pc: g.pc ? { n: Number(g.pc.n) || 0, each: Number(g.pc.each) || 0, one: g.pc.one || '', many: g.pc.many || g.pc.one || '' } : null,
+    o: g.o ? { kcal: num(g.o.kcal), prot: num(g.o.prot), carb: num(g.o.carb), fat: num(g.o.fat), per: g.o.per === '100g' ? '100g' : 'portion', grams: num(g.o.grams) } : null
+  };
+}
+function ingFood(index, g) {
+  if (!index || !g || !g.c) return null;
+  if (!index.byCode) index.byCode = new Map(index.foods.map((f) => [f.c, f]));
+  return index.byCode.get(g.c) || null;
+}
+/* One ingredient's figures for the amount in the batch, or null when nothing is known about it (never counted as 0) */
+function ingMacros(index, g) {
+  if (!(Number(g.g) > 0) && !g.o) return null;
+  return componentMacros(g.n, ingFood(index, g), { size: 'M', qty: { unit: 'g', n: Number(g.g) || 0 }, override: g.o || null }, 1);
+}
+function recipeMacros(index, ings, factor) {
+  const totals = zeroMacros(), excluded = [];
+  let counted = 0;
+  (ings || []).forEach((g) => {
+    const m = index ? ingMacros(index, g) : null;
+    if (!m) { excluded.push(g.n); return; }
+    counted++;
+    MACRO_KEYS.forEach((k) => { totals[k] += (Number(m[k]) || 0) * factor; });
+  });
+  return { any: counted > 0, totals, excluded };
+}
+function recipeShare(e) { return (Number(e.serves) || 1) / (Number(e.recipe && e.recipe.makes) || 1) * amountScale(e.amount); }
+const macroShort = (t) => `about ${Math.round(t.kcal).toLocaleString(loc())} kcal, ${Math.round(t.prot)} g protein`;
+/* A food sheet row as a recipe's ingredient: what was typed, the table's code, and the grams before "how much was eaten" */
+function ingFromComponent(c, p) {
+  const product = c.food && String(c.food.c || '').startsWith('custom:');
+  const q = p && p.qty;
+  return cleanIng({
+    n: product ? c.food.n : c.phrase, c: c.food && !product ? c.food.c : null,
+    g: portionGrams(c.food, (p && p.size) || 'M', 1, q),
+    pc: q && q.unit === 'piece' ? { n: q.n, each: q.each, one: q.name, many: q.many || q.name } : null,
+    o: p && p.override ? p.override : null
+  });
+}
+/* usedSlot and existing count a log, as saveMeal does */
+function saveRecipe(id, r, usedSlot, existing) {
+  const usage = usedSlot ? { lastAt: state.demo ? Date.now() : serverTimestamp(), uses: ((existing && existing.uses) || 0) + 1, slots: { ...((existing && existing.slots) || {}), [usedSlot]: (((existing && existing.slots) || {})[usedSlot] || 0) + 1 } } : {};
+  const ings = (r.ings || []).map(cleanIng);
+  const data = { name: r.name, parts: ingText(ings), recipe: true, makes: Math.max(1, Math.round(Number(r.makes) || 1)), ings, ...usage };
+  const rid = id || newMealId();
+  if (state.demo) {
+    const m = state.meals.find((x) => x.id === rid);
+    if (m) Object.assign(m, data); else state.meals.push({ id: rid, addedBy: state.name, ...data });
+    return Promise.resolve(true);
+  }
+  const fresh = !state.meals.some((x) => x.id === rid);
+  return setDoc(hdoc('meals', rid), { ...data, updatedAt: serverTimestamp(), ...(fresh ? { addedBy: state.name, createdAt: serverTimestamp() } : {}) }, { merge: true })
+    .then(() => true).catch((e) => { console.error(e); toast('Could not save the recipe'); return false; });
+}
+
+function openRecipes() {
+  const list = h('div', { class: 'recipe-list' });
+  const draw = () => {
+    const rs = recipes();
+    const est = detailedNutritionOn() && foodIndex;
+    list.replaceChildren(...(rs.length ? rs.map((r) => {
+      const one = est ? recipeMacros(foodIndex, r.ings, 1 / (Number(r.makes) || 1)) : null;
+      return h('div', { class: 'recipe-card' },
+        h('button', { class: 'recipe-log', type: 'button', onclick: () => openAdd('food', null, { recipeId: r.id }) },
+          h('span', { class: 'recipe-main' },
+            h('span', { class: 'recipe-name', text: r.name }),
+            h('span', { class: 'recipe-sub', text: 'Makes ' + plural(Number(r.makes) || 1, 'portion') + ' · ' + plural((r.ings || []).length, 'ingredient') }),
+            one && one.any ? h('span', { class: 'recipe-est', text: 'One portion: ' + macroShort(one.totals) }) : null),
+          icon('chevron')),
+        h('button', { class: 'btn btn-link btn-small recipe-change', type: 'button', 'aria-label': 'Change ' + r.name, onclick: () => openRecipeEdit(r) }, 'Change'));
+    }) : [h('p', { class: 'empty', 'data-art': 'meal', text: 'No recipes yet. Make one here, or tick Save as a recipe when you log a home-made meal with what is in it.' })]));
+  };
+  draw();
+  loadFoodTable().then(() => { if (list.isConnected) draw(); });
+  const body = h('div', null,
+    h('p', { class: 'hint', text: 'Tap a recipe to log a portion of it. Everyone in the care circle sees the same recipes.' }),
+    list,
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => openRecipeEdit(null) }, 'New recipe'),
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => openAdd('food') }, 'Back to food'));
+  openSheet('My recipes', body);
+}
+
+function openRecipeEdit(r) {
+  const isNew = !r;
+  const ings = r ? (r.ings || []).map((g) => cleanIng(g)) : [];
+  const name = h('input', { type: 'text', class: 'input', id: 'recipe-name', autocomplete: 'off', autocapitalize: 'sentences', maxlength: '80', value: r ? r.name : '', placeholder: 'e.g. Chilli con carne' });
+  const estBox = h('div', { class: 'recipe-estbox', role: 'status', 'aria-live': 'polite' });
+  estBox.hidden = true;
+  const est = () => {
+    if (!(detailedNutritionOn() && foodIndex) || !ings.length) { estBox.hidden = true; return; }
+    const n = Math.max(1, Math.round(makes.value()) || 1);
+    const all = recipeMacros(foodIndex, ings, 1);
+    estBox.hidden = false;
+    estBox.replaceChildren(
+      h('p', null, h('b', { text: 'Whole batch: ' }), all.any ? macroShort(all.totals) : 'no estimate yet'),
+      h('p', null, h('b', { text: 'One portion: ' }), all.any ? macroShort(Object.fromEntries(MACRO_KEYS.map((k) => [k, all.totals[k] / n]))) : 'no estimate yet'),
+      ...(all.excluded.length ? [h('p', { class: 'hint', text: 'Not counted: ' + all.excluded.join('; ') })] : []));
+  };
+  const makes = stepper(r ? (Number(r.makes) || 1) : 4, 1, 1, 'Makes how many portions', est);
+  const rows = h('div', { class: 'recipe-ings' });
+  const drawRows = () => {
+    rows.replaceChildren(...ings.map((g, i) => {
+      const sub = g.c ? 'UK food table' : customFoodByName(g.n) ? 'My foods' : 'Not in the food table' + (detailedNutritionOn() ? ', so not in the estimate' : '');
+      let st;
+      if (g.pc) st = stepper(g.pc.n, 0.5, 1, 'How many ' + g.pc.many + ', ' + g.n, (v) => { g.pc.n = v; g.g = Math.round(v * g.pc.each); st.unitEl.textContent = v === 1 ? g.pc.one : g.pc.many; est(); }, g.pc.n === 1 ? g.pc.one : g.pc.many);
+      else st = stepper(g.g || 0, 0, 10, 'How much in grams, ' + g.n, (v) => { g.g = v; est(); }, 'g');
+      return h('div', { class: 'recipe-ing' },
+        h('p', { class: 'macro-row-label' }, g.n, h('small', { text: sub })),
+        st.el,
+        h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Remove ' + g.n, onclick: () => { ings.splice(i, 1); drawRows(); est(); } }, 'Remove'));
+    }));
+    if (!ings.length) rows.append(h('p', { class: 'hint', text: 'No ingredients yet. Add each one below, with how much went into the whole batch.' }));
+  };
+  const addIn = h('input', { type: 'text', class: 'input', id: 'recipe-add', autocomplete: 'off', autocapitalize: 'sentences', placeholder: 'e.g. onion' });
+  const hits = h('div', { class: 'picklist' });
+  const addIng = (n, food) => {
+    const cf = food ? null : customFoodByName(n);
+    const q = cf ? packQty(n) : defaultQty(n, food, '');
+    const g = { n, c: food && !String(food.c || '').startsWith('custom:') ? food.c : null, g: 100, pc: null, o: null };
+    if (q && q.unit === 'piece') { g.pc = { n: q.n || 1, each: q.each, one: q.name, many: q.many || q.name }; g.g = Math.round(g.pc.n * q.each); }
+    else if (q && q.unit === 'g' && q.n > 0) g.g = q.n;
+    ings.push(g);
+    addIn.value = ''; hits.replaceChildren();
+    markMissing(addIn, false);
+    drawRows(); est();
+    toast(n + ' added');
+    addIn.focus({ preventScroll: true });
+  };
+  const hitRow = (title, sub, fn) => h('button', { class: 'pickrow', type: 'button', onclick: fn },
+    h('span', { class: 'pickrow-main' }, h('span', { class: 'pickrow-title', text: title }), ...(sub ? [h('span', { class: 'pickrow-sub', text: sub })] : [])), icon('chevron'));
+  const renderHits = () => {
+    const q = addIn.value.trim();
+    if (!q) { hits.replaceChildren(); return; }
+    const ql = q.toLowerCase();
+    const out = [];
+    const mine = ((state.profile && state.profile.customFoods) || []).filter((f) => (f.name || '').toLowerCase().includes(ql)).slice(0, 3);
+    const m = foodIndex ? entryNutrition(foodIndex, { note: q }).matches : [];
+    const auto = !mine.some((f) => f.name.toLowerCase() === ql) && m.length === 1 ? m[0].food : null;
+    out.push(hitRow('Add "' + q + '"', auto ? 'Counted as ' + auto.n : 'As typed', () => addIng(q, auto)));
+    mine.forEach((f) => out.push(hitRow(f.name, 'My foods', () => addIng(f.name, null))));
+    if (foodIndex && q.length >= 2) {
+      const t = searchFoodTable(foodIndex, q, 6);
+      if (t.length) { out.push(h('p', { class: 'pick-head', text: 'UK food table' })); t.forEach((f) => out.push(hitRow(f.n, '', () => addIng(f.n, f)))); }
+    }
+    hits.replaceChildren(...out);
+  };
+  addIn.addEventListener('input', renderHits);
+  addIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && addIn.value.trim()) { ev.preventDefault(); const b = hits.querySelector('.pickrow'); if (b) b.click(); } });
+  const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+    const n = name.value.trim().replace(/\s+/g, ' ');
+    if (!n) return missing(name, 'Give the recipe a name');
+    const dup = findRecipe(n);
+    if (dup && (isNew || dup.id !== r.id)) return missing(name, 'A recipe with this name is already saved', CHECK);
+    if (!ings.length) return missing(addIn, 'Add at least one ingredient');
+    const mk = Math.round(makes.value());
+    if (!(mk >= 1)) return missing(makes.el.querySelector('input'), 'Say how many portions it makes', CHECK);
+    const plain = isNew ? findMeal(n) : null; // a meal saved before under this name becomes the recipe
+    const ok = await saveRecipe(isNew ? (plain ? plain.id : null) : r.id, { name: n, makes: mk, ings });
+    if (!ok) return;
+    toast(isNew ? n + ' saved in My recipes' : n + ' updated. Meals already logged stay as they were.');
+    openRecipes();
+  } }, isNew ? 'Save recipe' : 'Save changes');
+  const body = h('div', null,
+    field('Name', name),
+    h('p', { class: 'fieldlabel', text: 'Makes how many portions?' }), makes.el,
+    h('p', { class: 'fieldlabel', text: 'Ingredients, for the whole batch' }), rows,
+    field('Add an ingredient', addIn), hits,
+    estBox,
+    save,
+    ...(isNew ? [] : [h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
+      await deleteMeal(r.id);
+      toast(r.name + ' taken out of My recipes. Meals already logged stay.');
+      openRecipes();
+    } }, 'Remove this recipe')]),
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: openRecipes }, 'Back to my recipes'));
+  drawRows();
+  openSheet(isNew ? 'New recipe' : 'Change recipe', body);
+  loadFoodTable().then(() => { if (rows.isConnected) { drawRows(); est(); } });
+}
+
 function deleteMeal(id) {
   if (state.demo) { state.meals = state.meals.filter((m) => m.id !== id); return Promise.resolve(); }
   return deleteDoc(hdoc('meals', id)).catch((e) => { console.error(e); toast('Could not remove the meal'); });
@@ -8151,11 +8498,11 @@ $('usage-back').addEventListener('click', () => showTab('more'));
 
 function openManageMeals() {
   const list = h('div', { class: 'medlist' });
-  sortedMeals().forEach((m) => list.append(h('div', { class: 'medrow' },
+  sortedMeals().filter((m) => !m.recipe).forEach((m) => list.append(h('div', { class: 'medrow' },
     h('span', { class: 'medrow-name' }, m.name, m.parts ? h('small', { class: 'medrow-sub', text: m.parts }) : null),
     h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: () => openEditMeal(m) }, 'Edit')
   )));
-  if (!state.meals.length) list.append(h('p', { class: 'empty', 'data-art': 'meal', text: 'No saved meals yet. Meals you log are remembered and appear here.' }));
+  if (!state.meals.some((m) => !m.recipe)) list.append(h('p', { class: 'empty', 'data-art': 'meal', text: 'No saved meals yet. Meals you log are remembered and appear here.' }));
   const body = h('div', null,
     h('p', { class: 'hint', text: 'Saved meals show as quick buttons when logging food, with what goes with them filled in.' }),
     list,
@@ -9035,7 +9382,8 @@ function foodTags(f) {
    only a title once "What is in it" says what went in: Shelley's stew with gammon came out as a beef stew and the gammon,
    from "stew" in the name. A name the table knows ("Homity pie", "Porridge") still counts beside what is listed with it. */
 function entryFoodText(index, entry) {
-  const note = String(entry.note || '').trim(), detail = String(entry.detail || '').trim();
+  const note = String(entry.note || '').trim();
+  const detail = entry.recipe && Array.isArray(entry.recipe.ings) ? entry.recipe.ings.map((g) => String(g.n || '').split(',')[0].trim()).filter(Boolean).join(', ') : String(entry.detail || '').trim();
   if (note && detail && index) {
     const m = matchFoodText(index, note);
     if (!m.matches.length || m.unmatched.length || unmatchedChunks(index, note, m.matches).length) return detail;
@@ -9236,6 +9584,7 @@ function parseQuantityName(text) {
 const fmtQtyNumber = (n) => (Math.round(n * 10) / 10).toString().replace(/\.0$/, '');
 /* "2 kiwis · 30 g almonds" from an entry's stored quantities, for the timeline, the diary and the PDF */
 function quantityText(entry) {
+  if (entry && entry.recipe) return servesText(entry.serves || 1) + (entry.amount && entry.amount !== 'All of it' ? ', ' + String(entry.amount).toLowerCase() + ' eaten' : '');
   const portions = entry && entry.portions;
   if (!portions) return '';
   return Object.values(portions).map((p) => p && p.qty).filter((q) => q && q.n > 0)
@@ -9366,6 +9715,7 @@ function unmatchedChunks(index, text, matches) {
    entryNutrition() and reuses its same matches/unmatched, so the tag logic
    above is completely untouched by any of this. */
 function entryMacros(index, entry) {
+  if (entry && entry.recipe && Array.isArray(entry.recipe.ings)) return { ...recipeMacros(index, entry.recipe.ings, recipeShare(entry)), components: [] }; // v532
   const nutrition = entryNutrition(index, entry);
   const portions = entry.portions || {};
   const scale = amountScale(entry.amount);

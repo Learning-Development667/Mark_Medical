@@ -1,5 +1,5 @@
 {
- "made": "2026-12-09",
+ "made": "2026-12-15",
  "width": 390,
  "height": 844,
  "topics": [
@@ -98,11 +98,27 @@
      "caption": "Type what was eaten, or tap one of your saved meals.",
      "tap": {
       "x": 0.5,
-      "y": 0.639
+      "y": 0.732
      }
     },
     {
      "file": "food-3.webp",
+     "caption": "My recipes keeps the dishes you cook, made for the whole pot.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.596
+     }
+    },
+    {
+     "file": "food-4.webp",
+     "caption": "Tap a recipe, say how many portions, then Save. New recipe adds another, with what goes in it and how many portions it makes.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.7
+     }
+    },
+    {
+     "file": "food-5.webp",
      "caption": "Which meal it was, and how much of it went. Then Save.",
      "tap": {
       "x": 0.5,
@@ -110,7 +126,7 @@
      }
     },
     {
-     "file": "food-4.webp",
+     "file": "food-6.webp",
      "caption": "Drink is its own tile: what it was and the size. The day's total shows at the top of Today.",
      "tap": {
       "x": 0.813,
@@ -118,11 +134,11 @@
      }
     },
     {
-     "file": "food-5.webp",
-     "caption": "Water and 200 ml are already chosen; tap another drink or size if it was different, then Save.",
+     "file": "food-7.webp",
+     "caption": "Water and 200 ml are already chosen. Drinks you typed before come first, and come up as you type, with last time's amount. Then Save.",
      "tap": {
       "x": 0.5,
-      "y": 0.967
+      "y": 0.867
      }
     }
    ]
@@ -633,8 +649,8 @@
      "file": "morereports-1.webp",
      "caption": "Beside Notes for the team: Pain and pain relief for the pain team, the Food diary for the dietitian, Mood and wellbeing for a therapist or GP.",
      "tap": {
-      "x": 0.5,
-      "y": 0.518
+      "x": 0.265,
+      "y": 0.529
      }
     },
     {
@@ -706,7 +722,7 @@
      "caption": "The Treatment tab: your flare plan, flare days shaded on the calendar, injections or infusions with the next one due, and any steroid course.",
      "tap": {
       "x": 0.5,
-      "y": 0.274
+      "y": 0.284
      }
     },
     {

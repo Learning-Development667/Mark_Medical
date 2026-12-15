@@ -320,6 +320,10 @@ const QUALITY = 0.8;
   await shot('Tap Food on Today.', '.qa[data-add="food"]');
   await page.click('.qa[data-add="food"]'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await shot('Type what was eaten, or tap one of your saved meals.', '#sheet-body .pickrow');
+  await shot('My recipes keeps the dishes you cook, made for the whole pot.', '#sheet-body .recipes-btn');
+  await page.click('#sheet-body .recipes-btn'); await settle(700);
+  await shot('Tap a recipe, say how many portions, then Save. New recipe adds another, with what goes in it and how many portions it makes.', '#sheet-body .recipe-log');
+  await page.click('#sheet-body .btn-secondary:has-text("Back to food")'); await settle(700);
   await page.click('#sheet-body .pickrow'); await settle(700);
   await shot('Which meal it was, and how much of it went. Then Save.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-primary'); await settle(700);
@@ -328,7 +332,7 @@ const QUALITY = 0.8;
   if (await page.$('#sheet:not([hidden])')) { await closeSheet(); }
   await shot('Drink is its own tile: what it was and the size. The day\'s total shows at the top of Today.', '.qa[data-add="drink"]');
   await page.click('.qa[data-add="drink"]'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
-  await shot('Water and 200 ml are already chosen; tap another drink or size if it was different, then Save.', '#sheet-body .btn-primary');
+  await shot('Water and 200 ml are already chosen. Drinks you typed before come first, and come up as you type, with last time\'s amount. Then Save.', '#sheet-body .btn-primary');
   await closeSheet();
 
   /* 13. mood */
