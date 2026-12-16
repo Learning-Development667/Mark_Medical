@@ -32,9 +32,9 @@ async function call(path, payload) {
 }
 
 const tile = (label, value, sub, tone) => h('div', { class: 'tile ' + (tone || 'is-teal') }, h('span', { class: 'tile-label', text: label }), h('span', { class: 'tile-value', text: String(value) }), h('span', { class: 'tile-sub', text: sub }));
-function render(u) {
+function render(u, rem) {
   const body = $('u-body');
-  if (!u || !u.totals) { body.replaceChildren(h('p', { class: 'hint', text: 'Nothing counted yet. The count runs every night at about 03:30.' })); return; }
+  if (!u || !u.totals) { body.replaceChildren(h('p', { class: 'hint', text: 'Nothing counted yet. The count runs every night at about 03:30.' }), ...(rem ? [remindersCard(rem)] : [])); return; }
   const t = u.totals;
   const pct = (a, b) => (b ? Math.round(a / b * 100) + '%' : '0%');
   const built = u.built ? new Date(u.built) : null;
@@ -59,14 +59,38 @@ function render(u) {
       h('p', { class: 'hint', text: 'Circles that logged something in the week before each night\'s count.' }),
       h('div', { class: 'usage-bars', role: 'img', 'aria-label': 'Circles that logged something, over the last ' + hist.length + ' nights' },
         ...hist.map(([d, v]) => h('span', { class: 'usage-bar', style: 'height:' + Math.max(4, Math.round(Number(v.active7 || 0) / maxA * 100)) + '%' }))),
-      hist.length ? h('p', { class: 'muted', text: day(hist[0][0]) + ': ' + hist[0][1].active7 + ' of ' + hist[0][1].circles + '. ' + day(hist[hist.length - 1][0]) + ': ' + hist[hist.length - 1][1].active7 + ' of ' + hist[hist.length - 1][1].circles + '.' }) : null));
+      hist.length ? h('p', { class: 'muted', text: day(hist[0][0]) + ': ' + hist[0][1].active7 + ' of ' + hist[0][1].circles + '. ' + day(hist[hist.length - 1][0]) + ': ' + hist[hist.length - 1][1].active7 + ' of ' + hist[hist.length - 1][1].circles + '.' }) : null),
+    remindersCard(rem));
+}
+
+/* v534, the reminder trust check: what happened to each reminder the bridge tried to send, day by day for a fortnight. Sent means
+   Apple's or Google's push service took it; whether the phone then showed it cannot be seen from here. A failure names the
+   circle by its Usage code only. */
+function remindersCard(rem) {
+  if (!Array.isArray(rem)) return null;
+  const card = h('div', { class: 'card usage-card', id: 'usage-reminders' }, h('h2', { class: 'card-title', text: 'Reminders reaching phones' }));
+  if (!rem.length) { card.append(h('p', { class: 'hint', text: 'No reminders sent in the last fortnight.' })); return card; }
+  const t = rem.reduce((a, r) => ({ sent: a.sent + r.sent, gone: a.gone + r.gone, failed: a.failed + r.failed }), { sent: 0, gone: 0, failed: 0 });
+  const all = t.sent + t.gone + t.failed;
+  card.append(
+    h('p', { class: 'hint', text: 'Sent means Apple or Google took the reminder for the phone. A phone that no longer allows Daybook\'s notifications is taken off the list. Failed means it was refused or hit an error.' }),
+    h('dl', { class: 'usage-list' }, ...[['Sent, last ' + rem.length + ' days', t.sent + ' of ' + all], ['Phones taken off', t.gone], ['Failed', t.failed]].flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })])),
+    h('table', { class: 'usage-days' },
+      h('caption', { class: 'sr-only', text: 'Reminders by day' }),
+      h('thead', {}, h('tr', {}, ...['Day', 'Sent', 'Off', 'Failed'].map((x) => h('th', { scope: 'col', text: x })))),
+      h('tbody', {}, ...rem.map((r) => h('tr', { class: r.failed ? 'has-fail' : '' }, h('th', { scope: 'row', text: day(r.day) }), h('td', { text: String(r.sent) }), h('td', { text: String(r.gone) }), h('td', { text: String(r.failed) }))))));
+  const fails = rem.filter((r) => r.failures && r.failures.length);
+  if (fails.length) card.append(h('h3', { class: 'usage-sub', text: 'Failures, by circle\'s Usage code' }),
+    h('ul', { class: 'usage-fails' }, ...fails.flatMap((r) => r.failures.map((x) => h('li', { text: day(r.day) + ': ' + x })))));
+  else card.append(h('p', { class: 'muted', text: 'No failures in the last fortnight.' }));
+  return card;
 }
 
 async function load(user) {
   $('u-signin').hidden = true; $('u-out').hidden = false; $('u-verify').hidden = true;
   $('u-who').textContent = 'Signed in as ' + user.email + '.';
   $('u-body').replaceChildren(h('p', { class: 'hint', text: 'Fetching the counts' }));
-  try { const d = await call('/usage', { what: 'read' }); render(d.usage); }
+  try { const d = await call('/usage', { what: 'read' }); render(d.usage, d.reminders); }
   catch (e) {
     $('u-body').replaceChildren(h('p', { class: 'hint', text: e.message }));
     $('u-verify').hidden = !(e.data && e.data.unverified);

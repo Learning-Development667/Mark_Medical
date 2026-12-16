@@ -2992,3 +2992,31 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .recipe-tick-more { margin-left: 38px; }
 .recipe-serves .preset { min-width: 52px; }
 .recipe-from { margin: 0 0 var(--s-3); }
+
+/* v534: a rough morning or evening, one tap at the top of the check-in; the condition lines at set-up and in More */
+.rough-box { margin: var(--s-2) 0 var(--s-4); padding: var(--s-3); border-radius: var(--r-md); background: var(--surface-sunken); }
+.rough-q { margin: 0 0 var(--s-2); font-weight: 600; font-size: 18px; color: var(--text-primary); }
+.rough-btn { margin: 0; }
+.rough-more { margin-top: var(--s-2); }
+#sheet-body .rough-more textarea { min-height: 4em; }
+.rough-or { margin: var(--s-3) 0 0; color: var(--text-secondary); font-size: 15px; text-align: center; }
+.wiz-summary .wiz-rough { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: var(--s-2) 0; }
+.wiz-summary .wiz-rough .v { font-weight: 600; overflow-wrap: anywhere; }
+.pack-about { margin: 6px 0 0; color: var(--text-primary); font-size: var(--fs-md); }
+.pack-more { margin: var(--s-2) 0 0; }
+.pack-more p { margin: 0 0 var(--s-2); }
+.pack-more > summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; color: var(--teal-dark); cursor: pointer; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pack-more > summary { color: var(--teal); } }
+:root[data-theme="dark"] .pack-more > summary { color: var(--teal); }
+.pack-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--teal-dark); font-weight: 600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pack-more a { color: var(--teal); } }
+:root[data-theme="dark"] .pack-more a { color: var(--teal); }
+/* v534: the reminder trust check on the Usage page */
+.usage-days { width: 100%; border-collapse: collapse; margin-top: var(--s-3); font-size: 17px; }
+.usage-days th, .usage-days td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.usage-days th:first-child { text-align: left; font-weight: 500; }
+.usage-days thead th { color: var(--text-secondary); font-weight: 600; }
+.usage-days tr.has-fail td:last-child { font-weight: 700; }
+.usage-sub { font-size: 17px; margin: var(--s-4) 0 var(--s-2); }
+.usage-fails { margin: 0; padding-left: 1.2em; font-size: 17px; }
+.usage-fails li { margin: 4px 0; font-family: var(--font-mono); }

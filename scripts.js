@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '533';
+const APP_VERSION = '534';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2957,6 +2957,7 @@ function renderPacksCard() {
           saveProfilePatch({ packs: next }, p.name + (ev.target.checked ? ' on' : ' off')).then((ok) => { if (!ok) ev.target.checked = !ev.target.checked; });
         } }),
         h('span', { text: p.name })),
+      packAbout(p), packMore(p),
       h('p', { class: 'hint', text: p.hint }),
       p.key === 'general' ? h('div', { id: 'settings-condition-box', class: 'condition-box' },
         field('What is it? (optional)', h('input', { id: 'settings-condition', type: 'text', class: 'input', maxlength: '60', autocomplete: 'off', placeholder: 'e.g. chronic pain', onchange: (ev) => {
@@ -3051,6 +3052,7 @@ function openSetup(kind, opts = {}) {
           h('label', { class: 'check settings-toggle' },
             h('input', { type: 'checkbox', id: 'setup-pack-' + pk.key, disabled: !!pk.later, checked: Boolean(draft.packs[pk.key]) && !pk.later, onchange: (ev) => { draft.packs[pk.key] = ev.target.checked; if (pk.key === 'general') whatBox.hidden = !ev.target.checked; } }),
             h('span', { text: pk.name + (pk.later ? ' (coming later)' : '') })),
+          packAbout(pk),
           h('p', { class: 'hint', text: pk.hint }),
           pk.key === 'general' ? whatBox : null));
       },
@@ -4489,14 +4491,39 @@ function detailedNutritionOn() { return Boolean(state.profile && state.profile.d
    both on, the cancer limits win, being the treatment team's. Menopause was listed as coming later until v247, when Mark took every mention
    of it out of the app and the website (20 October 2026): not until the research is done. */
 const PACKS = [
-  { key: 'cancer', name: 'Cancer treatment', hint: 'Chemotherapy, radiotherapy or immunotherapy: the treatment calendar, the chemo alert card wording and the triage limits for bowels on the reports.' },
-  { key: 'ibd', name: "Crohn's or colitis", hint: 'Bowels compared with your own usual number a day, blood, urgency and accidents, a stoma if you have one, and a weekly question about joints, eyes, skin and mouth.' },
+  { key: 'cancer', name: 'Cancer treatment',
+    about: 'Cancer is when cells in one part of the body grow and divide out of control. There are more than 200 kinds, each treated in its own way.',
+    more: ['Treatment can be chemotherapy, radiotherapy, immunotherapy, hormone therapy or surgery, on their own or together, often in cycles with rest in between.',
+      'There are too many kinds of cancer to describe here, and your own team knows yours best. Daybook keeps what happens between appointments, so they see the whole picture.'],
+    links: [['Cancer on the NHS website', 'https://www.nhs.uk/conditions/cancer/']],
+    hint: 'Chemotherapy, radiotherapy or immunotherapy: the treatment calendar, the chemo alert card wording and the triage limits for bowels on the reports.' },
+  { key: 'ibd', name: "Crohn's or colitis",
+    about: "Crohn's disease and ulcerative colitis are the two main kinds of inflammatory bowel disease (IBD): long-term conditions where parts of the gut become inflamed.",
+    more: ["Ulcerative colitis affects the large bowel (the colon and rectum). Crohn's disease can affect any part of the gut, from the mouth to the bottom, most often the end of the small bowel.",
+      'Both tend to come and go: spells with few or no symptoms, then flare-ups when symptoms such as diarrhoea, tummy pain, tiredness and weight loss come back.',
+      'They are not the same as irritable bowel syndrome (IBS). They are usually looked after by a hospital gastroenterology team, often with an IBD nurse.'],
+    links: [["Crohn's disease on the NHS website", 'https://www.nhs.uk/conditions/crohns-disease/'], ['Ulcerative colitis on the NHS website', 'https://www.nhs.uk/conditions/ulcerative-colitis/']],
+    hint: 'Bowels compared with your own usual number a day, blood, urgency and accidents, a stoma if you have one, and a weekly question about joints, eyes, skin and mouth.' },
   /* Something else (v359, Mark: open Daybook to any condition, the reports going to a GP or any team). It adds nothing
      condition-specific: the everyday tracking and every report, appointments on the calendar, and its own words in
      profile/main.condition, used only to name the reports. */
-  { key: 'general', name: 'Something else', hint: 'Chronic pain, or any long-term condition. Everything everyday is there, you can add your own symptoms on the Symptom tile, and the reports go to your GP or any team.' }
+  { key: 'general', name: 'Something else',
+    about: 'A long-term condition is one that has no cure yet but can be managed, such as chronic pain, arthritis, diabetes, ME/CFS or a heart or lung condition.',
+    more: ['Living with one usually means looking after it day to day, with check-ups from your GP or a specialist team.',
+      'There are too many to describe here. Daybook keeps the everyday picture (pain, sleep, medicines, symptoms and your questions) so whoever you see has it in front of them.'],
+    links: [['Conditions A to Z on the NHS website', 'https://www.nhs.uk/conditions/']],
+    hint: 'Chronic pain, or any long-term condition. Everything everyday is there, you can add your own symptoms on the Symptom tile, and the reports go to your GP or any team.' }
 ];
 /* what the person typed under Something else ("Chronic pain"), or '' */
+/* (v534, Mark: "a very short description when selecting what Daybook is being used for") one plain line of what each
+   condition is; in More, a few lines more and the NHS pages. General facts, never advice about anyone's own illness. The
+   NHS links are for UK circles; a US circle gets its own sources with the US version. */
+function packAbout(pk) { return h('p', { class: 'pack-about', text: pk.about }); }
+function packMore(pk) {
+  const links = isUS() ? [] : (pk.links || []).map(([label, url]) => h('p', null, h('a', { href: url, target: '_blank', rel: 'noopener', text: label })));
+  return h('details', { class: 'pack-more' }, h('summary', { text: 'More about ' + (pk.key === 'general' ? 'long-term conditions' : pk.key === 'ibd' ? "Crohn's and colitis" : 'cancer') }),
+    ...(pk.more || []).map((t) => h('p', { text: t })), ...links);
+}
 function conditionWords() { return packOn('general') && state.profile && state.profile.condition ? String(state.profile.condition).trim().slice(0, 60) : ''; }
 function packs() { const p = state.profile && state.profile.packs; return p && typeof p === 'object' ? p : { cancer: true }; }
 function packOn(k) { return Boolean(packs()[k]); }
@@ -4992,6 +5019,9 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-16', items: [
+    { tag: 'new', asked: true, text: 'Having a rough morning or evening? The check-in now opens with one button that saves just that, with a few words if you like. It shows on Today and the timeline and goes on Notes for the team, and nobody is sent a notification.' },
+    { tag: 'new', asked: true, text: 'Scan a barcode in My recipes: add a packet or tin to a recipe by scanning it, the same as logging food.' },
+    { tag: 'new', text: 'A short line about each condition when you choose what Daybook is for, with a little more and a link to the NHS page in More, under What Daybook is for.' },
     { tag: 'improved', asked: true, text: 'Read only is now called Supporter: someone in your care circle who sees what you choose and never changes anything. Nothing about what they can see has changed.' }
   ] },
   { id: '2026-12-15', items: [
@@ -7927,6 +7957,13 @@ function openRecipeEdit(r) {
   };
   addIn.addEventListener('input', renderHits);
   addIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && addIn.value.trim()) { ev.preventDefault(); const b = hits.querySelector('.pickrow'); if (b) b.click(); } });
+  /* Scan a barcode for an ingredient (v534, a tester's request): the same scanner as the Food sheet; the product is kept
+     in My foods with its label figures, as a scan there does, and added here with its pack weight when the label gives one */
+  const scan = explainAvailable() ? foodScanControl((r) => {
+    if (!r.mine) saveCustomFood(r.name, r.hasFigures ? r.per100 : {}, { barcode: r.code, source: r.source, drink: r.drink, ml: drinkPackMl(r.name, r.quantity, r.serving, r.drink, r.hasFigures ? r.per100 : null), ...labelSize(r), noFigures: !r.hasFigures });
+    addIng(r.name, null);
+    if (!r.hasFigures) toast('Found ' + r.name + ', but the database has no nutrition figures for it, so it is not in the estimate');
+  }) : null;
   const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
     const n = name.value.trim().replace(/\s+/g, ' ');
     if (!n) return missing(name, 'Give the recipe a name');
@@ -7945,7 +7982,7 @@ function openRecipeEdit(r) {
     field('Name', name),
     h('p', { class: 'fieldlabel', text: 'Makes how many portions?' }), makes.el,
     h('p', { class: 'fieldlabel', text: 'Ingredients, for the whole batch' }), rows,
-    field('Add an ingredient', addIn), hits,
+    field('Add an ingredient', addIn), hits, ...(scan ? [scan] : []),
     estBox,
     save,
     ...(isNew ? [] : [h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
@@ -12241,6 +12278,13 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
       .map((e) => ({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.note, context: e.type === 'note' ? '' : noteContext(e), src: { id: e.id, field: 'note', words: e.note, label: e.type === 'note' ? 'Note' : 'Note ' + (/^with /.test(noteContext(e)) ? '' : 'with ') + noteContext(e), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy } }));
     list.filter((e) => e.type === 'checkin' && !isWeekSlot(e.slot) && !isCarerDaySlot(e.slot)).forEach((e) => {
       const keys = e.slot === 'carer' ? REPORT_CARER_KEYS : REPORT_CHECKIN_KEYS;
+      /* (v534) a rough morning or evening is told as it was saved; any words are the person's own */
+      if (e.rough) {
+        const w = 'Rough ' + (e.slot === 'evening' ? 'evening' : 'morning');
+        const others = (CHECKIN_QUESTIONS[e.slot] || []).some((q) => (q.kind === 'text' ? Boolean(e[q.key]) : e[q.key] != null));
+        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.roughNote ? w + ': ' + e.roughNote : w + (others ? '' : ', nothing else logged'), context: e.slot + ' check-in',
+          src: e.roughNote ? { id: e.id, field: 'roughNote', words: e.roughNote, label: w, day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } : null });
+      }
       keys.forEach(([k, label]) => {
         if (e[k]) notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: label + ': ' + e[k], context: e.slot === 'carer' ? "carer's view" : e.slot + ' check-in', src: { id: e.id, field: k, words: e[k], label: checkinTitle(e.slot, e) + ': ' + label, day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
       });
@@ -12759,6 +12803,7 @@ function slotWord(slot) { return slot === 'morning' ? 'Morning' : slot === 'even
 function checkinSummary(e) {
   const bits = [];
   if (isWeekSlot(e.slot)) return e.sentence ? String(e.sentence) : checkinTitle(e.slot, e);
+  if (e.rough) bits.push('Rough ' + (e.slot === 'evening' ? 'evening' : 'morning'));
   if (e.sleep != null) bits.push('Sleep ' + e.sleep + (e.sleepHours != null ? ' (' + e.sleepHours + ' h)' : ''));
   if (e.pain != null) bits.push('Pain ' + e.pain);
   if (e.mood != null) bits.push('Mood ' + e.mood);
@@ -12782,6 +12827,7 @@ function checkinSubmittedAt(c) { return tsDate(c.createdAt) || entryDate(c); }
 function checkinLine(c) {
   const bits = ['pain', 'mood'].filter((k) => c[k] != null).map((k) => k + ' ' + c[k]);
   if (isFasting(c.fast)) bits.push('fasting ' + fastWords(c.fast));
+  if (c.rough) return 'Rough ' + (c.slot === 'evening' ? 'evening' : 'morning') + ', saved ' + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
   return checkinTitle(c.slot, c) + (c.done === false ? ' started ' : ' done ') + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
 }
 function checkinOpenSet() { if (!state.openCheckins) state.openCheckins = new Set(); return state.openCheckins; }
@@ -12810,6 +12856,13 @@ function checkinCard(c, inEntry) {
     }
     return h('div', { class: 'cc-row' }, h('dt', { class: 'cc-k', text: CHECKIN_LABELS[q.key] || q.key }), node);
   });
+  /* (v534) a rough morning or evening: its own row first; with nothing else answered, only that row */
+  if (c.rough) {
+    const roughRow = h('div', { class: 'cc-row' }, h('dt', { class: 'cc-k', text: 'Rough ' + (c.slot === 'evening' ? 'evening' : 'morning') }), h('dd', { class: 'cc-v', text: c.roughNote || 'Saved as rough' }));
+    const answered = (CHECKIN_QUESTIONS[c.slot] || []).some((q) => (q.kind === 'text' ? Boolean(c[q.key]) : c[q.key] != null));
+    if (!answered) rows.length = 0;
+    rows.unshift(roughRow);
+  }
   const meta = h('p', { class: 'cc-meta' },
     h('span', { text: 'Submitted by ' + (c.addedBy || 'someone') + ' at ' + whenText(checkinSubmittedAt(c)) }),
     c.editedBy || c.editedAt ? h('span', { text: 'Edited by ' + (c.editedBy || 'someone') + ' at ' + whenText(tsDate(c.editedAt)) }) : null);
@@ -13088,6 +13141,8 @@ function openCheckin(slot, initialDay) {
       }
     }
     checkinNoteKeys(slot).forEach((k) => { answers[k] = existing && existing[k] ? String(existing[k]) : ''; });
+    answers.rough = existing && existing.rough ? true : null;
+    answers.roughNote = existing && existing.roughNote ? String(existing.roughNote) : '';
     /* an unfinished check-in for this day comes back whole, on the step it was left at (v160) */
     restored = null;
     state.checkinProgress.add(slot + ':' + day);
@@ -13149,6 +13204,31 @@ function openCheckin(slot, initialDay) {
           const n = patientFullName() ? patientWord() : '';
           wrap.append(h('p', { class: 'wiz-hint wiz-for', role: 'note', text: `This is ${n ? n + "'s" : "the patient's"} own check-in. Filled in here, it counts as ${n ? n + "'s" : 'their'} answers, and only you can change it afterwards.` }));
         }
+      }
+      /* A rough morning or evening (v534, Mark: "I had a couple this week myself and didn't even type in the Daybook"; an idea
+         from Frank's class at Penn State): one tap saves the check-in as rough and nothing else, so the day is not blank. A few
+         words are there if wanted, never needed. It counts as done. */
+      if (step === 0 && !existing && !state.readOnly && (slot === 'morning' || slot === 'evening')) {
+        const w = slot === 'morning' ? 'morning' : 'evening';
+        const roughTa = h('textarea', { rows: '2', id: 'rough-note', 'aria-label': 'A few words about it, optional', placeholder: '' });
+        roughTa.value = answers.roughNote || '';
+        roughTa.addEventListener('input', () => { answers.roughNote = roughTa.value; });
+        const roughBtn = h('button', { class: 'btn btn-secondary btn-block rough-btn', type: 'button', id: 'rough-save' }, 'Rough ' + w + ', save just that');
+        const more = h('div', { class: 'rough-more' }, h('p', { class: 'wiz-hint', text: 'A few words, if you like. Optional; they go on Notes for the team.' }), roughTa, speakButton(roughTa) || '');
+        roughBtn.addEventListener('click', async () => {
+          roughBtn.disabled = true;
+          const plain = {};
+          Object.keys(answers).forEach((k) => { plain[k] = typeof answers[k] === 'string' ? '' : null; });
+          if (answers.sleepHours != null && sleepFrom) plain.sleepHours = answers.sleepHours; // the night from Apple Health stays
+          plain.rough = true; plain.roughNote = roughTa.value.trim();
+          const saved = await saveCheckin(slot, day, plain, null, { quiet: true });
+          if (!saved) { roughBtn.disabled = false; return; }
+          finished = true; clearTimeout(keepTimer); clearProgress(slot, day);
+          closeSheet({ force: true });
+          toast('Saved as a rough ' + w + '. Look after yourself.');
+        });
+        wrap.append(h('div', { class: 'rough-box' }, h('p', { class: 'rough-q', text: 'Having a rough ' + w + '?' }), roughBtn, more,
+          h('p', { class: 'rough-or', text: 'Or answer the check-in below' })));
       }
       const bar = h('div', { class: 'progress-bar' }, h('div'));
       bar.firstChild.style.width = Math.round(((step + 1) / (qs.length + 1)) * 100) + '%';
@@ -13332,6 +13412,7 @@ function openCheckin(slot, initialDay) {
       wrap.append(h('p', { class: 'wiz-q', text: fmtDayLong(day) + (day === today ? ', today' : '') }));
       wrap.append(h('p', { class: 'wiz-hint', text: existing ? 'Tap an answer to change it. Nothing is saved until you press Save changes.' : 'Tap an answer to change it.' }));
       const list = h('ul', { class: 'wiz-summary' });
+      if (answers.rough) list.append(h('li', { class: 'wiz-rough' }, h('span', { class: 'k', text: 'Rough ' + (slot === 'morning' ? 'morning' : 'evening') }), h('span', { class: 'v', text: answers.roughNote || 'Saved as rough' })));
       qs.forEach((q, i) => {
         const v = answers[q.key];
         let skipped = q.kind === 'text' ? !v : v == null;
@@ -13383,6 +13464,7 @@ const WELLBEING_KEYS = ['mood', 'moodNote', 'lookingForward', 'wb', 'journal', '
 function checkinPart(data) {
   const part = {};
   Object.keys(data).forEach((k) => { if (!WELLBEING_KEYS.includes(k) && !/^mood/i.test(k)) part[k] = data[k]; });
+  delete part.roughNote; // (v534) the words with a rough morning may be about how they feel
   part.type = 'checkinpart';
   return part;
 }
@@ -13396,11 +13478,12 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
   CHECKIN_QUESTIONS[slot].forEach((q) => { if (q.key in answers) data[q.key] = answers[q.key]; });
   if (slot === 'morning') { data.sleepHours = answers.sleepHours; if ('night' in answers) data.night = answers.night || null; }
   checkinNoteKeys(slot).forEach((k) => { data[k] = answers[k] || ''; });
+  if (answers.rough) { data.rough = true; data.roughNote = String(answers.roughNote || '').trim(); }
   if ('done' in opts) data.done = Boolean(opts.done);
   const inProgress = Boolean(existing && existing.done === false);
   if (existing) {
     /* nothing changed: no second write, and no "edited" stamp for a look and a tap on Save */
-    const keys = CHECKIN_QUESTIONS[slot].map((q) => q.key).filter((k) => k in data).concat(slot === 'morning' ? ['sleepHours', 'night'] : [], checkinNoteKeys(slot), 'done' in data ? ['done'] : []);
+    const keys = CHECKIN_QUESTIONS[slot].map((q) => q.key).filter((k) => k in data).concat(slot === 'morning' ? ['sleepHours', 'night'] : [], checkinNoteKeys(slot), 'done' in data ? ['done'] : [], ['rough', 'roughNote']);
     const same = keys.every((k) => { const a = data[k] == null ? null : data[k], b = existing[k] == null ? null : existing[k]; if (Array.isArray(a) || Array.isArray(b) || (a && typeof a === 'object') || (b && typeof b === 'object')) return JSON.stringify(a) === JSON.stringify(b); return typeof a === 'string' || typeof b === 'string' ? String(a == null ? '' : a) === String(b == null ? '' : b) : a === b; });
     if (same) { if (!opts.quiet) toast('No changes to save'); return null; }
     if (!inProgress) data.editedBy = state.name;

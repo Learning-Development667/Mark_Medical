@@ -363,10 +363,12 @@ async function firestore(env) {
     },
     /* (v435) counts bumped on the server (a field transform), so two requests at the same moment both count, instead of each
        writing the number it read; `set` carries fields written as they are */
-    async bump(path, inc, set) {
+    async bump(path, inc, set, append) {
       const fields = set || {};
       const write = { update: { name: this.docName(path), fields }, updateMask: { fieldPaths: Object.keys(fields) },
         updateTransforms: Object.entries(inc).map(([k, n]) => ({ fieldPath: k, increment: { integerValue: String(n) } })) };
+      /* (v534) strings added to the `failures` list unless already there */
+      if (append && append.length) write.updateTransforms.push({ fieldPath: 'failures', appendMissingElements: { values: append.map((v) => ({ stringValue: String(v) })) } });
       const r = await fetch(base.replace(/\/$/, '') + ':commit', { method: 'POST', headers, body: JSON.stringify({ writes: [write] }) });
       if (!r.ok) throw new Error('Firestore bump ' + path + ': ' + r.status + ' ' + await r.text());
     },
@@ -716,7 +718,54 @@ async function runReminders(env, opts = {}) {
     } catch (err) { out[hid] = { error: String(err && err.message || err).slice(0, 120) }; console.error('reminders', hidden(hid), err && err.message); }
   }
   if (changed || rebuilt) await writePlan(fs, plan);
+  await recordReminderHealth(env, fs, now.day, out).catch((err) => console.error('reminder health', err && err.message));
   return { households: Object.keys(plan.households).length, rebuilt, rebuilding: !!plan.rebuilding, due: Object.keys(out).length, ...out };
+}
+/* v534, the reminder trust check (Mark chose it from Frank's class's ideas): every run that tried to send anything adds its
+   outcomes to reminderHealth/{day}: sent (Apple's or Google's push service took it), gone (the phone no longer has Daybook's
+   notifications, so it was taken off), failed (refused or an error), and for each failure the circle's Usage code with a short
+   reason, never a name or a medicine. One write per five-minute run at most, counted on the server so runs never overwrite each
+   other. "Sent" means the push service accepted it; whether the phone then showed it (switched off, Focus) cannot be seen. */
+const HEALTH_COLL = 'reminderHealth';
+function pushOutcome(result) {
+  const r = String(result || '');
+  if (r === 'sent') return { kind: 'sent' };
+  if (r === 'gone, removed') return { kind: 'gone' };
+  const m = /^(push service|fcm) (\d{3})/.exec(r);
+  if (m) return { kind: 'failed', why: (m[1] === 'fcm' ? 'app ' : 'web ') + m[2] };
+  if (/^error/.test(r)) return { kind: 'failed', why: 'network error' };
+  if (/^incomplete/.test(r)) return { kind: 'failed', why: 'phone record incomplete' };
+  if (/^no service account/.test(r)) return { kind: 'failed', why: 'no service account' };
+  if (/^endpoint/.test(r)) return { kind: 'failed', why: 'unknown push service' };
+  return { kind: 'failed', why: 'other' };
+}
+async function recordReminderHealth(env, fs, dayKey, out) {
+  const inc = { sent: 0, gone: 0, failed: 0 };
+  const fails = new Set();
+  for (const [hid, r] of Object.entries(out || {})) {
+    const whys = [];
+    if (r && r.error) { inc.failed++; whys.push('run error'); }
+    for (const x of (r && Array.isArray(r.sent) ? r.sent : [])) {
+      const o = pushOutcome(x.result);
+      inc[o.kind]++;
+      if (o.why) whys.push(o.why);
+    }
+    if (whys.length) {
+      const code = (await sha256Hex(hid + ':' + (env.BRIDGE_KEY || ''))).slice(0, 8);
+      for (const w of new Set(whys)) fails.add(code + ' ' + w);
+    }
+  }
+  if (!inc.sent && !inc.gone && !inc.failed) return null;
+  await fs.bump(HEALTH_COLL + '/' + dayKey, Object.fromEntries(Object.entries(inc).filter(([, n]) => n)), { day: strVal(dayKey), at: nowTs() }, [...fails].slice(0, 50));
+  return { ...inc, failures: [...fails] };
+}
+async function readReminderHealth(fs, days = 14) {
+  const rows = await fs.run(HEALTH_COLL, { orderBy: [{ field: { fieldPath: 'day' }, direction: 'DESCENDING' }], limit: days });
+  return rows.map((r) => {
+    const F = r.fields || {};
+    const fl = F.failures && F.failures.arrayValue && F.failures.arrayValue.values ? F.failures.arrayValue.values.map((v) => v.stringValue).filter(Boolean) : [];
+    return { day: f(F, 'day') || r.id, sent: Number(f(F, 'sent') || 0), gone: Number(f(F, 'gone') || 0), failed: Number(f(F, 'failed') || 0), failures: fl.slice(0, 50) };
+  });
 }
 async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
   const now = nowIn || londonNow();
@@ -2234,7 +2283,10 @@ async function handleUsage(request, env) {
     if (!image) return json({ error: 'not-found', message: 'That feedback has no picture.' }, 404);
     return json({ operator: true, image });
   }
-  return json({ operator: true, usage: readUsageDoc(await fs.get(USAGE_PATH)) });
+  /* v534: the reminder trust check, the last fortnight, counts and Usage codes only */
+  let reminders = null;
+  try { reminders = await readReminderHealth(fs); } catch (e) { console.error('reminder health read', e && e.message); }
+  return json({ operator: true, usage: readUsageDoc(await fs.get(USAGE_PATH)), reminders });
 }
 
 async function handleOwnerTransfer(request, env) {
@@ -2451,7 +2503,7 @@ async function googleKey(kid, fetchFn) {
 }
 
 /* For the test harness only (scratchpad): nothing in the app or the workflow uses these */
-export const _test = { ingestHealth, fcmMessage, sendFcm, sendPush, verifyEmailHtml, mapOffProduct, handleFood, verifyFirebaseToken, askClaude, aiErrorMessage, EXPLAIN_SYSTEM, distanceKm, payloadFor, sha256Hex, hp, stretchNudgeDue, stretchTickedOn, planEntryFromDocs, planEntryDue, readPlanDoc, planEntryFields, runReminders, runHouseholdReminders, touchPlan, firestore, buildUsage, countCircle, readUsageDoc, handleUsage, USAGE_PATH };
+export const _test = { ingestHealth, fcmMessage, sendFcm, sendPush, verifyEmailHtml, mapOffProduct, handleFood, verifyFirebaseToken, askClaude, aiErrorMessage, EXPLAIN_SYSTEM, distanceKm, payloadFor, sha256Hex, hp, stretchNudgeDue, stretchTickedOn, planEntryFromDocs, planEntryDue, readPlanDoc, planEntryFields, runReminders, runHouseholdReminders, recordReminderHealth, readReminderHealth, pushOutcome, touchPlan, firestore, buildUsage, countCircle, readUsageDoc, handleUsage, USAGE_PATH };
 
 /* ------------------------------------------------------------------ */
 /* Plumbing                                                             */
