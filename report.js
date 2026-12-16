@@ -712,6 +712,18 @@ export function foodBars(o, D, uid) {
     if (o.hatch && o.hatch(d)) s += hatchLines(x(i) - bw / 2, y(v), bw, h);
     if (o.values) s += `<text x="${x(i).toFixed(1)}" y="${(y(v) - 2.2).toFixed(1)}" font-size="6.2" fill="${C.ink}" stroke="#fff" stroke-width="2.4" paint-order="stroke" text-anchor="middle" font-weight="600">${esc(o.fmt ? o.fmt(v) : v)}</text>`;
   });
+  /* v537: a reference that can change over the period (the advised calorie intake): one dashed step a day, labelled
+     once with the latest figure, in ink, never a colour */
+  if (o.ref && D.some((d) => o.ref.get(d) != null)) {
+    let lastI = -1;
+    D.forEach((d, i) => {
+      const v = o.ref.get(d);
+      if (v == null) return;
+      lastI = i;
+      s += `<line x1="${(L + i * pw / n).toFixed(1)}" x2="${(L + (i + 1) * pw / n).toFixed(1)}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${C.ink}" stroke-width=".9" stroke-dasharray="3 2.4"/>`;
+    });
+    if (lastI >= 0) s += `<text x="${W - R}" y="${(y(o.ref.get(D[lastI])) - 2.4).toFixed(1)}" font-size="6.4" fill="${C.ink}" stroke="#fff" stroke-width="2.4" paint-order="stroke" text-anchor="end" font-weight="600">${esc(o.ref.t)}</text>`;
+  }
   if (o.line) {
     s += `<line x1="${L}" x2="${W - R}" y1="${y(o.line.v).toFixed(1)}" y2="${y(o.line.v).toFixed(1)}" stroke="${C.ink}" stroke-width=".9" stroke-dasharray="3 2.4"/>`;
     s += `<text x="${W - R}" y="${(y(o.line.v) - 2.4).toFixed(1)}" font-size="6.4" fill="${C.ink}" text-anchor="end" font-weight="600">${esc(o.line.t)}</text>`;
@@ -801,7 +813,7 @@ export function foodReportHtml(F) {
   const G = F.grid;
   let grid = '';
   if (G.rows.length) {
-    const cols = `grid-template-columns:repeat(${G.days.length},1fr)`;
+    const cols = `grid-template-columns:repeat(${G.days.length},minmax(0,8mm))`; // v537: at most 8 mm a day, so a short range (three days) no longer draws squares too tall for the page
     grid = `<div></div><div class="cells days" style="${cols}">${G.days.map((d) => `<span>${esc(d)}</span>`).join('')}</div><div></div>`;
     let last = '';
     G.rows.forEach((t) => {
@@ -1686,3 +1698,77 @@ ${pages}
 </html>`;
 }
 export function fitExReport(frame, X, opts = {}) { return paginate(frame, X, exReportHtml, opts); }
+
+/* ------------------------------------------------------------------ */
+/* A report made with New report (v537): a short summary, about a     */
+/* page, of only the parts the person ticked, for a GP or anyone with */
+/* ten minutes. Facts as logged, in the person's own words; nothing   */
+/* cut short (what does not fit moves to the next page). Built in      */
+/* buildSummary() (scripts.js).                                        */
+/* G: { title, sub, patient, period, items[{ t: 'sec'|'tiles'|'mrow'|  */
+/*   'p'|'note'|'q'|'end', ... }], pages[] }                           */
+/* ------------------------------------------------------------------ */
+const SUM_CSS = `
+.sbody{flex:1;display:flex;flex-direction:column;gap:2.6mm;min-height:0}
+.sbody h2{font-size:12.5pt;margin:2.2mm 0 0;padding-bottom:1mm;border-bottom:1.3px solid var(--ink)}
+.sbody h2 small{font-family:Inter,sans-serif;font-weight:400;font-size:8pt;color:var(--slate);margin-left:2mm}
+.sbody .tiles{grid-template-columns:repeat(4,1fr)}
+.sp{font-size:9pt;line-height:1.4}
+.sp b{font-weight:600}
+.sp.none{color:var(--slate)}
+.mtab{width:100%;border-collapse:collapse;table-layout:fixed}
+.mtab th{font-size:6.6pt;text-transform:uppercase;letter-spacing:.08em;color:var(--slate);text-align:left;font-weight:600;padding:1mm 2mm;border-bottom:1px solid var(--line)}
+.mtab td{padding:1.5mm 2mm;border-bottom:1px solid var(--line);vertical-align:top;font-size:9pt;line-height:1.32;overflow-wrap:anywhere}
+.mtab td:first-child,.mtab th:first-child{padding-left:0}
+.mtab col.c1{width:38%}.mtab col.c2{width:27%}.mtab col.c3{width:35%}
+.snote{display:grid;grid-template-columns:24mm 1fr;gap:2mm;font-size:9pt;line-height:1.38;padding-bottom:1.6mm;border-bottom:1px solid var(--line)}
+.snote time{color:var(--slate);font-variant-numeric:tabular-nums}
+.snote b{font-weight:600}
+.sq{font-size:9pt;line-height:1.38;padding:2mm 3mm;background:var(--mist);border-radius:2mm}
+.sq b{font-weight:600}.sq span{display:block;color:var(--slate);font-size:8pt;margin-top:.6mm}
+.send{background:var(--amber-soft);border-radius:2.4mm;padding:2.4mm 3.4mm;font-size:8.6pt;margin-top:1mm}
+`;
+export function summaryReportHtml(G) {
+  const total = G.pages.length;
+  const pages = G.pages.map((idx, p) => {
+    let html = '', table = false;
+    const close = () => { if (table) { html += '</tbody></table>'; table = false; } };
+    idx.forEach((i) => {
+      const it = G.items[i];
+      if (it.t !== 'mrow') close();
+      if (it.t === 'sec') html += `<h2 data-i="${i}">${esc(it.title)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</h2>`;
+      else if (it.t === 'tiles') html += `<div class="tiles" data-i="${i}">${it.tiles.map(tileHtml).join('')}</div>`;
+      else if (it.t === 'mrow') {
+        if (!table) { html += `<table class="mtab"><colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup><thead><tr><th>Medicine</th><th>Dose</th><th>How often</th></tr></thead><tbody>`; table = true; }
+        html += `<tr data-i="${i}"><td><b>${esc(it.name)}</b></td><td>${esc(it.dose || '')}</td><td>${esc(it.often || '')}</td></tr>`;
+      } else if (it.t === 'p') html += `<p class="sp${it.none ? ' none' : ''}" data-i="${i}">${it.label ? `<b>${esc(it.label)}</b> ` : ''}${esc(it.text)}</p>`;
+      else if (it.t === 'note') html += `<div class="snote" data-i="${i}"><time>${esc(it.when)}</time><div>${it.who ? `<b>${esc(it.who)} wrote</b> ` : ''}“${esc(it.words)}”</div></div>`;
+      else if (it.t === 'q') html += `<div class="sq" data-i="${i}"><b>${esc(it.text)}</b><span>${esc(it.by)}</span></div>`;
+      else if (it.t === 'end') html += `<p class="send" data-i="${i}">${esc(it.text)}</p>`;
+    });
+    close();
+    const top = p === 0
+      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>${esc(G.period)}</div></div>`
+      : `<div class="runner"><h2>${esc(G.title)}</h2><span>${esc(G.patient)} · ${esc(G.period)}</span></div>`;
+    return `<section class="page" id="page${p + 1}">${top}<div class="sbody">${html}</div><div class="foot"><span>My own record, kept in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
+  }).join('\n');
+  return `<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; base-uri 'none'">
+<title>${esc(G.title)}, ${esc(G.patient)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${CSS}${SUM_CSS}</style>
+</head>
+<body class="summary">
+${pages}
+</body>
+</html>`;
+}
+export function fitSummaryReport(frame, G, opts = {}) {
+  /* a section heading never sits alone at a page's foot: paginate keeps 'sec' with the item after it */
+  return paginate(frame, G, summaryReportHtml, opts);
+}

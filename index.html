@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=536">
+  <link rel="stylesheet" href="styles.css?v=537">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -475,6 +475,9 @@
               <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
             </button>
           </div>
+          <h2 class="reports-group">Make your own</h2>
+          <button id="rep-new" class="report report-feature tint-plum" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-edit"/></svg><span class="report-text"><span class="report-name">New report</span><span class="report-sub">Choose what goes in, the dates and who it is for</span></span><svg class="icon report-go" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <div id="rep-templates" class="menu rep-templates"></div>
           <h2 class="reports-group">For the team</h2>
           <button id="rep-notes" class="report report-feature tint-teal" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-list"/></svg><span class="report-text"><span class="report-name">Notes for the team</span><span class="report-sub">Two pages for your next appointment: preview, print or email</span></span><svg class="icon report-go" aria-hidden="true"><use href="#i-chevron"/></svg></button>
           <div class="reports reports-2">
@@ -490,6 +493,7 @@
           <h2 class="reports-group">Your own records</h2>
           <div class="reports reports-2">
             <button id="rep-docs" class="report tint-plum" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-doc"/></svg><span class="report-name">Documents</span><span class="report-sub">Letters and paperwork</span></button>
+            <button id="rep-sent" class="report tint-teal" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-send"/></svg><span class="report-name">Sent reports</span><span class="report-sub">What went, to whom and when</span></button>
             <button id="rep-results" class="report tint-blue" type="button"><svg class="icon report-icon" aria-hidden="true"><use href="#i-lab"/></svg><span class="report-name">Results</span><span class="report-sub">Blood tests and other results, as given</span></button>
           </div>
         </div>
@@ -1160,6 +1164,27 @@
               <input id="settings-fluid" type="text" inputmode="numeric" autocomplete="off">
             </label>
             <p class="hint">For a fluid restriction. Notes for the team then compares each day's drinks with it, not the 1 litre line.</p>
+            <label class="check settings-toggle settings-advkcal">
+              <input id="settings-advkcal" type="checkbox">
+              <span>Advised calorie intake</span>
+            </label>
+            <p class="hint">Only a figure your dietitian or care team gave you. Daybook never works one out.</p>
+            <div id="settings-advkcal-box" class="advkcal" hidden>
+              <label class="field settings-target">
+                <span>Calories a day, as advised</span>
+                <input id="settings-advkcal-n" type="text" inputmode="numeric" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>Who advised it, such as your dietitian</span>
+                <input id="settings-advkcal-by" type="text" autocomplete="off" maxlength="60">
+              </label>
+              <label class="field">
+                <span>Advised from</span>
+                <input id="settings-advkcal-from" type="date">
+              </label>
+              <button id="settings-advkcal-save" class="btn btn-primary btn-block" type="button">Save the figure</button>
+              <div id="settings-advkcal-hist" class="advkcal-hist"></div>
+            </div>
           </div>
           <div class="menu settings-menu">
             <button id="more-meals" class="checkin-row menu-row" type="button">
@@ -1480,6 +1505,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=536"></script>
+  <script type="module" src="scripts.js?v=537"></script>
 </body>
 </html>

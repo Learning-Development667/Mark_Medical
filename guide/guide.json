@@ -62,7 +62,7 @@
      "caption": "Reports turns what is logged into a page or two for the team. Preview it, print it, or email it from here.",
      "tap": {
       "x": 0.5,
-      "y": 0.385
+      "y": 0.735
      }
     },
     {
@@ -649,8 +649,8 @@
   },
   {
    "key": "morereports",
-   "title": "Pain, food and mood reports",
-   "sub": "A report for the pain team, the dietitian, and whoever helps with how you feel.",
+   "title": "More reports, and your own",
+   "sub": "A report for the pain team, the dietitian, whoever helps with how you feel, and one you put together yourself.",
    "intro": "Each report is made for one reader, from what is already logged.",
    "steps": [
     {
@@ -658,7 +658,7 @@
      "caption": "Beside Notes for the team: Pain and pain relief for the pain team, the Food diary for the dietitian, Mood and wellbeing for a therapist or counsellor.",
      "tap": {
       "x": 0.265,
-      "y": 0.529
+      "y": 0.803
      }
     },
     {
@@ -683,6 +683,38 @@
      "tap": {
       "x": 0.5,
       "y": 0.286
+     }
+    },
+    {
+     "file": "morereports-5.webp",
+     "caption": "Make your own: New report holds just the parts you choose, for the dates you choose, for the person it is going to.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.373
+     }
+    },
+    {
+     "file": "morereports-6.webp",
+     "caption": "Everything is ticked to start. Untick what they do not need: only what is ticked goes in. Then the dates, who it is for, and a name to keep it as a template.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.857
+     }
+    },
+    {
+     "file": "morereports-7.webp",
+     "caption": "For the GP is ready made: a short summary since the last appointment. Choose who it is for, and give it a name to keep it for one tap next time.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.858
+     }
+    },
+    {
+     "file": "morereports-8.webp",
+     "caption": "The pages, before anything goes. Send asks you to confirm who it is going to, and Sent reports, under Your own records, lists every one sent.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.435
      }
     }
    ]
@@ -822,7 +854,7 @@
      "caption": "Everyone in the circle, and what each can do. Jamie is a supporter, and wellbeing is not shown to Jamie.",
      "tap": {
       "x": 0.5,
-      "y": 0.568
+      "y": 0.651
      }
     },
     {
@@ -846,7 +878,7 @@
      "caption": "The circle says what Jamie sees now. Change it again whenever you like.",
      "tap": {
       "x": 0.5,
-      "y": 0.568
+      "y": 0.651
      }
     },
     {
@@ -966,7 +998,7 @@
      "caption": "Before the appointment, open Reports. Everything since the last one is already there.",
      "tap": {
       "x": 0.5,
-      "y": 0.385
+      "y": 0.735
      }
     },
     {
@@ -986,7 +1018,7 @@
      "caption": "Send to the team emails the PDF to the nurse, the dietitian or the oncologist, with a copy to you. One tap, and it is done.",
      "tap": {
       "x": 0.5,
-      "y": 0.965
+      "y": 0.967
      }
     }
    ]

@@ -3020,3 +3020,34 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .usage-sub { font-size: 17px; margin: var(--s-4) 0 var(--s-2); }
 .usage-fails { margin: 0; padding-left: 1.2em; font-size: 17px; }
 .usage-fails li { margin: 4px 0; font-family: var(--font-mono); }
+
+/* v537: Advised calorie intake, beside the day's total in plain ink (never a colour, tick or warning) */
+.daybar-adv { font-size: var(--fs-sm); color: var(--text-primary); font-weight: 600; margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+.advkcal { margin-top: var(--s-2); }
+.advkcal-list { list-style: none; margin: 0 0 var(--s-2); padding: 0; }
+.advkcal-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 17px; }
+.advkcal-list li:first-child { border-top: 0; }
+.settings-advkcal { margin-top: var(--s-4); }
+
+/* v537: New report, the recipient check before sending, Sent reports, and who may send */
+.nr-opts { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
+.nr-opt { align-items: flex-start; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.nr-opt input { margin-top: 3px; }
+.nr-txt { display: flex; flex-direction: column; gap: 2px; }
+.nr-txt span { font-size: var(--fs-sm); color: var(--text-secondary); }
+.nr-ticks { margin-bottom: var(--s-3); }
+.nr-nav { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
+.nr-new { margin-bottom: var(--s-2); }
+.nr-what { font-family: var(--font-head); font-weight: 600; font-size: 20px; margin: 0 0 4px; }
+.nr-pages { display: flex; flex-direction: column; gap: var(--s-3); margin: var(--s-3) 0; }
+.nr-page { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: var(--elev-raised); }
+.sendconfirm { border: 2px solid var(--teal-dark); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-2) 0; }
+.sendconfirm-q { font-weight: 600; font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.sentlist { list-style: none; margin: 0 0 var(--s-3); padding: 0; }
+.sentrow { padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.sentrow:first-child { border-top: 0; }
+.sentrow-title { font-weight: 600; margin: 0 0 2px; }
+.sentrow-sub { font-size: var(--fs-sm); color: var(--text-secondary); margin: 0; overflow-wrap: anywhere; }
+.member-send { margin-top: 6px; font-size: var(--fs-sm); min-height: 44px; }
+.rep-templates { margin-bottom: var(--s-2); }
+.rep-templates:empty { display: none; }

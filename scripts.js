@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '536';
+const APP_VERSION = '537';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -1009,7 +1009,7 @@ async function loadAccount(user) {
         const mem = await getDoc(doc(db, 'households', household, 'members', user.uid));
         if (mem.exists()) {
           const d = mem.data();
-          const account = { name: d.name || (user.email || '').split('@')[0] || 'Unknown', role: d.role || 'family', relation: d.relation || '', household };
+          const account = { name: d.name || (user.email || '').split('@')[0] || 'Unknown', role: d.role || 'family', relation: d.relation || '', household, sendReports: d.sendReports !== false };
           if (Array.isArray(d.seeTypes)) { account.see = Array.isArray(d.see) ? d.see : []; account.seeTypes = d.seeTypes; account.seeCols = Array.isArray(d.seeCols) ? d.seeCols : []; } // (v494) what a read-only member may see
           try { localStorage.setItem(cacheKey, JSON.stringify(account)); } catch (e) { /* storage full or blocked: nothing lost */ }
           return account;
@@ -2725,6 +2725,7 @@ function syncSettings() {
   if (document.activeElement !== target) target.value = proteinTarget() ? String(proteinTarget()) : '';
   { const lim = $('settings-protein-limit'); if (lim) lim.checked = proteinIsLimit(); const fl = $('settings-fluid'); if (fl && document.activeElement !== fl) fl.value = fluidLimit() ? String(volNum(fluidLimit())) : ''; if (fl && fl.previousElementSibling) fl.previousElementSibling.textContent = 'Daily fluid limit in ' + volUnit() + ', from your team (optional)'; }
   renderFoodStatsSetting(on);
+  syncAdvisedKcal();
   const rname = $('settings-report-name');
   if (document.activeElement !== rname) rname.value = (state.profile && state.profile.reportName) || '';
   rname.disabled = Boolean(state.readOnly);
@@ -3289,6 +3290,24 @@ async function syncHouseholdCard() {
           del.replaceWith(yes); yes.after(keep); yes.focus();
         });
         row.append(del);
+      }
+      /* (v537) the patient, or whoever set the circle up, says which family members may send reports in the patient's name */
+      if (m.role === 'family' && m.relation !== 'patient') {
+        const allowed = m.sendReports !== false;
+        if (canRun && m.uid !== me) {
+          const cb = h('input', { type: 'checkbox', checked: allowed });
+          cb.addEventListener('change', async () => {
+            cb.disabled = true;
+            try {
+              if (state.demo) { const dm = (state.demoMembers || []).find((x) => x.uid === m.uid); if (dm) dm.sendReports = cb.checked; }
+              else await bridgeCall('/member-see', { uid: m.uid, sendReports: cb.checked }, 'Could not save that just now. Try again.');
+              m.sendReports = cb.checked;
+              toast((m.name || 'They') + (cb.checked ? ' can send reports now' : ' can no longer send reports'));
+            } catch (e) { cb.checked = !cb.checked; toast(e.message); }
+            cb.disabled = false;
+          });
+          row.append(h('label', { class: 'check member-send' }, cb, h('span', { text: 'Can send reports to your contacts' })));
+        } else row.querySelector('.member-sub').textContent += allowed ? ' · can send reports' : ' · cannot send reports';
       }
       /* (v494) choose what a read-only member sees */
       if (canRun && m.uid !== me && (m.role === 'readonly' || m.role === 'viewer')) {
@@ -4021,6 +4040,65 @@ async function saveFoodStats(k, on) {
   if (on) set.add(k); else set.delete(k);
   const foodStatsNew = FOOD_STATS.map(([key]) => key).filter((key) => set.has(key));
   await saveProfilePatch({ foodStats: foodStatsNew });
+}
+/* Advised calorie intake (v537, agreed in the business project on 16 December 2026): off until switched on under
+   Settings > Food. Only the figure a dietitian or care team gave, and who gave it; Daybook never works one out, and
+   never calls it a target or a goal. Kept as a dated list (profile/main.advisedKcal { on, list: [{ from, kcal, by }] })
+   so a report over a change shows the figure in force on each day. Shown beside the day's total with no colour, tick
+   or warning. */
+function advisedKcalList() {
+  const a = state.profile && state.profile.advisedKcal;
+  return a && Array.isArray(a.list) ? a.list.filter((x) => x && x.from && Number(x.kcal) > 0).slice().sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : 0)) : [];
+}
+function advisedKcalSwitchedOn() { const a = state.profile && state.profile.advisedKcal; return Boolean(a && a.on); }
+function advisedKcalFor(day) {
+  if (!advisedKcalSwitchedOn()) return null;
+  let cur = null;
+  advisedKcalList().forEach((x) => { if (x.from <= day) cur = x; });
+  return cur;
+}
+function advisedWords(a) { return 'Advised: ' + Math.round(a.kcal).toLocaleString(loc()) + ' kcal' + (a.by ? ' (' + a.by + ')' : ''); }
+function syncAdvisedKcal() {
+  const tick = $('settings-advkcal'), box = $('settings-advkcal-box');
+  if (!tick) return;
+  const on = advisedKcalSwitchedOn(), locked = Boolean(state.readOnly || state.viewer);
+  tick.checked = on; tick.disabled = locked;
+  box.hidden = !on;
+  const list = advisedKcalList();
+  ['settings-advkcal-n', 'settings-advkcal-by', 'settings-advkcal-from', 'settings-advkcal-save'].forEach((id) => { $(id).disabled = locked; });
+  $('settings-advkcal-n').closest('.field').hidden = $('settings-advkcal-by').closest('.field').hidden = $('settings-advkcal-from').closest('.field').hidden = $('settings-advkcal-save').hidden = locked;
+  const from = $('settings-advkcal-from');
+  if (document.activeElement !== from && !from.value) from.value = todayStr();
+  from.max = todayStr();
+  $('settings-advkcal-save').textContent = list.length ? 'Save a new figure' : 'Save the figure';
+  $('settings-advkcal-hist').replaceChildren(...(list.length ? [h('p', { class: 'fieldlabel', text: list.length > 1 ? 'Figures so far, newest first' : 'The figure now' }),
+    h('ul', { class: 'advkcal-list' }, ...list.slice().reverse().map((x) => h('li', {},
+      h('span', { text: 'From ' + fmtDayNum(x.from) + ': ' + Math.round(x.kcal).toLocaleString(loc()) + ' kcal a day' + (x.by ? ', ' + x.by : '') }),
+      locked ? null : h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Remove the figure from ' + fmtDayNum(x.from), onclick: () => removeAdvisedKcal(x) }, 'Remove'))))] : []));
+}
+async function saveAdvisedKcal(patch, said) {
+  const a = (state.profile && state.profile.advisedKcal) || {};
+  const advisedKcal = { on: Boolean(a.on), list: advisedKcalList(), ...patch };
+  const ok = await saveProfilePatch({ advisedKcal }, said);
+  if (ok && !state.demo) state.profile = { ...state.profile, advisedKcal };
+  syncAdvisedKcal();
+  return ok;
+}
+$('settings-advkcal').addEventListener('change', (ev) => saveAdvisedKcal({ on: ev.target.checked }, ev.target.checked ? 'Advised calorie intake is on' : 'Advised calorie intake is off. The figures are kept.'));
+$('settings-advkcal-save').addEventListener('click', async () => {
+  const nEl = $('settings-advkcal-n'), byEl = $('settings-advkcal-by'), fromEl = $('settings-advkcal-from');
+  const r = readNum({ value: String(nEl.value || '').replace(/(\d)[,.](\d{3})(?!\d)/g, '$1$2').replace(/\s*(kcal|calories|cal)\s*$/i, '') }); // "3,000" and "3000 kcal" read as 3000
+  if (r.empty) { missing(nEl, 'Type the calories a day you were advised'); return; }
+  if (r.value == null || r.value < 300 || r.value > 10000) { missing(nEl, 'Type the calories a day, like the figure on your diet sheet', CHECK); return; }
+  const by = byEl.value.trim().slice(0, 60);
+  if (!by) { missing(byEl, 'Say who advised it, such as your dietitian'); return; }
+  const from = fromEl.value && fromEl.value <= todayStr() ? fromEl.value : '';
+  if (!from) { missing(fromEl, 'Choose the day it was advised from, today or earlier', CHECK); return; }
+  const list = advisedKcalList().filter((x) => x.from !== from).concat([{ from, kcal: Math.round(r.value), by }]);
+  if (await saveAdvisedKcal({ list }, 'Advised calorie intake saved')) { nEl.value = ''; fromEl.value = todayStr(); }
+});
+async function removeAdvisedKcal(x) {
+  await saveAdvisedKcal({ list: advisedKcalList().filter((y) => !(y.from === x.from && y.kcal === x.kcal)) }, 'Figure removed');
 }
 /* My week ends on (v228): a day of the week, and a one-tap "use my treatment day" once treatment sessions are on the calendar */
 function treatmentWeekday() {
@@ -5021,6 +5099,12 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-16', items: [
+    { tag: 'new', asked: true, text: 'New report, under Reports: choose what goes in (medicines, symptoms, pain, the calendar, your notes and more), the dates (the last 7 or 30 days, since your last appointment, or your own) and who it is for, then preview it before it goes. Save your choices as a template for one tap next time. There is a ready-made short summary for your GP too.' },
+    { tag: 'new', asked: true, text: 'Advised calorie intake, in Settings under Food: if your dietitian or care team has given you a daily figure, type it in with who advised it. It shows beside what you have eaten each day and goes on the Food diary report. Daybook never works one out for you, and it is off unless you switch it on.' },
+    { tag: 'new', asked: true, text: 'Sent reports, under Reports: what you sent, to whom, when and which parts were in it.' },
+    { tag: 'new', asked: true, text: 'The patient chooses who else in the care circle may send reports to their contacts, under More, Care circle. Supporters never can.' },
+    { tag: 'improved', asked: true, text: 'Before a report is emailed, Daybook asks you to confirm who it is going to. Email subjects no longer say anything about your health, as they can show on a locked screen.' },
+    { tag: 'fixed', text: 'The Food diary report can now be made for just a few days. It used to say it would not fit.' },
     { tag: 'new', asked: true, text: 'Having a rough morning or evening? The check-in now opens with one button that saves just that, with a few words if you like. It shows on Today and the timeline and goes on Notes for the team, and nobody is sent a notification.' },
     { tag: 'new', asked: true, text: 'Scan a barcode in My recipes: add a packet or tin to a recipe by scanning it, the same as logging food.' },
     { tag: 'new', text: 'A short line about each condition when you choose what Daybook is for, with a little more and a link to the NHS page in More, under What Daybook is for.' },
@@ -7670,11 +7754,14 @@ function foodDayPanel(day, excludeId, onAdd) {
     if (estimates()) { totals = zeroMacros(); foods().forEach((e) => addMacros(totals, entryMacros(foodIndex, e).totals)); }
     else { const t = loggedTotals(day); if (t) { totals = { ...zeroMacros(), ...t }; source = healthSourceName(t.source) ? 'From ' + healthSourceName(t.source) : 'From your food app'; } }
     const shown = totals ? stats.filter((k) => source ? ['kcal', 'prot', 'carb', 'fat'].includes(k) : true) : [];
-    bar.hidden = !shown.length;
+    const adv = advisedKcalFor(day); // v537: the advised figure, beside the total, never coloured or ticked
+    bar.hidden = !shown.length && !adv;
     if (bar.hidden) return;
     const adds = draft && estimates() ? draft : null;
-    const all = adds ? addMacros({ ...totals }, adds) : totals;
+    const all = totals ? (adds ? addMacros({ ...totals }, adds) : totals) : null;
     const target = proteinTarget();
+    const advLine = adv ? h('p', { class: 'daybar-adv', text: (all ? (adds ? 'With this' : day === todayStr() ? 'Eaten today' : 'Eaten') + ': ' + fmtStatValue('kcal', all.kcal) + ' kcal · ' : '') + advisedWords(adv) }) : null;
+    if (!shown.length) { bar.replaceChildren(h('p', { class: 'daybar-head', text: when }), ...(advLine ? [advLine] : [])); return; }
     bar.replaceChildren(
       h('p', { class: 'daybar-head', text: (adds ? when + ' with this' : when + ' so far') + (source ? ' · ' + source : '') }),
       h('div', { class: 'daybar-stats' }, ...shown.map((k) => {
@@ -7683,7 +7770,8 @@ function foodDayPanel(day, excludeId, onAdd) {
         return h('div', { class: 'daybar-stat' + (k === 'prot' && target && !protMissed(all.prot) ? ' is-met' : '') },
           h('span', { class: 'daybar-val', text: val }), h('span', { class: 'daybar-unit', text: unit === 'kcal' ? 'kcal' : k === 'prot' && target ? 'Protein, of ' + target + ' g' : label + ' (g)' }));
       })),
-      ...(adds ? [h('p', { class: 'daybar-adds', text: 'This adds ' + shown.map((k) => fmtStatValue(k, adds[k]) + (k === 'kcal' ? ' kcal' : ' g ' + FOOD_STATS.find(([key]) => key === k)[1].toLowerCase())).join(' · ') })] : []) // never a bare null
+      ...(adds ? [h('p', { class: 'daybar-adds', text: 'This adds ' + shown.map((k) => fmtStatValue(k, adds[k]) + (k === 'kcal' ? ' kcal' : ' g ' + FOOD_STATS.find(([key]) => key === k)[1].toLowerCase())).join(' · ') })] : []), // never a bare null
+      ...(advLine ? [advLine] : [])
     );
   };
   const drawList = () => {
@@ -8135,6 +8223,7 @@ function renderMoreRows() {
   const mw = moodWordsToTeam();
   $('reports-details-sub').textContent = [(p.reportName ? 'Name on report: ' + p.reportName : 'No name on the report yet'), 'mood words ' + (mw ? 'on' : 'off'), 'week ends on ' + WEEKDAY_NAMES[weekEndDay()]].join(' \u00b7 ');
   $('reports-details').hidden = Boolean(state.viewer);
+  renderReportTemplates();
   /* Food diary: the targets from the team */
   const bits = [];
   if (proteinTarget()) bits.push('Protein ' + (proteinIsLimit() ? 'limit' : 'target') + ' ' + proteinTarget() + ' g');
@@ -9885,6 +9974,7 @@ async function renderFoodDiary() {
         ) : null,
         tagLine ? h('p', { class: 'diary-tags', text: tagLine }) : null,
         macroLine ? h('p', { class: 'diary-macros', text: macroLine }) : null,
+        advisedKcalFor(day) ? h('p', { class: 'diary-macros diary-adv', text: (dayTotal ? 'Eaten: ' + fmtStatValue('kcal', dayTotal.totals.kcal) + ' kcal · ' : '') + advisedWords(advisedKcalFor(day)) }) : null,
         foods.length ? h('ul', { class: 'timeline' }, ...foods.map((e, i) => diaryRow(e, nutri[i], entryMacroText(i)))) : null
       ));
     }
@@ -10026,7 +10116,9 @@ function openSuggestedQuestions(text) {
    cannot be shared (most desktops) the PDF is downloaded and a new email opens addressed and
    filled in, to attach it to. */
 const TEAM_WORDS = /\b(ward|unit|team|clinic|department|hospice|surgery|centre|center|practice|office|desk|line)\b/i;
-function greetingFor(c) { return TEAM_WORDS.test(c.label) ? 'Hello,' : 'Hello ' + String(c.label).split(/\s+/)[0] + ','; }
+/* v537: "Dr Patel", not "Dr" alone */
+function shortName(label) { const w = String(label).trim().split(/\s+/); return /^(dr|mr|mrs|ms|miss|mx|prof|professor|sister|nurse)\.?$/i.test(w[0]) && w[1] ? w[0] + ' ' + w[1] : w[0]; }
+function greetingFor(c) { return TEAM_WORDS.test(c.label) ? 'Hello,' : 'Hello ' + shortName(c.label) + ','; }
 function sendableContacts() { return ((state.profile && state.profile.calls) || []).filter((c) => c.email && EMAIL_RE.test(c.email)); }
 /* What each report sends (since v118 the Food diary too, for the dietitian): its file, subject,
    covering words and attachment line */
@@ -10035,8 +10127,8 @@ const SEND_KINDS = {
     data: () => state.notesPdf,
     file: (n) => `Daybook notes for the team ${n.to}.pdf`,
     blob: () => notesReportBlob(),
-    subject: (range) => `Notes before our appointment, ${range}`,
-    named: (who, range) => `Notes before our appointment: ${who}, ${range}`,
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
     words: (range) => `Ahead of our next appointment, here are my notes from Daybook for ${range}: a summary and my questions first, then charts of the readings and the notes week by week.`,
     attached: (range) => `Attached: Notes for the team, ${range}.`,
     check: ' Use Preview on the Notes screen to look at it first.'
@@ -10045,8 +10137,8 @@ const SEND_KINDS = {
     data: () => state.foodPdf,
     file: (n) => n.filename,
     blob: () => foodReportBlob(),
-    subject: (range) => `My food diary, ${range}`,
-    named: (who, range) => `Food diary: ${who}, ${range}`,
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
     words: (range, n) => `Here is my food diary from Daybook for ${range}: protein against the target, drinks and food groups first, then the trends and what I ate week by week.${n && n.questions && n.questions.length ? ` My ${n.questions.length === 1 ? 'question' : 'questions'} for you ${n.questions.length === 1 ? 'is' : 'are'} in the report.` : ''}`,
     attached: (range) => `Attached: Food diary, ${range}.`,
     check: ' Use Preview on the Food diary to look at it first.'
@@ -10055,8 +10147,8 @@ const SEND_KINDS = {
     data: () => state.moodPdf,
     file: (n) => n.filename,
     blob: () => moodReportBlob(),
-    subject: (range) => `My mood and wellbeing, ${range}`,
-    named: (who, range) => `Mood and wellbeing: ${who}, ${range}`,
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
     words: (range, n) => `Ahead of our session, here is my mood and wellbeing report from Daybook for ${range}: my mood scores morning and evening with the words I gave behind them, one good thing from each day, sleep and energy${n && n.questions && n.questions.length ? `, and ${n.questions.length === 1 ? 'a question' : n.questions.length + ' questions'} I would like to ask` : ''}.`,
     attached: (range) => `Attached: Mood and wellbeing, ${range}.`,
     check: ' Use Preview on the Mood and wellbeing screen to look at it first.'
@@ -10065,8 +10157,8 @@ const SEND_KINDS = {
     data: () => state.painPdf,
     file: (n) => n.filename,
     blob: () => painReportBlob(),
-    subject: (range) => `My pain and pain relief, ${range}`,
-    named: (who, range) => `Pain and pain relief: ${who}, ${range}`,
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
     words: (range, n) => `Ahead of our appointment, here is my pain report from Daybook for ${range}: my pain scores morning and evening, the worst pain each day, where it was in my own words, the pain relief I took and how I slept${n && n.questions && n.questions.length ? `, and ${n.questions.length === 1 ? 'a question' : n.questions.length + ' questions'} I would like to ask` : ''}.`,
     attached: (range) => `Attached: Pain and pain relief, ${range}.`,
     check: ' Use Preview on the Pain screen to look at it first.'
@@ -10075,8 +10167,8 @@ const SEND_KINDS = {
     data: () => state.exrepPdf,
     file: (n) => n.filename,
     blob: () => exReportBlob(),
-    subject: (range) => `My exercise programme, ${range}`,
-    named: (who, range) => `Exercise and physio: ${who}, ${range}`,
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
     words: (range, n) => `Ahead of our session, here is my exercise report from Daybook for ${range}: the programme as set, what I did day by day, how I felt exercising and the notes I wrote${n && n.questions && n.questions.length ? `, and ${n.questions.length === 1 ? 'a question' : n.questions.length + ' questions'} I would like to ask` : ''}.`,
     attached: (range) => `Attached: Exercise and physio, ${range}.`,
     check: ' Use Preview on the Exercise and physio screen to look at it first.'
@@ -10085,18 +10177,29 @@ const SEND_KINDS = {
     data: () => state.ibdPdf,
     file: (n) => n.filename,
     blob: () => ibdReportBlob(),
-    subject: (range) => `My Crohn's and colitis report, ${range}`,
-    named: (who, range) => `Crohn's and colitis: ${who}, ${range}`,
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
     words: (range, n) => `Ahead of our appointment, here is my Crohn's and colitis report from Daybook for ${range}: my bowels against my usual, any blood and urgency, flare days and the calls I made, my treatment, my weight and temperature, and the results I was given${n && n.questions && n.questions.length ? `, with ${n.questions.length === 1 ? 'a question' : n.questions.length + ' questions'} I would like to ask` : ''}.`,
     attached: (range) => `Attached: Crohn's and colitis, ${range}.`,
     check: " Use Preview on the Crohn's and colitis screen to look at it first."
+  },
+  custom: {
+    data: () => state.customPdf,
+    file: (n) => n.filename,
+    blob: async () => state.customPdf && state.customPdf.blob,
+    name: () => (state.customPdf && state.customPdf.title) || 'Report',
+    subject: (range) => `Daybook report, ${range}`,
+    named: (who, range) => `Daybook report: ${who}, ${range}`,
+    words: (range, n) => { const w = nrSectionWords((n.spec && n.spec.sections) || []); return `Here is ${n.spec && n.spec.detail === 'full' ? 'my report' : 'a short summary'} from Daybook for ${range}, covering ${w === 'everything' ? 'everything I keep in it' : w}.`; },
+    attached: (range) => `Attached: ${(state.customPdf && state.customPdf.title) || 'Daybook report'}, ${range}.`,
+    check: ' It is the report you looked at.'
   },
   medlist: {
     data: () => state.medListPdf,
     file: (n) => n.filename,
     blob: () => medListReportBlob(),
-    subject: () => `My medicines, as on ${fmtDayNum(todayStr())}`,
-    named: (who) => `My medicines: ${who}, as on ${fmtDayNum(todayStr())}`,
+    subject: () => `Daybook report, ${fmtDayNum(todayStr())}`,
+    named: (who) => `Daybook report: ${who}, ${fmtDayNum(todayStr())}`,
     words: () => 'Here is the list of medicines I take now, from my own record in Daybook, with any treatment given in hospital in the last four weeks.',
     attached: () => `Attached: My medicines, as on ${fmtDayNum(todayStr())}.`,
     check: ' Use Preview under Share my medicines to look at it first.'
@@ -10105,8 +10208,8 @@ const SEND_KINDS = {
     data: () => state.medsPdf,
     file: (n) => n.filename,
     blob: () => medsReportBlob(),
-    subject: () => `My medicine history, up to ${fmtDayNum(todayStr())}`,
-    named: (who) => `Medicine history: ${who}, up to ${fmtDayNum(todayStr())}`,
+    subject: () => `Daybook report, ${fmtDayNum(todayStr())}`,
+    named: (who) => `Daybook report: ${who}, ${fmtDayNum(todayStr())}`,
     words: () => 'Here is my medicine history from Daybook: every medicine on my list, with its dose, how often I take it and the doses logged, including courses I have finished.',
     attached: () => `Attached: Medicine history, up to ${fmtDayNum(todayStr())}.`,
     check: ' Use Preview under Medicine history to look at it first.'
@@ -10145,7 +10248,23 @@ function emailSignOff() {
   if (!who) return me;
   return isCarerUser() ? `${me}, for ${who}` : who;
 }
-function openSendSheet(kind) {
+/* v537: who may send. The patient always; a family member unless the patient has switched it off for them (members/{uid}
+   .sendReports, written by the bridge); a supporter never. The bridge checks the same. */
+function canSendReports() {
+  if (state.readOnly || state.viewer) return false;
+  if (state.demo) return true;
+  const a = state.account || {};
+  return a.relation === 'patient' || a.sendReports !== false;
+}
+/* contact and extra (v537, New report): straight to the email for that contact, and what the Sent reports list keeps */
+function openSendSheet(kind, contact, extra) {
+  if (!canSendReports()) {
+    openSheet('Sending reports', h('div', null,
+      h('p', { text: state.readOnly || state.viewer ? 'A supporter sees reports but cannot send them.' : (patientFullName() || 'The patient') + ' has not switched on sending reports for you. They can do it under More, Care circle.' }),
+      h('p', { class: 'hint', text: 'You can still preview, print or save a report as a PDF.' }),
+      h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Close')));
+    return;
+  }
   const K = SEND_KINDS[kind] || SEND_KINDS.notes;
   const n = K.data();
   if (!n) return;
@@ -10179,8 +10298,9 @@ function openSendSheet(kind) {
        preview, the shared demo and without the bridge. A web app cannot attach a file to a mailto: link and the share
        sheet cannot fill in the recipient, which is why the old route took two hops (Mark, 13 October 2026). */
     const direct = explainAvailable() && !state.demoLive && !state.readOnly;
+    let confirmed = false;
     const myEmail = (auth && auth.currentUser && auth.currentUser.email) || '';
-    const send = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'send-go' }, direct ? 'Send to ' + String(c.label).split(/\s+/)[0] : 'Open in my Mail app');
+    const send = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'send-go' }, direct ? 'Send to ' + shortName(c.label) : 'Open in my Mail app');
     /* v292 (security review): a report goes out in this person's name, so the bridge sends only from a sign-in whose
        email address has been confirmed. Asked once per sign-in, in the sheet, with why (Mark: "they will need to be told
        why ... and it only needs to be done once"). */
@@ -10230,7 +10350,19 @@ function openSendSheet(kind) {
       }
       /* v335 (Mark, on a phone over 4G: "Still making the PDF. Try again in a moment."): the bridge needs no tap
          gesture, so Send waits for the PDF and then sends, rather than asking for a second tap; a failed one is tried again once */
-      const label = 'Send to ' + String(c.label).split(/\s+/)[0];
+      const label = 'Send to ' + shortName(c.label);
+      /* v537: the recipient confirmed before anything goes (a report to the wrong person is a data breach under the breach plan) */
+      if (!confirmed) {
+        const yes = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'send-yes' }, 'Yes, send it');
+        const no = h('button', { class: 'btn btn-secondary btn-block', type: 'button', id: 'send-no' }, 'No, go back');
+        const ask = h('div', { class: 'sendconfirm', role: 'group', 'aria-labelledby': 'send-confirm-q' },
+          h('p', { id: 'send-confirm-q', class: 'sendconfirm-q', text: 'Send to ' + c.label + ' at ' + c.email + '?' }), yes, no);
+        yes.addEventListener('click', () => { confirmed = true; ask.remove(); send.hidden = false; sendDirect(); });
+        no.addEventListener('click', () => { ask.remove(); send.hidden = false; send.focus(); });
+        send.hidden = true; send.after(ask); yes.focus();
+        return;
+      }
+      confirmed = false;
       send.disabled = true;
       if (!blob) {
         send.textContent = 'Making the PDF, then sending';
@@ -10245,7 +10377,7 @@ function openSendSheet(kind) {
         const res = await bridgeCall('/send-report', { kind, to: c.email, toName: c.label, subject: subj, text: note.value.trim(), filename: fname, fromName: emailSignOff().replace(/, for .*$/, '') },
           null, { raw: pdf, offline: 'Could not reach Daybook to send it. Check the connection and try again, or use Send from my own Mail app.' });
         const at = new Date();
-        const rec = { type: 'sent', kind, report: REPORT_NAMES[kind] || 'Report', to: c.email, toName: c.label, subject: subj, filename: fname, copyTo: res.copyTo || myEmail, day: dayStr(at), at };
+        const rec = { type: 'sent', kind, report: (K.name && K.name()) || REPORT_NAMES[kind] || 'Report', to: c.email, toName: c.label, subject: subj, filename: fname, copyTo: res.copyTo || myEmail, day: dayStr(at), at, ...(n.from ? { from: n.from } : {}), ...(n.to ? { upTo: n.to } : {}), ...(extra || {}) };
         await addEntry(rec);
         closeSheet();
         toast('Sent to ' + c.label + '. A copy is in your own inbox.');
@@ -10296,6 +10428,7 @@ function openSendSheet(kind) {
         h('span', { class: 'sendto-email', text: c.email }),
         h('button', { class: 'btn-inline sendto-copy', type: 'button', onclick: () => { copyText(c.email); toast('Address copied'); } }, 'Copy address')),
       field('Subject', subject),
+      h('p', { class: 'hint', text: 'Keep health details out of the subject: it can show on a locked screen.' }),
       field('Message', note),
       h('p', { class: 'sendpdf' }, h('b', { text: K.attached(range) }), K.check),
       direct
@@ -10305,12 +10438,455 @@ function openSendSheet(kind) {
       send,
       /* spread, never a bare null: replaceChildren() writes a null as the word "null" (v230) */
       ...(direct ? [h('button', { class: 'btn btn-link btn-block', type: 'button', id: 'send-other', onclick: share }, 'Send from my own Mail app instead')] : []),
-      h('button', { class: 'btn btn-link btn-block', type: 'button', onclick: pick }, 'Choose someone else'));
+      ...(contact ? [] : [h('button', { class: 'btn btn-link btn-block', type: 'button', onclick: pick }, 'Choose someone else')]));
     subject.focus();
   };
-  pick();
+  if (contact) compose(contact); else pick();
   openSheet('Send to the team', body);
 }
+/* ---- New report (v537, agreed in the business project on 16 December 2026) ----
+   The ready-made reports stay as one-tap presets; New report lets the person choose what goes in (all ticked to start),
+   the dates, and who it is for, with their role, then saves the choices as a named template for one tap next time.
+   A short summary (about a page, report.js summaryReportHtml) or the full reports joined into one PDF. The preview is the
+   PDF itself, the very file that is sent; the send sheet asks "Send to [name] at [email]?" first. Facts only, as logged. */
+const NR_SECTIONS = [
+  ['meds', 'Medicines', 'What is taken now, and what changed'],
+  ['symptoms', 'Symptoms and readings', 'Temperature, heart rate, sleep and symptoms'],
+  ['pain', 'Pain', 'Pain scores and pain relief'],
+  ['calendar', 'Treatment and appointments', 'From the calendar'],
+  ['notes', 'Notes and questions', 'Your own words, and the questions to ask'],
+  ['food', 'Food and drink', 'Daily totals and drinks'],
+  ['mood', 'Mood and wellbeing', 'Mood scores'],
+  ['exercise', 'Exercise and physio', 'Sessions logged'],
+  ['ibd', "Crohn's and colitis", 'Bowels, blood and urgency']
+];
+function nrSections() { return NR_SECTIONS.filter(([k]) => k !== 'ibd' || packOn('ibd')); }
+const NR_ROLES = ['GP', 'Specialist or Macmillan nurse', 'Consultant', 'Dietitian', 'Physio', 'Pain team', 'Palliative or hospice team', 'Pharmacist', 'Occupational therapist', 'Mental health or psychology', 'Benefits evidence (for me to keep)', 'Employer occupational health', 'Family', 'Other'];
+const NR_TITLE = { 'GP': 'Summary for the GP', 'Specialist or Macmillan nurse': 'Summary for the nurse', 'Consultant': 'Summary for the consultant', 'Dietitian': 'Summary for the dietitian', 'Physio': 'Summary for the physio', 'Pain team': 'Summary for the pain team', 'Palliative or hospice team': 'Summary for the palliative care team', 'Pharmacist': 'Summary for the pharmacist', 'Occupational therapist': 'Summary for the occupational therapist', 'Mental health or psychology': 'Summary for the therapist', 'Benefits evidence (for me to keep)': 'Summary of my records', 'Employer occupational health': 'Summary for occupational health', 'Family': 'Summary for the family', 'Other': 'Summary' };
+const NR_GP = { id: 'gp', name: 'For the GP', sections: ['meds', 'symptoms', 'pain', 'calendar', 'notes'], range: 'appt', detail: 'summary', role: 'GP', builtIn: true };
+function reportTemplates() { const t = state.profile && state.profile.reportTemplates; return Array.isArray(t) ? t.filter((x) => x && x.id && x.name && Array.isArray(x.sections)) : []; }
+/* the last day on the calendar before today that was a session or an appointment (not one marked not given) */
+function lastAppointmentDay() {
+  const today = todayStr();
+  const days = chemoDays().filter((d) => d < today && !(state.days[d] && state.days[d].notGiven)).sort();
+  return days.length ? days[days.length - 1] : null;
+}
+function nrRange(spec) {
+  const to = todayStr();
+  if (spec.range === 'custom' && spec.from && spec.to) return { from: spec.from, to: spec.to };
+  if (spec.range === 'appt') { const d = lastAppointmentDay(); if (d) return { from: d, to }; }
+  return { from: addDays(to, -((spec.range === '7' ? 7 : 30) - 1)), to };
+}
+function nrRangeWords(spec) {
+  if (spec.range === 'custom' && spec.from && spec.to) return fmtDayNum(spec.from) + ' to ' + fmtDayNum(spec.to);
+  if (spec.range === 'appt') { const d = lastAppointmentDay(); return d ? 'since the last appointment, ' + fmtDayNum(d) : 'last 30 days (no appointment on the calendar)'; }
+  return spec.range === '7' ? 'last 7 days' : 'last 30 days';
+}
+function nrContact(spec) { return spec.contact ? sendableContacts().find((c) => c.email.toLowerCase() === String(spec.contact).toLowerCase()) || null : null; }
+function nrSectionWords(list) {
+  const names = nrSections().filter(([k]) => list.includes(k)).map(([, l]) => l.toLowerCase());
+  return names.length === nrSections().length ? 'everything' : joinAnd(names);
+}
+function templateWords(t) {
+  const c = nrContact(t);
+  return [capFirst(nrSectionWords(t.sections)), nrRangeWords(t), c ? 'to ' + c.label : t.role || ''].filter(Boolean).join(' · ');
+}
+function renderReportTemplates() {
+  const box = $('rep-templates');
+  if (!box) return;
+  const off = Boolean(state.viewer);
+  $('rep-new').hidden = box.hidden = off;
+  if (off) return;
+  box.replaceChildren(...[NR_GP, ...reportTemplates()].map((t) => h('button', { class: 'checkin-row menu-row', type: 'button', 'data-template': t.id, onclick: () => runTemplate(t) },
+    h('span', { class: 'checkin-main' }, h('span', { class: 'checkin-title', text: t.name }), h('span', { class: 'checkin-sub', text: templateWords(t) })), icon('chevron'))));
+}
+/* one tap: a saved template goes straight to its preview; the GP preset first asks who it is for, once, and is then saved */
+function runTemplate(t) {
+  const spec = { ...t, sections: t.sections.filter((k) => nrSections().some(([x]) => x === k)) };
+  if (t.builtIn) { delete spec.id; delete spec.builtIn; spec.name = 'My GP'; openNewReport(spec, 'who'); return; }
+  openNewReport(spec, 'make');
+}
+function guessRole(c) {
+  const t = String((c && (c.role + ' ' + c.label)) || '').toLowerCase();
+  if (/\bgp\b|surgery|practice|general practi/.test(t)) return 'GP';
+  if (/dietit|nutrition/.test(t)) return 'Dietitian';
+  if (/physio/.test(t)) return 'Physio';
+  if (/pain/.test(t)) return 'Pain team';
+  if (/hospice|palliat/.test(t)) return 'Palliative or hospice team';
+  if (/pharmac|chemist/.test(t)) return 'Pharmacist';
+  if (/occupational therap/.test(t)) return 'Occupational therapist';
+  if (/psych|mental|counsel|therap/.test(t)) return 'Mental health or psychology';
+  if (/consultant|\bdr\b|doctor|oncologist|gastro/.test(t)) return 'Consultant';
+  if (/nurse|macmillan|ward|advice line/.test(t)) return 'Specialist or Macmillan nurse';
+  return '';
+}
+function openNewReport(start, step) {
+  const spec = { sections: nrSections().map(([k]) => k), range: lastAppointmentDay() ? 'appt' : '30', detail: 'summary', contact: '', role: '', name: '', ...(start || {}) };
+  const body = h('div', { class: 'nr' });
+  const radio = (name, value, label, sub, on, onpick) => {
+    const r = h('input', { type: 'radio', name, value, checked: Boolean(on) });
+    r.addEventListener('change', () => { if (r.checked) onpick(); });
+    return h('label', { class: 'check nr-opt' }, r, h('span', { class: 'nr-txt' }, h('b', { text: label }), sub ? h('span', { text: sub }) : null));
+  };
+  const nav = (back, next, nextLabel) => h('div', { class: 'nr-nav' },
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'nr-next', onclick: next }, nextLabel || 'Next'),
+    back ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: back }, 'Back') : h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Cancel'));
+  const steps = {
+    what: () => {
+      const list = h('div', { class: 'see-list nr-ticks', role: 'group', 'aria-label': 'What goes in' });
+      const boxes = nrSections().map(([k, label, sub]) => {
+        const cb = h('input', { type: 'checkbox', checked: spec.sections.includes(k) });
+        cb.addEventListener('change', () => markMissing(list, false));
+        list.append(h('label', { class: 'see-row' }, cb, h('span', { class: 'see-txt' }, h('b', { text: label }), h('span', { text: sub }))));
+        return [k, cb];
+      });
+      const fullHint = h('p', { class: 'hint', text: 'Full reports: Notes for the team holds the symptoms, readings, calendar, notes and questions together.', hidden: spec.detail !== 'full' });
+      body.replaceChildren(
+        h('p', { class: 'wiz-q', text: 'What goes in?' }),
+        h('p', { class: 'hint', text: 'Untick anything they do not need. Only what is ticked goes in.' }),
+        list,
+        h('p', { class: 'wiz-q', text: 'How much?' }),
+        h('div', { role: 'radiogroup', 'aria-label': 'How much', class: 'nr-opts' },
+          radio('nr-detail', 'summary', 'A short summary', 'About a page, for someone with ten minutes', spec.detail === 'summary', () => { spec.detail = 'summary'; fullHint.hidden = true; }),
+          radio('nr-detail', 'full', 'The full reports', 'Every page of each report ticked, in one PDF', spec.detail === 'full', () => { spec.detail = 'full'; fullHint.hidden = false; })),
+        fullHint,
+        nav(null, () => {
+          spec.sections = boxes.filter(([, cb]) => cb.checked).map(([k]) => k);
+          if (!spec.sections.length) { missing(list, 'Tick at least one thing to go in'); return; }
+          show('when');
+        }));
+    },
+    when: () => {
+      const appt = lastAppointmentDay();
+      if (spec.range === 'appt' && !appt) spec.range = '30';
+      const from = h('input', { type: 'date', id: 'nr-from', value: spec.from || addDays(todayStr(), -13), max: todayStr() });
+      const to = h('input', { type: 'date', id: 'nr-to', value: spec.to || todayStr(), max: todayStr() });
+      const custom = h('div', { class: 'field-row nr-custom', hidden: spec.range !== 'custom' }, field('From', from), field('To', to));
+      const pick = (r) => () => { spec.range = r; custom.hidden = r !== 'custom'; };
+      body.replaceChildren(
+        h('p', { class: 'wiz-q', text: 'Which dates?' }),
+        h('div', { role: 'radiogroup', 'aria-label': 'Which dates', class: 'nr-opts' },
+          radio('nr-range', '7', 'Last 7 days', '', spec.range === '7', pick('7')),
+          radio('nr-range', '30', 'Last 30 days', '', spec.range === '30', pick('30')),
+          appt ? radio('nr-range', 'appt', 'Since the last appointment', fmtDayNum(appt) + ', from the calendar', spec.range === 'appt', pick('appt')) : null,
+          radio('nr-range', 'custom', 'Choose the dates', '', spec.range === 'custom', pick('custom'))),
+        custom,
+        nav(() => show('what'), () => {
+          if (spec.range === 'custom') {
+            if (!from.value) { missing(from, 'Choose the first day'); return; }
+            if (!to.value) { missing(to, 'Choose the last day'); return; }
+            if (to.value < from.value) { missing(to, 'The last day cannot be before the first', CHECK); return; }
+            if (daysBetween(from.value, to.value) + 1 > CUSTOM_RANGE_MAX_DAYS) { missing(from, `Up to ${CUSTOM_RANGE_MAX_DAYS} days at a time`, CHECK); return; }
+            spec.from = from.value; spec.to = to.value;
+          } else { delete spec.from; delete spec.to; }
+          show('who');
+        }));
+    },
+    who: () => {
+      const contacts = sendableContacts();
+      let pickedNew = !spec.contact && spec.newPerson;
+      const name = h('input', { type: 'text', id: 'nr-new-name', maxlength: '60', autocomplete: 'off', value: (spec.newPerson && spec.newPerson.label) || '' });
+      const email = h('input', { type: 'email', id: 'nr-new-email', maxlength: '120', autocomplete: 'off', inputmode: 'email', value: (spec.newPerson && spec.newPerson.email) || '' });
+      const newBox = h('div', { class: 'nr-new', hidden: !pickedNew }, field('Their name, or the team', name), field('Their email address', email),
+        h('p', { class: 'hint', text: 'They are saved under Who to contact, so reports only ever go to someone you have saved.' }));
+      const role = h('select', { id: 'nr-role' }, h('option', { value: '', text: 'Choose their role' }), ...NR_ROLES.map((r) => h('option', { value: r, text: r, selected: spec.role === r })));
+      const setRole = (c) => { if (!spec.role || spec.roleGuessed) { const g = guessRole(c); if (g) { role.value = g; spec.roleGuessed = true; } } };
+      const opts = h('div', { role: 'radiogroup', 'aria-label': 'Who it is for', class: 'nr-opts', id: 'nr-who' },
+        ...contacts.map((c) => radio('nr-who', c.email, c.label, [c.role, c.email].filter(Boolean).join(' · '), spec.contact && spec.contact.toLowerCase() === c.email.toLowerCase(), () => { spec.contact = c.email; spec.none = false; pickedNew = false; newBox.hidden = true; setRole(c); markMissing(opts, false); })),
+        radio('nr-who', 'new', 'Someone new', 'Type their name and email', Boolean(pickedNew), () => { spec.contact = ''; spec.none = false; pickedNew = true; newBox.hidden = false; markMissing(opts, false); name.focus(); }),
+        radio('nr-who', 'none', 'No one: I will print or save it', 'For your own records, or to hand over', Boolean(spec.none), () => { spec.contact = ''; spec.none = true; pickedNew = false; newBox.hidden = true; markMissing(opts, false); }));
+      body.replaceChildren(
+        h('p', { class: 'wiz-q', text: 'Who is it for?' }),
+        ...(canSendReports() ? [] : [h('p', { class: 'hint hint-warn', text: (patientFullName() || 'The patient') + ' has not switched on sending reports for you, so you can preview, print or save it.' })]),
+        opts, newBox,
+        field('Their role', role),
+        nav(() => show('when'), async () => {
+          if (!spec.contact && !pickedNew && !spec.none) { missing(opts, 'Choose who it is for'); return; }
+          if (!role.value) { missing(role, 'Choose their role'); return; }
+          spec.role = role.value; delete spec.roleGuessed;
+          if (pickedNew) {
+            const label = name.value.trim(), addr = email.value.trim();
+            if (!label) { missing(name, 'Their name, or the team'); return; }
+            if (!EMAIL_RE.test(addr)) { missing(email, addr ? 'Check the email address' : 'Their email address', addr ? CHECK : undefined); return; }
+            const calls = ((state.profile && state.profile.calls) || []).slice();
+            if (!calls.some((c) => String(c.email || '').toLowerCase() === addr.toLowerCase())) {
+              calls.push({ label, role: spec.role, number: '', email: addr });
+              if (!(await saveProfilePatch({ calls }, label + ' is saved under Who to contact'))) return;
+              if (!state.demo) state.profile = { ...state.profile, calls };
+            }
+            spec.contact = addr; delete spec.newPerson;
+          }
+          if (!spec.name) spec.name = spec.role === 'GP' ? 'My GP' : '';
+          show('save');
+        }));
+    },
+    save: () => {
+      const nm = h('input', { type: 'text', id: 'nr-name', maxlength: '40', autocomplete: 'off', value: spec.name || '' });
+      const existing = spec.id ? reportTemplates().find((t) => t.id === spec.id) : null;
+      body.replaceChildren(
+        h('p', { class: 'wiz-q', text: 'Save it for next time?' }),
+        field('A name, such as My GP (leave empty not to save)', nm),
+        h('p', { class: 'hint', text: 'Saved reports sit under New report, for one tap next time. The whole circle sees them.' }),
+        ...(existing ? [h('button', { class: 'btn btn-link btn-small btn-danger-link', type: 'button', onclick: async () => {
+          if (!(await confirmSheet('Delete "' + existing.name + '"?', 'The saved choices go. Reports already sent are not changed.', 'Delete', true))) { openNewReport(spec, 'save'); return; }
+          await saveProfilePatch({ reportTemplates: reportTemplates().filter((t) => t.id !== existing.id) }, 'Deleted');
+          renderReportTemplates();
+        } }, 'Delete this saved report')] : []),
+        nav(() => show('who'), async () => {
+          spec.name = nm.value.trim().slice(0, 40);
+          if (spec.name && !state.readOnly && !state.viewer) {
+            const t = { id: spec.id || 'r' + Date.now().toString(36), name: spec.name, sections: spec.sections, range: spec.range, detail: spec.detail, contact: spec.contact || '', role: spec.role || '', none: Boolean(spec.none) };
+            if (spec.range === 'custom') { t.from = spec.from; t.to = spec.to; }
+            const list = reportTemplates().filter((x) => x.id !== t.id).concat([t]).slice(-12);
+            if (await saveProfilePatch({ reportTemplates: list })) { spec.id = t.id; if (!state.demo) state.profile = { ...state.profile, reportTemplates: list }; renderReportTemplates(); }
+          }
+          show('make');
+        }, 'Make the report'));
+    },
+    make: async () => {
+      const { from, to } = nrRange(spec);
+      body.replaceChildren(h('p', { class: 'hint', role: 'status', text: 'Making the pages, a few seconds.' }));
+      let made = null;
+      try { made = await makeNewReport(spec, from, to); }
+      catch (e) { console.error(e); if (body.isConnected) body.replaceChildren(h('p', { class: 'hint hint-warn', text: 'Could not make the report (' + errText(e) + ').' }), nav(() => show('what'), closeSheet, 'Close')); return; }
+      if (!body.isConnected) return;
+      state.customPdf = { ...made, from, to, spec: { ...spec } };
+      await previewNewReport(body, spec, () => show('what'));
+    }
+  };
+  const show = (k) => { steps[k](); const first = body.querySelector('input:checked, input, select, button'); if (first && k !== 'make') first.focus(); };
+  openSheet(spec.name && spec.id ? spec.name : 'New report', body);
+  show(step || 'what');
+}
+/* the PDF itself, page by page, so what is looked at is exactly what is sent */
+async function previewNewReport(body, spec, change) {
+  const n = state.customPdf, c = nrContact(spec);
+  const pages = h('div', { class: 'nr-pages', role: 'group', 'aria-label': n.title + ', the pages' });
+  const say = h('p', { class: 'hint', role: 'status' });
+  const send = c && canSendReports() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'nr-send', onclick: () => openSendSheet('custom', c, { sections: spec.sections, role: spec.role, detail: spec.detail, ...(spec.name ? { template: spec.name } : {}) }) }, icon('send'), 'Send to ' + c.label) : null;
+  const save = h('button', { class: 'btn btn-tint tint-warm', type: 'button', id: 'nr-save' }, icon('download'), 'Save as PDF');
+  save.addEventListener('click', () => savePdf(n.filename, n.title, async () => n.blob));
+  const print = h('button', { class: 'btn btn-tint tint-green', type: 'button', id: 'nr-print' }, icon('print'), 'Print');
+  print.addEventListener('click', () => {
+    if (IS_IOS || androidFiles()) { printThroughShare('custom', async () => n.blob); return; }
+    const url = URL.createObjectURL(n.blob);
+    const fr = h('iframe', { class: 'report-frame', src: url, title: n.title, 'aria-hidden': 'true', tabindex: '-1' });
+    fr.addEventListener('load', () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(url); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(url); }, 60000); }, { once: true });
+    document.body.append(fr);
+  });
+  body.replaceChildren(
+    h('p', { class: 'nr-what', text: n.title + ', ' + fmtDayNum(n.from) + ' to ' + fmtDayNum(n.to) }),
+    h('p', { class: 'hint', text: 'In it: ' + nrSectionWords(spec.sections) + '. Only these parts are included.' }),
+    ...(send ? [send] : []),
+    h('div', { class: 'btnrow viewer-btns' }, print, save),
+    say, pages,
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: change }, 'Change the choices'));
+  say.textContent = 'Drawing the pages to look at.';
+  try {
+    await loadScript(CDN.pdf);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = CDN.pdfWorker;
+    const pdf = await window.pdfjsLib.getDocument({ data: await n.blob.arrayBuffer(), isEvalSupported: false }).promise;
+    say.textContent = 'Exactly what is sent: ' + (pdf.numPages === 1 ? 'one A4 page.' : pdf.numPages + ' A4 pages.');
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const vp = page.getViewport({ scale: 1.6 });
+      const cv = h('canvas', { class: 'nr-page', role: 'img', 'aria-label': 'Page ' + i + ' of ' + pdf.numPages });
+      cv.width = vp.width; cv.height = vp.height;
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      if (!pages.isConnected) return;
+      pages.append(cv);
+    }
+  } catch (e) { console.error(e); say.textContent = 'The pages could not be drawn here (' + errText(e) + '). Save as PDF to look at them.'; }
+}
+/* Makes the PDF: the summary, or the ready-made reports for what is ticked, in one file */
+const NR_FULL = { meds: ['medlist', 'meds'], symptoms: ['notes'], calendar: ['notes'], notes: ['notes'], pain: ['pain'], food: ['food'], mood: ['mood'], exercise: ['exrep'], ibd: ['ibd'] };
+const NR_FULL_ORDER = ['medlist', 'meds', 'notes', 'pain', 'ibd', 'food', 'mood', 'exrep'];
+async function makeNewReport(spec, from, to) {
+  if (!reportModule) reportModule = await import('./report.js?v=' + APP_VERSION);
+  const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || '';
+  if (spec.detail === 'full') {
+    const kinds = NR_FULL_ORDER.filter((k) => spec.sections.some((s) => (NR_FULL[s] || []).includes(k)));
+    const render = { notes: renderNotesReport, food: renderFoodDiary, mood: renderMoodReport, pain: renderPainReport, exrep: renderExReport, ibd: renderIbdReport };
+    const parts = [];
+    for (const kind of kinds) {
+      if (kind === 'medlist') medListReady();
+      else if (kind === 'meds') state.medsPdf = { from: null, to: todayStr(), filename: `Daybook medicine history ${todayStr()}.pdf` };
+      else {
+        const keep = [state[kind + 'RangeMode'], state[kind + 'CustomFrom'], state[kind + 'CustomTo']];
+        state[kind + 'RangeMode'] = 'custom'; state[kind + 'CustomFrom'] = from; state[kind + 'CustomTo'] = to;
+        try { await render[kind](); } finally { [state[kind + 'RangeMode'], state[kind + 'CustomFrom'], state[kind + 'CustomTo']] = keep; }
+      }
+      const res = await REPORT_KINDS[kind].fit();
+      if (!res || !res.doc) throw new Error(REPORT_NAMES[kind] + ' could not be made');
+      parts.push(res);
+    }
+    const blob = await reportPdfBlob({ R: { docTitle: 'Daybook report, ' + patient + ', ' + fmtDayNum(from) + ' to ' + fmtDayNum(to) }, parts });
+    return { blob, title: 'Daybook report', filename: `Daybook report ${to}.pdf` };
+  }
+  const G = await buildSummary(spec, from, to, patient);
+  const res = await reportModule.fitSummaryReport(reportFrame('custom'), G);
+  if (!res.ok) throw new Error('one part is taller than a page');
+  G.docTitle = G.title + ', ' + patient + ', ' + G.period;
+  const blob = await reportPdfBlob(res);
+  return { blob, title: G.title, filename: `Daybook ${G.title.toLowerCase()} ${to}.pdf` };
+}
+/* Changes to medicines in the period, from the doses logged (Daybook keeps one dose box a medicine, so the doses are the
+   record): a first dose logged in the period, a course finished, a medicine stopped, and a dose amount that changed and
+   stayed changed. Facts as logged, never a judgement. */
+function medChanges(doses, from, to) {
+  const out = [];
+  const norm = (d) => String(d || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  (state.medicines || []).filter((m) => !m.hospital).forEach((m) => {
+    const list = doses.filter((e) => e.medId === m.id && !e.hospital).sort((a, b) => entryDate(a) - entryDate(b));
+    const name = capFirst(medListName(m.name));
+    const inP = list.filter((e) => e.day >= from && e.day <= to), before = list.filter((e) => e.day < from);
+    if (inP.length && !before.length) out.push(`${name}: first dose logged ${rDay(inP[0].day)}.`);
+    if (m.kind === 'scheduled' && m.courseEnd && m.courseEnd >= from && m.courseEnd <= to) out.push(`${name}: course finished ${rDay(m.courseEnd)}.`);
+    if (m.active === false && inP.length) out.push(`${name}: stopped, last dose logged ${rDay(inP[inP.length - 1].day)}.`);
+    const withDose = list.filter((e) => norm(e.dose));
+    for (let i = 1; i < withDose.length; i++) {
+      const e = withDose[i], prev = withDose[i - 1];
+      if (e.day < from || e.day > to || norm(e.dose) === norm(prev.dose)) continue;
+      const next = withDose[i + 1];
+      if (next && norm(next.dose) !== norm(e.dose)) continue; // a one-off amount, not a change
+      out.push(`${name}: ${String(prev.dose).trim()} to ${String(e.dose).trim()} from ${rDay(e.day)}, as logged.`);
+    }
+  });
+  return out;
+}
+async function buildSummary(spec, from, to, patient) {
+  const has = (k) => spec.sections.includes(k);
+  const [loaded, questionsAll] = await Promise.all([loadEntriesFrom(from), has('notes') ? loadQuestions() : Promise.resolve([])]);
+  if (!loaded) throw new Error('the records could not be loaded');
+  const entries = loaded.filter((e) => e.day <= to);
+  const items = [];
+  const sec = (title, note) => items.push({ t: 'sec', title, note: note || '' });
+  const p = (label, text, none) => items.push({ t: 'p', label, text, none: Boolean(none) });
+  const tileRows = (list) => { for (let i = 0; i < list.length; i += 4) items.push({ t: 'tiles', tiles: list.slice(i, i + 4) }); };
+  const { days } = reportDays(from, to);
+  const { facts } = twoPageCharts(entries, days);
+  const tiles = twoPageTiles(entries, from, to, facts);
+  const tile = (k) => tiles.find((t) => t.k === k);
+  if (has('meds')) {
+    sec('Medicines', 'taken now, from the list in Daybook');
+    const now = (state.medicines || []).filter((m) => !m.hospital && m.active !== false && medStatus(m).text === 'Taking now').sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    now.forEach((m) => {
+      const often = medFrequency(m).replace(/^When needed(, )?/, '');
+      items.push({ t: 'mrow', name: capFirst(medListName(m.name)), dose: shownDose(m) || '', often: m.kind === 'prn' ? 'When needed' + (often ? ', ' + often : '') : often });
+    });
+    if (!now.length) p('', 'No medicines on the list are being taken now.', true);
+    let doses = [];
+    try { doses = await loadAllMedDoses(); } catch (e) { doses = entries.filter((x) => x.type === 'med'); }
+    const ch = medChanges(doses, from, to);
+    p('Changes in this period:', ch.length ? ch.join(' ') : 'None logged.', !ch.length);
+    const { meds, hospital } = twoPageMeds(entries, from, to);
+    p('Taken when needed:', meds);
+    if (hospital) p(hospital.label, hospital.text);
+  }
+  if (has('symptoms')) {
+    sec('Symptoms and readings', 'averages over the period');
+    tileRows(tiles.filter((t) => !['Pain', 'Mood', 'Protein'].includes(t.k)));
+    const sx = new Map();
+    entries.filter((e) => e.type === 'symptom' && e.what).forEach((e) => {
+      const k = capFirst(String(e.what).trim());
+      const g = sx.get(k.toLowerCase()) || { name: k, days: new Set(), top: null };
+      g.days.add(e.day);
+      if (Number.isFinite(Number(e.value)) && e.value !== null && e.value !== '') g.top = Math.max(g.top == null ? 0 : g.top, Number(e.value));
+      sx.set(k.toLowerCase(), g);
+    });
+    const sl = [...sx.values()].sort((a, b) => b.days.size - a.days.size || a.name.localeCompare(b.name));
+    p('Symptoms logged:', sl.length ? sl.map((g) => `${g.name} on ${plural(g.days.size, 'day')}${g.top != null ? ', highest ' + g.top + ' out of 10' : ''}`).join('; ') + '.' : 'None logged.', !sl.length);
+  }
+  if (has('pain')) {
+    sec('Pain', 'scored 0 to 10');
+    const pt = tile('Pain');
+    if (pt) tileRows([pt]);
+    const pains = entries.filter((e) => e.type === 'pain' && e.value != null && e.value !== '' && Number.isFinite(Number(e.value)));
+    if (pains.length) {
+      const worst = pains.reduce((a, e) => (Number(e.value) > Number(a.value) ? e : a), pains[0]);
+      const sevDays = new Set(pains.filter((e) => Number(e.value) >= 7).map((e) => e.day));
+      p('Pain logged:', `${plural(pains.length, 'score')} on ${plural(new Set(pains.map((e) => e.day)).size, 'day')}. Highest ${worst.value} out of 10, on ${rDay(worst.day)}.${sevDays.size ? ' Seven or more on ' + plural(sevDays.size, 'day') + '.' : ''}`);
+      const said = pains.filter((e) => String(e.note || '').trim()).slice(-3).reverse();
+      said.forEach((e) => items.push({ t: 'note', when: rDay(e.day), who: e.addedBy || '', words: String(e.note).trim() }));
+    } else p('Pain logged:', 'No pain scores in this period.', true);
+  }
+  if (has('calendar')) {
+    sec('Treatment and appointments', 'from the calendar');
+    const cal = chemoDays().filter((d) => d >= from && d <= to).sort();
+    p('', cal.length ? cal.map((d) => `${rDay(d)}: ${capFirst(sessionLabel(state.days[d]))}${state.days[d].notGiven ? ' (not given)' : ''}`).join('. ') + '.' : 'Nothing on the calendar in this period.', !cal.length);
+    const next = chemoDays().filter((d) => d > to).sort()[0];
+    if (next) p('Next on the calendar:', `${rDay(next)}, ${sessionLabel(state.days[next])}.`);
+  }
+  if (has('food')) {
+    sec('Food and drink', 'daily averages of the complete days');
+    if (detailedNutritionOn()) { try { await loadFoodTable(); } catch (e) { /* totals from a food app still count */ } }
+    const fd = foodDaysFor(entries, from, to, detailedNutritionOn() ? foodIndex : null).days.filter((d) => !d.partial);
+    const avg = (k) => { const l = fd.filter((d) => d[k] != null); return l.length ? l.reduce((t, d) => t + d[k], 0) / l.length : null; };
+    const k = avg('k'), pr = avg('p'), li = avg('l');
+    p('Energy:', k != null ? `about ${fmtKcal(Math.round(k / 10) * 10)} kcal a day.` : 'no calorie figures in this period.', k == null);
+    if (pr != null) p('Protein:', `about ${Math.round(pr)} g a day${proteinTarget() ? ' (' + (proteinIsLimit() ? 'limit ' : 'target ') + proteinTarget() + ' g)' : ''}.`);
+    p('Drinks:', li != null ? `about ${fmtLitres(li)} litres a day.` : 'no drinks logged in this period.', li == null);
+    const adv = advisedKcalSwitchedOn() ? advisedKcalList().filter((x, i, all) => x.from <= to && !(all[i + 1] && all[i + 1].from <= from)) : [];
+    if (adv.length) p('Advised calorie intake:', adv.slice().reverse().map((x, i) => `${i ? 'before that, ' : ''}${fmtKcal(x.kcal)} kcal a day from ${rDay(x.from)}${x.by ? ' (' + x.by + ')' : ''}`).join('; ') + '.');
+  }
+  if (has('mood')) {
+    sec('Mood and wellbeing', 'averages over the period');
+    const mt = [tile('Mood'), has('symptoms') ? null : tile('Sleep')].filter(Boolean);
+    if (mt.length) tileRows(mt); else p('', 'No mood scores in this period.', true);
+  }
+  if (has('exercise')) {
+    sec('Exercise and physio');
+    const ex = entries.filter((e) => e.type === 'exercise');
+    p('', ex.length ? `${plural(ex.length, 'session')} logged on ${plural(new Set(ex.map((e) => e.day)).size, 'day')}.` : 'No exercise logged in this period.', !ex.length);
+  }
+  if (has('ibd')) {
+    sec("Crohn's and colitis", 'bowels as logged');
+    const bw = entries.filter((e) => e.type === 'bowel' && !e.none);
+    const bdays = new Set(bw.map((e) => e.day));
+    const nDays = days.length;
+    p('Bowel movements:', bw.length ? `${plural(bw.length, 'logged')} over ${plural(nDays, 'day')}, about ${Math.round((bw.length / nDays) * 10) / 10} a day.` : 'None logged in this period.', !bw.length);
+    const blood = new Set(bw.filter((e) => bloodGradeOf(e) > 0).map((e) => e.day)), urg = new Set(bw.filter((e) => e.urgent).map((e) => e.day));
+    if (bw.length) p('Blood:', blood.size ? `noted on ${plural(blood.size, 'day')}.` : 'none noted.');
+    if (bw.length) p('Urgency:', urg.size ? `on ${plural(urg.size, 'day')}.` : 'none noted.');
+    void bdays;
+  }
+  if (has('notes')) {
+    const open = sortQuestions(questionsAll.filter((q) => !q.answered));
+    sec('Questions to ask', open.length ? '' : 'none waiting');
+    open.forEach((q) => items.push({ t: 'q', text: capFirst(String(q.note || '').trim()), by: `Asked by ${q.addedBy || 'someone in the circle'}, ${rDay(q.day)}` }));
+    const notes = entries.filter((e) => e.type === 'note' && String(e.note || '').trim()).sort((a, b) => entryDate(b) - entryDate(a));
+    sec('Notes', notes.length ? 'in their own words, newest first' : 'none in this period');
+    notes.forEach((e) => items.push({ t: 'note', when: rDay(e.day) + (e.time ? ', ' + showClock(e.time) : ''), who: e.addedBy || '', words: String(e.note).trim() }));
+  }
+  items.push({ t: 'end', text: 'Not medical advice. My own record, kept in Daybook, as it was logged. Only the parts I chose are included: ' + nrSectionWords(spec.sections) + '.' });
+  const title = NR_TITLE[spec.role] || 'Summary';
+  return { title, sub: 'What was logged in Daybook between ' + rDay(from) + ' and ' + rDay(to) + ', as it was logged.', patient, period: rRange(from, to), items, pages: [] };
+}
+/* Sent reports (v537): what went, to whom, when, and which parts; from the "sent" record each send writes */
+async function openSentReports() {
+  const body = h('div', null, h('p', { class: 'hint', role: 'status', text: 'Loading.' }));
+  openSheet('Sent reports', body);
+  let list = [];
+  try { list = state.demo ? state.recentEntries.filter((e) => e.type === 'sent') : await getEntryDocs(['type', '==', 'sent']); }
+  catch (e) { console.error(e); body.replaceChildren(h('p', { class: 'hint hint-warn', text: 'Could not load them just now (' + errText(e) + ').' })); return; }
+  if (!body.isConnected) return;
+  list.sort((a, b) => entryDate(b) - entryDate(a));
+  const sectionNames = (s) => NR_SECTIONS.filter(([k]) => s.includes(k)).map(([, l]) => l.toLowerCase());
+  body.replaceChildren(
+    h('p', { class: 'hint', text: 'Every report Daybook sent, newest first. A copy of each went to the sender\'s own inbox.' }),
+    list.length ? h('ul', { class: 'sentlist' }, ...list.map((e) => {
+      const d = entryDate(e);
+      return h('li', { class: 'sentrow' },
+        h('p', { class: 'sentrow-title', text: (e.template ? e.template + ': ' : '') + (e.report || 'Report') }),
+        h('p', { class: 'sentrow-sub', text: 'To ' + (e.toName || e.to) + (e.role ? ', ' + e.role : '') + ' · ' + e.to }),
+        h('p', { class: 'sentrow-sub', text: fmtDayNum(e.day) + (isNaN(d) ? '' : ', ' + showClock(hhmm(d))) + (e.addedBy ? ' · sent by ' + e.addedBy : '') }),
+        e.from && e.upTo ? h('p', { class: 'sentrow-sub', text: 'Covering ' + fmtDayNum(e.from) + ' to ' + fmtDayNum(e.upTo) }) : null,
+        Array.isArray(e.sections) && e.sections.length ? h('p', { class: 'sentrow-sub', text: 'Parts: ' + joinAnd(sectionNames(e.sections)) + (e.detail === 'full' ? ', full reports' : ', short summary') }) : null);
+    })) : h('p', { class: 'empty', 'data-art': 'call', text: 'Nothing sent from Daybook yet.' }),
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Close'));
+}
+$('rep-new').addEventListener('click', () => openNewReport());
+$('rep-sent').addEventListener('click', openSentReports);
 $('notes-send').addEventListener('click', () => openSendSheet('notes'));
 $('food-send').addEventListener('click', () => openSendSheet('food'));
 $('mood-send').addEventListener('click', () => openSendSheet('mood'));
@@ -11075,7 +11651,7 @@ function buildTwoPage(n) {
 
 /* The report fitted into a hidden frame (two A4 pages or nothing), ready to print or turn into a PDF */
 let reportModule = null;
-const REPORT_NAMES = { notes: 'Notes for the team', food: 'Food diary', meds: 'Medicine history', medlist: 'My medicines', mood: 'Mood and wellbeing', pain: 'Pain and pain relief', ibd: "Crohn's and colitis", exrep: 'Exercise and physio' };
+const REPORT_NAMES = { custom: 'Report', notes: 'Notes for the team', food: 'Food diary', meds: 'Medicine history', medlist: 'My medicines', mood: 'Mood and wellbeing', pain: 'Pain and pain relief', ibd: "Crohn's and colitis", exrep: 'Exercise and physio' };
 /* One hidden frame per report (v121), so the fitted Notes for the team survives a Food diary fit */
 function reportFrame(kind) {
   const id = 'report-frame-' + (kind || 'notes');
@@ -11093,8 +11669,8 @@ function reportFrame(kind) {
    because every Preview, Print, Save and Send fitted the whole report again). The key is the report's
    own data object (replaced on every redraw), the Daybook Assistant summary and the settings the
    report reads; fits on one frame run one after another, never at once. */
-const fitMemo = { notes: null, food: null, meds: null, medlist: null, mood: null, pain: null, ibd: null, exrep: null };
-const fitQueue = { notes: Promise.resolve(), food: Promise.resolve(), meds: Promise.resolve(), medlist: Promise.resolve(), mood: Promise.resolve(), pain: Promise.resolve(), ibd: Promise.resolve(), exrep: Promise.resolve() };
+const fitMemo = { custom: null, notes: null, food: null, meds: null, medlist: null, mood: null, pain: null, ibd: null, exrep: null };
+const fitQueue = { custom: Promise.resolve(), notes: Promise.resolve(), food: Promise.resolve(), meds: Promise.resolve(), medlist: Promise.resolve(), mood: Promise.resolve(), pain: Promise.resolve(), ibd: Promise.resolve(), exrep: Promise.resolve() };
 function fitKey(kind) {
   const p = state.profile || {};
   if (kind === 'meds') return [state.medsPdf, p.reportName, state.patientName, state.medicines];
@@ -11103,7 +11679,7 @@ function fitKey(kind) {
   if (kind === 'pain') return [state.painPdf, state.painAI, p.reportName, state.patientName, state.days, state.medicines];
   if (kind === 'exrep') return [state.exrepPdf, p.reportName, state.patientName, state.exercise, p.programme];
   if (kind === 'ibd') return [state.ibdPdf, p.reportName, state.patientName, state.days, state.medicines, p.ibd, p.flarePlan, p.calls];
-  return kind === 'food' ? [state.foodPdf, p.reportName, state.patientName, p.proteinTarget, p.detailedNutrition, state.nutrition]
+  return kind === 'food' ? [state.foodPdf, p.reportName, state.patientName, p.proteinTarget, p.detailedNutrition, state.nutrition, p.advisedKcal]
     : [state.notesPdf, state.notesAI, p.reportName, state.patientName, p.proteinTarget, p.moodWordsToTeam];
 }
 function memoFit(kind, run) {
@@ -11141,14 +11717,16 @@ async function reportPdfBlob(res) {
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   pdf.setProperties({ title: res.R.docTitle || `Notes for the team, ${res.R.patient}, ${res.R.period}`, creator: 'Daybook' });
-  const pages = [...res.doc.querySelectorAll('.page')];
+  /* v537: New report's full reports are several fitted reports, each in its own frame, joined into one file */
+  const pageList = (res.parts || [res]).flatMap((part) => [...part.doc.querySelectorAll('.page')].map((el) => ({ el, doc: part.doc })));
+  const pages = pageList.map((x) => x.el);
   for (let i = 0; i < pages.length; i++) {
     /* drawn on a canvas that belongs to the report's own frame, where Fraunces and Inter are loaded;
        a canvas in the app's page would draw the words in a fallback font at the report's spacing */
     /* (v455, Mark: report emails landing in Junk) 2.0 and JPEG 0.8, from 2.2 and 0.9: about 190 dots an inch, still above what
        a printer needs, and a report about 40% smaller, so mail filters are less wary of it */
     const scale = 2.0, r = pages[i].getBoundingClientRect();
-    const canvas = res.doc.createElement('canvas');
+    const canvas = pageList[i].doc.createElement('canvas');
     canvas.width = Math.floor(r.width * scale); canvas.height = Math.floor(r.height * scale);
     canvas.style.width = r.width + 'px'; canvas.style.height = r.height + 'px';
     /* never wait for ever: a page that takes over 45 seconds is reported, so Send and Save as PDF say so instead of freezing (v336) */
@@ -11219,7 +11797,10 @@ function buildFoodReport(n) {
   const index = foodIndex;
   const target = proteinTarget();
   const { days, first, last } = foodDaysFor(n.entries, n.from, n.to, index);
-  const D = days.map((x, i) => ({ ...x, label: rDay(x.day), short: i === 0 || i === days.length - 1 || x.day.endsWith('-01') ? rDay(x.day) : String(Number(x.day.slice(8))) }));
+  const D = days.map((x, i) => { const a = advisedKcalFor(x.day); return { ...x, adv: a ? a.kcal : null, label: rDay(x.day), short: i === 0 || i === days.length - 1 || x.day.endsWith('-01') ? rDay(x.day) : String(Number(x.day.slice(8))) }; });
+  /* v537: the advised calorie figures in force over the period, oldest first, each with who advised it and since when */
+  const advIn = advisedKcalSwitchedOn() && D.length ? advisedKcalList().filter((x, i, all) => x.from <= D[D.length - 1].day && !(all[i + 1] && all[i + 1].from <= D[0].day)) : [];
+  const advNow = advIn.length ? advIn[advIn.length - 1] : null;
   const complete = D.filter((d) => !d.partial);
   const usable = complete.filter((d) => d.p != null);
   const leftOut = D.filter((d) => d.leftOut);
@@ -11250,7 +11831,7 @@ function buildFoodReport(n) {
   else if (target) tiles.push({ k: 'Protein, daily average', v: String(Math.round(avgP)), unit: 'g', note: (avgP < target ? `${Math.round(target - avgP)} g under the ${target} g target on average.` : `At or above the ${target} g target on average.`) + ` Average of ${plural(usable.length, 'day')}.`, tone: avgP < target ? 'amber' : 'green' });
   else tiles.push({ k: 'Protein, daily average', v: String(Math.round(avgP)), unit: 'g', note: 'No target set.', tone: '' });
   if (avgK == null) tiles.push({ k: 'Energy, daily average', v: 'None', note: 'No calorie figures in this period.', tone: '' });
-  else tiles.push({ k: 'Energy, daily average', v: fmtKcal(avgK), unit: 'kcal', note: usable.every((d) => d.source !== 'estimate') ? 'From the food app.' : uDays.length ? 'An estimate. Likely to be low where items had no data.' : 'An estimate from typical portions.', tone: '' });
+  else tiles.push({ k: 'Energy, daily average', v: fmtKcal(avgK), unit: 'kcal', note: (usable.every((d) => d.source !== 'estimate') ? 'From the food app.' : uDays.length ? 'An estimate. Likely to be low where items had no data.' : 'An estimate from typical portions.') + (advNow ? ` Advised ${fmtKcal(advNow.kcal)} a day${advNow.by ? ' by ' + advNow.by : ''}, since ${rDay(advNow.from)}.` : ''), tone: '' });
   if (avgL == null) tiles.push({ k: 'Drinks, daily average', v: 'None', note: 'No drinks logged in this period.', tone: '' });
   /* coloured by the average itself (v275): the days at 4 L or under 1 L are on the drinks chart */
   else tiles.push({ k: 'Drinks, daily average', v: fmtLitres(avgL), unit: 'litres', note: 'Average of ' + plural(drinkDays.length, 'day') + '.',
@@ -11284,6 +11865,7 @@ function buildFoodReport(n) {
 
   /* Points to discuss: facts only */
   const points = [];
+  if (advIn.length) points.push('Advised calorie intake: ' + advIn.slice().reverse().map((x, i) => `${i ? 'before that, ' : ''}${fmtKcal(x.kcal)} kcal a day from ${rDay(x.from)}${x.by ? ' (' + x.by + ')' : ''}`).join('; ') + '. Each day\'s total is shown beside it on the energy chart and in the week by week lines.');
   if (target && usable.length) points.push(`Protein target met on ${met.length} of ${usable.length} days with usable totals.${near.length ? ` Another ${near.length === 1 ? 'day' : numberWord(near.length) + ' days'} came within 10 g.` : ''}`);
   if (high.length) points.push(`Drinks were 4 L or more on ${high.length} of ${drinkDays.length} days${streak >= 3 ? `, including each of the last ${numberWord(streak)} complete days (${rRange(complete[complete.length - streak].day, complete[complete.length - 1].day)})` : streak === 2 ? ', including the last two complete days' : ''}.`);
   if (low.length) points.push(`Drinks were under 1 litre on ${plural(low.length, 'day')}: ${joinAnd(low.map((d) => rDay(d.day)))}.`);
@@ -11295,12 +11877,12 @@ function buildFoodReport(n) {
 
   /* Page 2 charts */
   const M = reportModule;
-  const kTop = Math.max(2000, Math.ceil(Math.max(0, ...D.map((d) => d.k || 0)) / 500) * 500);
+  const kTop = Math.max(2000, Math.ceil(Math.max(0, ...D.map((d) => Math.max(d.k || 0, d.adv ? d.adv * 1.08 : 0))) / 500) * 500);
   const eTop = Math.max(10, Math.ceil(Math.max(0, ...D.map((d) => d.e)) / 5) * 5);
   const uTop = Math.max(4, Math.ceil(Math.max(0, ...D.map((d) => d.u)) / 2) * 2);
   const avgE = complete.length ? complete.reduce((t, d) => t + d.e, 0) / complete.length : 0;
   const charts = [
-    { title: 'Energy (kcal a day)', stat: avgK == null ? 'No totals' : 'About ' + fmtKcal(Math.round(avgK / 10) * 10) + ' average', tone: '', svg: M.foodBars({ W: 300, H: 138, max: kTop, ticks: [0, kTop / 2, kTop], label: 'Energy each day', get: (d) => d.k, color: () => REPORT_TEAL, hatch: (d) => d.u > 0 || d.partial, empty: 'No calorie figures in this period' }, D, 'k') },
+    { title: 'Energy (kcal a day)', stat: avgK == null ? 'No totals' : 'About ' + fmtKcal(Math.round(avgK / 10) * 10) + ' average', tone: '', svg: M.foodBars({ W: 300, H: 138, max: kTop, ticks: [0, kTop / 2, kTop], label: 'Energy each day' + (advIn.length ? ', with the advised intake as a dashed line' : ''), get: (d) => d.k, color: () => REPORT_TEAL, hatch: (d) => d.u > 0 || d.partial, empty: 'No calorie figures in this period', ref: advIn.length ? { get: (d) => d.adv, t: 'Advised ' + fmtKcal(advNow.kcal) } : null }, D, 'k') },
     { title: 'Protein, carbs and fat (g a day)', stat: 'Protein in teal', tone: '', svg: M.foodChartSvg('stacked', D, { uid: 'm' }) },
     { title: 'Entries logged (a day)', stat: complete.length ? `About ${Math.round(avgE)} a day` : 'None', tone: '', svg: M.foodBars({ W: 300, H: 138, max: eTop, ticks: [0, eTop / 2, eTop], label: 'Food entries logged each day', get: (d) => d.e, color: () => REPORT_INK }, D, 'e') },
     { title: 'Items with no nutrition data (a day)', stat: !detailedNutritionOn() ? 'Estimates off' : uDays.length ? plural(uDays.length, 'day') + ' affected' : 'None', tone: !detailedNutritionOn() ? '' : uDays.length ? 'amber' : 'green', svg: M.foodBars({ W: 300, H: 138, max: uTop, ticks: [0, uTop / 2, uTop], label: 'Items not counted each day', get: (d) => (detailedNutritionOn() ? d.u : null), color: () => REPORT_AMBER, empty: 'Calorie and macro estimates are off' }, D, 'u') }
@@ -11314,6 +11896,7 @@ function buildFoodReport(n) {
     if (d.partial) parts.push(`Day in progress. ${d.e === 1 ? 'One entry' : capFirst(numberWord(d.e)) + ' entries'} so far${d.p != null ? ', ' + d.p + ' g protein' : ''}.`);
     else if (d.leftOut) parts.push('Totals left out (see Points to discuss).');
     else if (d.p != null) parts.push(d === low ? `Lowest protein of the week at ${d.p} g.` : d === high ? `Highest protein at ${d.p} g.` : `Protein ${d.p} g.`);
+    if (d.adv && d.k != null && !d.partial && !d.leftOut) parts.push(`Energy ${fmtKcal(d.k)} kcal; advised ${fmtKcal(d.adv)}.`);
     if (d.fast) parts.push(fastText(d.fast) + '.');
     const names = foodNames(d.foods, 99); // every meal named, none left as "and 3 more items" (v236)
     parts.push(names ? names + '.' : 'No food logged.');
@@ -11522,6 +12105,7 @@ $('notes-weekly-undo').addEventListener('click', () => { state.notesAI = null; i
    frame, so Print there makes the PDF and opens the share sheet, which has Print in it (v121). */
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const REPORT_KINDS = {
+  custom: { data: () => state.customPdf, fit: async () => null, blob: async () => state.customPdf && state.customPdf.blob, html: () => '' }, // v537: New report, already a PDF
   notes: { data: () => state.notesPdf, fit: () => fittedReport(), blob: () => notesReportBlob(), html: (R) => reportModule.reportHtml(R) },
   food: { data: () => state.foodPdf, fit: () => fittedFoodReport(), blob: () => foodReportBlob(), html: (R) => reportModule.foodReportHtml(R) },
   meds: { data: () => state.medsPdf, fit: () => fittedMedsReport(), blob: () => medsReportBlob(), html: (R) => reportModule.medsReportHtml(R) },

@@ -1087,7 +1087,7 @@ async function memberOf(fs, uid) {
   const hid = rec && f(rec.fields, 'household');
   if (!hid) return { hid: null };
   const mem = await fs.get(hp(hid, 'members/' + uid));
-  return { hid, role: mem ? f(mem.fields, 'role') : null, name: mem ? f(mem.fields, 'name') : null, relation: mem ? (f(mem.fields, 'relation') || '') : '' };
+  return { hid, role: mem ? f(mem.fields, 'role') : null, name: mem ? f(mem.fields, 'name') : null, relation: mem ? (f(mem.fields, 'relation') || '') : '', sendReports: mem ? f(mem.fields, 'sendReports') !== false : false };
 }
 /* Several care circles on one sign-in (v467, Mark: Shelley in his circle and her mum's, one email, switching easily).
    users/{uid}.household stays the circle in use; users/{uid}.circles lists every circle the sign-in belongs to. Each circle's
@@ -1388,6 +1388,9 @@ async function handleSendReport(request, env) {
   const me = await memberOf(fs, who.uid);
   if (!me.hid || !me.role) return json({ error: 'unauthorised', message: 'This sign-in is not in a Daybook household.' }, 403);
   if (me.role !== 'family') return json({ error: 'unauthorised', message: 'Only a family member can send a report.' }, 403);
+  /* v537: the patient decides who else may send reports in their name (members/{uid}.sendReports false: not allowed). Members
+     from before v537 have no such field and keep sending; members who join from v537 start with it off. */
+  if (me.relation !== 'patient' && !me.sendReports) return json({ error: 'not-allowed', message: 'The patient has not switched on sending reports for you. They can do it under More, Care circle.' }, 403);
   if (!who.email || !EMAIL_RE.test(who.email)) return json({ error: 'no-email', message: 'This sign-in has no email address for replies to go to.' }, 400);
   // v292: a report goes out in this person's name with their address for replies, so the address must be proved theirs once.
   if (!who.emailVerified) return json({ error: 'unverified', message: 'Confirm your email address first: Daybook sends a link once, then reports can be sent.' }, 403);
@@ -1997,6 +2000,13 @@ async function handleMemberSee(request, env) {
   const mem = uid ? await fs.get(path) : null;
   if (!mem) return json({ error: 'not-found', message: 'That person is not in this care circle.' }, 404);
   const role = f(mem.fields, 'role');
+  /* v537: { uid, sendReports } switches sending reports on or off for a family member (never the patient: always on) */
+  if (typeof body.sendReports === 'boolean') {
+    if (role !== 'family') return json({ error: 'bad-request', message: 'Only a family member can send reports. A supporter never can.' }, 400);
+    if ((f(mem.fields, 'relation') || '') === 'patient') return json({ error: 'bad-request', message: 'The patient can always send their own reports.' }, 400);
+    await fs.mergePaths(path, { sendReports: { booleanValue: body.sendReports } }, ['sendReports']);
+    return json({ ok: true, sendReports: body.sendReports });
+  }
   if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'Family see everything. Only a supporter can be limited.' }, 400);
   const see = cleanSee(body.see);
   if (see && !see.length) return json({ error: 'bad-request', message: 'Tick at least one thing they can see, or remove them from the circle.' }, 400);
@@ -2028,7 +2038,7 @@ async function handleJoin(request, env) {
   if (!got) return json({ error: 'invite', message: 'That invite link has already been used.' }, 400);
   const invRole = f(inv.fields, 'role') || 'readonly';
   const invSee = invRole === 'readonly' ? cleanSee(seeOfFields(inv.fields)) : null;
-  await fs.set(hp(inv.hid, 'members/' + who.uid), { name: strVal(name), role: strVal(invRole), relation: strVal(f(inv.fields, 'relation') || ''), addedBy: strVal(f(inv.fields, 'createdBy') || 'invite'), addedAt: nowTs(), ...(invSee ? seeFieldsOf(invSee) : {}) });
+  await fs.set(hp(inv.hid, 'members/' + who.uid), { name: strVal(name), role: strVal(invRole), relation: strVal(f(inv.fields, 'relation') || ''), addedBy: strVal(f(inv.fields, 'createdBy') || 'invite'), addedAt: nowTs(), ...(invRole === 'family' && f(inv.fields, 'relation') !== 'patient' ? { sendReports: { booleanValue: false } } : {}), ...(invSee ? seeFieldsOf(invSee) : {}) });
   await tellInviter(env, fs, inv.hid, f(inv.fields, 'createdBy'), name, invRole).catch((e) => console.error('join: tell', e && e.message));
   await setCircles(fs, who.uid, [...circleList(urecJoin), inv.hid], inv.hid, name);
   await fs.remove('inviteCodes/' + code);
@@ -2100,7 +2110,7 @@ async function handleCircles(request, env) {
   if (circleList(arec).length >= CIRCLES_MAX) return json({ error: 'limit', message: askerName + ' is already in as many care circles as one sign-in can hold.' }, 400);
   const role = ['family', 'readonly', 'viewer'].includes(body.role) ? body.role : 'family';
   await fs.remove('askCodes/' + code);
-  await fs.set(hp(me.hid, 'members/' + asker), { name: strVal(askerName), role: strVal(role), relation: strVal('carer'), addedBy: strVal(who.uid), addedAt: nowTs() });
+  await fs.set(hp(me.hid, 'members/' + asker), { name: strVal(askerName), role: strVal(role), relation: strVal('carer'), addedBy: strVal(who.uid), addedAt: nowTs(), ...(role === 'family' ? { sendReports: { booleanValue: false } } : {}) }); // v537: off until the patient allows it
   const alist = circleList(arec);
   await setCircles(fs, asker, [...alist, me.hid], alist.length ? f(arec.fields, 'household') : me.hid, alist.length ? null : askerName);
   return json({ ok: true, name: askerName, role });
