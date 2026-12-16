@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '534';
+const APP_VERSION = '535';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -79,8 +79,10 @@ const GENERAL_MEDICINES = [
   { id: 'sumatriptan', name: 'Sumatriptan', dose: '1 tablet (50 mg)', how: 'At the start of a migraine, a second after 2 hours if it comes back', purpose: 'Migraine', kind: 'prn', minGapHours: 2, maxPerDay: 2, doseForm: 'tablet', doseCount: 1, strength: '50 mg' }
 ];
 
-const NOT_MEDICAL_ADVICE = 'Explanations from Daybook Assistant are written by AI and can be wrong. This is not medical advice: check anything that matters with your medical team.';
+const NOT_MEDICAL_ADVICE = 'Explanations from Daybook Assistant are written by AI and can be wrong. This is not medical advice: check anything that matters with a healthcare professional.';
 const OLD_NOT_MEDICAL_ADVICE = 'This explanation is for context only. It is not medical advice. Always check changes with the medical team.';
+/* v535 (Mark: healthcare professionals, never medical ones, in Daybook's words): the line saved with explanations before v535 */
+const V534_NOT_MEDICAL_ADVICE = 'Explanations from Daybook Assistant are written by AI and can be wrong. This is not medical advice: check anything that matters with your medical team.';
 
 /* Mood scale for the Chemo plan, 1 (rough) to 5 (great). */
 const MOODS = [
@@ -4995,7 +4997,7 @@ document.querySelectorAll('.qa').forEach((b) => b.addEventListener('click', () =
    the phone, and Mark's phone gets a push. What this phone has sent is kept in localStorage only; nothing is written to the household. */
 const FEEDBACK_EMAIL = 'support@mymedicaldaybook.co.uk';
 const FIRST_DAY_QUESTIONS = [
-  { key: 'who', q: 'Are you the patient, a carer, or in the circle?', kind: 'one', options: ['The patient', 'A carer', 'Family or friend', 'A nurse or clinician'] },
+  { key: 'who', q: 'Are you the patient, a carer, or in the circle?', kind: 'one', options: ['The patient', 'A carer', 'Family or friend', 'A healthcare professional'] },
   { key: 'conditions', q: 'Which condition or conditions is Daybook for?', kind: 'many', options: ['Cancer treatment', 'Crohn\'s or colitis', 'Something else'] },
   { key: 'setup', q: 'How easy was setting up?', kind: 'one', options: ['1, hard', '2', '3', '4', '5, easy'] },
   { key: 'home', q: 'Did you add Daybook to your Home Screen?', kind: 'one', options: ['Yes', 'No', 'Did not know how'] },
@@ -11059,7 +11061,7 @@ function buildTwoPage(n) {
   const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || '';
   return {
     title: 'Notes for the team',
-    subtitle: `A patient summary for the nursing and medical team.${conditionWords() ? ' ' + conditionWords().replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.') : ''} ${word} to ${rDayLong(t)}.`,
+    subtitle: `A patient summary for healthcare professionals.${conditionWords() ? ' ' + conditionWords().replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.') : ''} ${word} to ${rDayLong(t)}.`,
     patient, period, prepared: rDayYear(today),
     latest, tiles, meds, hospital, steady, sideFx: twoPageSideFx(entries, new Set(fxLog ? fxLog.used : [])), results: twoPageResults(entries), own: (() => { const t = ownTally(entries, from, to); return t.length ? t.map((x) => x.short).join('. ') + '.' : null; })(),
     flares: (() => { const l = flareSteroidLines(from, to); return l.length ? l.map((x) => x.short).join('. ') + '.' : null; })(),
@@ -19479,7 +19481,7 @@ async function docPdfBlob(d) {
   };
   if (d.kind === 'text' && (d.text || '').trim()) writeText(d.title || 'Document', d.text);
   // The disclaimer prints once, at the foot of the page, in its current words.
-  const explanation = ($('doc-explanation').value || d.explanation || '').split(NOT_MEDICAL_ADVICE).join('').split(OLD_NOT_MEDICAL_ADVICE).join('').trim();
+  const explanation = ($('doc-explanation').value || d.explanation || '').split(NOT_MEDICAL_ADVICE).join('').split(V534_NOT_MEDICAL_ADVICE).join('').split(OLD_NOT_MEDICAL_ADVICE).join('').trim();
   if (explanation) writeText('Plain English explanation', explanation, NOT_MEDICAL_ADVICE);
   if (first) throw new Error('nothing in this document to save yet');
   return pdf.output('blob');
