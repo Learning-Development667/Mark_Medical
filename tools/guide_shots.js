@@ -220,7 +220,7 @@ const QUALITY = 0.8;
   /* 6a. the other reports (v119, v156, v161) */
   begin('morereports', 'Pain, food and mood reports', 'A report for the pain team, the dietitian, and whoever helps with how you feel.', 'Each report is made for one reader, from what is already logged.');
   await tab('vitals');
-  await shot('Beside Notes for the team: Pain and pain relief for the pain team, the Food diary for the dietitian, Mood and wellbeing for a therapist or GP.', '#rep-pain');
+  await shot('Beside Notes for the team: Pain and pain relief for the pain team, the Food diary for the dietitian, Mood and wellbeing for a therapist or counsellor.', '#rep-pain');
   await page.click('#rep-pain'); await page.waitForSelector('#view-pain:not([hidden])'); await settle(1500);
   await shot('Pain and pain relief: two weeks to start, the check-in scores, the worst each day, key points from what you wrote, every dose of pain relief and when the top-ups were taken. Send, Preview and Save as PDF, as on every report.', '#pain-send');
   await tab('vitals'); await page.click('#rep-food'); await page.waitForSelector('#view-food:not([hidden])'); await settle(1500);

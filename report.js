@@ -835,7 +835,7 @@ export function foodReportHtml(F) {
 ${bar}
 <section class="page" id="page1">
   <div class="masthead" data-sec="Masthead">
-    <div><div class="titlerow"><h1>Food diary</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">What was eaten and drunk, summarised for the dietitian, nurse or doctor.</div></div>
+    <div><div class="titlerow"><h1>Food diary</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">What was eaten and drunk, summarised for the dietitian or another healthcare professional.</div></div>
     <div class="who"><strong>${esc(F.patient)}</strong>Logged: ${esc(F.logged)}<br>Prepared: ${esc(F.prepared)}</div>
   </div>
   <div class="banner" data-sec="Banner"><div class="when">${esc(F.banner.when1)}<br>${esc(F.banner.when2)}</div><div><b>${esc(F.banner.title)}</b>${esc(F.banner.text)}</div></div>
@@ -1281,7 +1281,7 @@ export function moodReportHtml(W) {
     const c = W.chart;
     const legend = `<div class="legend"><span>${SW('#1E7F86')}Mood (1 to 10), the day's average</span><span>${SW('#C2703D')}Worst pain (0 to 10)</span><span><i class="swb" style="background:#CFE4E6"></i>Hours asleep</span>${c.sessions.length ? '<span><i class="tri"></i>Treatment session</span>' : ''}${c.hospital.length ? '<span><i class="swb" style="background:#F8E1DE"></i>In hospital</span>' : ''}${c.low.length ? '<span><i class="ring"></i>Mood 4 or under</span>' : ''}</div>`;
     const first = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>Mood and wellbeing</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">How the period has felt, in scores and in ${esc(W.patient)}'s own words, for a therapist, counsellor or GP.</div></div><div class="who"><strong>${esc(W.patient)}</strong>Period: ${esc(W.period)}<br>Prepared: ${esc(W.prepared)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Mood and wellbeing</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">How the period has felt, in scores and in ${esc(W.patient)}'s own words, for a therapist, counsellor or another healthcare professional.</div></div><div class="who"><strong>${esc(W.patient)}</strong>Period: ${esc(W.period)}<br>Prepared: ${esc(W.prepared)}</div></div>`
         + `<div class="tiles mood">${W.tiles.map((t) => `<div class="tile ${esc(t.tone || '')}${t.avg ? ' has-avg' : ''}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div>${t.avg ? `<div class="avg">${esc(t.avg)}<em>average mood</em></div>` : ''}<div class="n">${esc(t.n)}</div>${t.q ? `<div class="tq"><b>${esc(W.patient ? W.patient + ' wrote' : 'Written')}${t.qFrom ? ` <i>(${esc(t.qFrom)})</i>` : ''}</b>“${esc(t.q)}”</div>` : ''}</div>`).join('')}</div>`
         + `<div class="c wide"><div class="h"><h3>Mood, with pain and sleep behind it</h3><span class="stat ${esc(c.tone || '')}">${esc(c.stat)}</span></div>${moodChart(c, W.days)}${legend}</div>`
       : `<div class="runner"><h2>Mood and wellbeing</h2><span>${esc(W.patient)} · ${esc(W.period)}</span></div>`;
@@ -1433,7 +1433,7 @@ export function painReportHtml(P) {
     const charts = (P.charts || []).map((c) => `<div class="c"><div class="h"><h3>${esc(c.title)}</h3><span class="stat ${esc(c.tone || '')}">${esc(c.stat)}</span></div>${renderChart(c, P.days)}${chartLegend(c)}</div>`).join('');
     const key = P.key ? `<div class="c key">${P.key}</div>` : '';
     const first = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>Pain and pain relief</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">Over the ${P.spanDays} days, ${esc(P.spanDates)}: pain scores from the morning and evening check-ins, key points from ${esc(P.patient)}'s own words, and the pain relief taken, for the pain nurse or team.</div></div><div class="who"><strong>${esc(P.patient)}</strong>Period: ${esc(P.period)}<br>Prepared: ${esc(P.prepared)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Pain and pain relief</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">Over the ${P.spanDays} days, ${esc(P.spanDates)}: pain scores from the morning and evening check-ins, key points from ${esc(P.patient)}'s own words, and the pain relief taken, for the pain team.</div></div><div class="who"><strong>${esc(P.patient)}</strong>Period: ${esc(P.period)}<br>Prepared: ${esc(P.prepared)}</div></div>`
         + `<div class="tiles pain">${P.tiles.map((t) => `<div class="tile ${esc(t.tone || '')}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div><div class="n">${esc(t.n)}</div>${t.q ? `<div class="tq"><b>${esc(W.patient ? W.patient + ' wrote' : 'Written')}${t.qFrom ? ` <i>(${esc(t.qFrom)})</i>` : ''}</b>“${esc(t.q)}”</div>` : ''}</div>`).join('')}</div>`
         + `<div class="cgrid pain">${charts}${key}</div>`
       : `<div class="runner"><h2>Pain and pain relief</h2><span>${esc(P.patient)} · ${esc(P.period)}</span></div>`;

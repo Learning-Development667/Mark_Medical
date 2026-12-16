@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '535';
+const APP_VERSION = '536';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -7029,7 +7029,7 @@ function openAdd(type, editEntry, preset) {
          and whichever this question already has */
       const fits = ([k]) => k === team || (k === 'oncology' ? packOn('cancer') : k === 'gastro' ? packOn('cancer') || packOn('ibd') : true);
       teamRow.replaceChildren(...QUESTION_TEAMS.filter(fits).map(([k, label]) => h('button', { class: 'preset' + (team === k ? ' is-active' : ''), type: 'button', 'aria-pressed': team === k ? 'true' : 'false', onclick: () => { team = k; drawTeams(); } }, label)));
-      teamHint.textContent = team === 'dietitian' ? 'Goes on the Food diary screen and report, for the dietitian, and stays there until it is marked as answered.' : team === 'wellbeing' ? 'Goes on the Mood and wellbeing screen and report, for a therapist, counsellor or GP, until marked as answered.' : team === 'pain' ? 'Goes on the Pain screen and report, for the pain nurse or team, and stays there until it is marked as answered.' : team === 'physio' ? 'Goes on the Exercise and physio report, for the physio or trainer, until it is marked as answered.' : team === 'gastro' && packOn('ibd') ? "Goes on the Crohn's and colitis report, for the IBD team, and stays there until it is marked as answered." : 'Goes to the top of Notes for the team, and stays there until it is marked as answered.';
+      teamHint.textContent = team === 'dietitian' ? 'Goes on the Food diary screen and report, for the dietitian, and stays there until it is marked as answered.' : team === 'wellbeing' ? 'Goes on the Mood and wellbeing screen and report, for a therapist, counsellor or another healthcare professional, until marked as answered.' : team === 'pain' ? 'Goes on the Pain screen and report, for the pain team, and stays there until it is marked as answered.' : team === 'physio' ? 'Goes on the Exercise and physio report, for the physio or trainer, until it is marked as answered.' : team === 'gastro' && packOn('ibd') ? "Goes on the Crohn's and colitis report, for the IBD team, and stays there until it is marked as answered." : 'Goes to the top of Notes for the team, and stays there until it is marked as answered.';
     };
     drawTeams();
     body.append(
@@ -10327,7 +10327,7 @@ $('notes-record').addEventListener('click', openAppointmentSheet);
 
 /* ---------- The two-page Notes for the team (since v117) ---------- */
 /* Mark's brief of 5 October 2026 and the approved design: two A4 pages a patient hands to the
-   nurse or doctor. report.js draws it (lazily imported); everything it shows is worked out here,
+   healthcare professional. report.js draws it (lazily imported); everything it shows is worked out here,
    from the readings, the questions and the notes, never typed in. Thresholds are the circle's limits (lim(), v525), by
    default Daybook's general guide figures (the same as the Summary): temperature 37.5 amber and 38.0 red, heart rate 100 and 120, blood
    pressure 140/90 amber and 160/100 red, oxygen 93 and 90, pain 5 amber and 7 red, nights under
@@ -15832,7 +15832,7 @@ async function medsReportBlob() {
   return res ? reportPdfBlob(res) : null;
 }
 /* My medicines (v449, Mark: his dentist asked what he was taking): one page of what is taken now, for a dentist, a
-   pharmacist, a new doctor or a hospital stay. Taken regularly and When needed from the list (medStatus Taking now, not the
+   pharmacist, any other healthcare professional or a hospital stay. Taken regularly and When needed from the list (medStatus Taking now, not the
    hospital's own), then treatment in hospital in the last four weeks (treatment sessions on the calendar and medicines
    logged as given in hospital) with the next session due. report.js medListHtml() draws it. */
 async function buildMedList() {
