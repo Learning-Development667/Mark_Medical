@@ -1891,7 +1891,7 @@ async function handleConsent(request, env) {
 
 /* POST /join { code, name? }: a sign-in with no household joins the one the invite is for */
 /* (v494) whoever sent an invite hears when it is used: a push to their own phones (Settings' private notifications keep the name off the lock screen) */
-const ROLE_WORDS = { family: 'family', readonly: 'read only', viewer: 'medicines and treatment only' };
+const ROLE_WORDS = { family: 'family', readonly: 'supporter', viewer: 'medicines and treatment only' };
 async function tellInviter(env, fs, hid, inviter, name, role) {
   if (!inviter || !env.VAPID_PRIVATE_KEY) return;
   const subs = (await fs.list(hp(hid, 'pushSubs'))).filter((s) => f(s.fields, 'uid') === inviter);
@@ -1948,7 +1948,7 @@ async function handleMemberSee(request, env) {
   const mem = uid ? await fs.get(path) : null;
   if (!mem) return json({ error: 'not-found', message: 'That person is not in this care circle.' }, 404);
   const role = f(mem.fields, 'role');
-  if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'Family see everything. Only someone who is read only can be limited.' }, 400);
+  if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'Family see everything. Only a supporter can be limited.' }, 400);
   const see = cleanSee(body.see);
   if (see && !see.length) return json({ error: 'bad-request', message: 'Tick at least one thing they can see, or remove them from the circle.' }, 400);
   if (see) await fs.mergePaths(path, { role: strVal('readonly'), ...seeFieldsOf(see) }, ['role', 'see', 'seeTypes', 'seeCols']);

@@ -1,10 +1,6 @@
 Thank you for testing Daybook. In this version:
 
-New
-- My recipes, from the Food tile: save a dish you cook with what goes in it for the whole pot and how many portions it makes, then log a portion of it next time (½, 1, 1½, 2 or any number). With food estimates on, Daybook works out one portion's share. Everyone in the care circle sees the same recipes.
-- Logging a home-made meal with what is in it? Tick Save as a recipe and say how many portions those amounts made, and it is in My recipes for next time.
-
 Improved
-- Drinks you have typed before now come up as you type, with the amount you had last time, and your three most recent sit first among the drink buttons. You can still change the amount.
+- Read only is now called Supporter: someone in your care circle who sees what you choose and never changes anything. Nothing about what they can see has changed.
 
 You are welcome to use Daybook for real. It is still in Beta, so keep your own copy of anything vital. Anything confusing or broken, tell us through Provide feedback under More, Help and what's new.

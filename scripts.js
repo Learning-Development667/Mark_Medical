@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '532';
+const APP_VERSION = '533';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -1589,7 +1589,7 @@ document.addEventListener('click', (ev) => {
 
 /* "Mark has invited you to join his care circle" from the patient, "Shelley has invited you to Mark's care circle" from a carer (v199) */
 function inviteWords(info, you) {
-  const access = info.role === 'family' ? '' : info.role === 'viewer' ? ' (medicines and treatment only)' : ' (read only)';
+  const access = info.role === 'family' ? '' : info.role === 'viewer' ? ' (medicines and treatment only)' : ' (supporter)';
   const whom = you || (info.name ? info.name + ' ' : '');
   const patient = info.patientName || info.householdName || '';
   if (info.fromRelation === 'patient' || (patient && info.from && patient.toLowerCase() === String(info.from).toLowerCase())) {
@@ -3245,7 +3245,7 @@ async function syncHouseholdCard() {
     const house = state.demo ? { exists: () => true, data: () => ({ owner: 'demo-patient', patientName: state.patientName || 'Sam' }) } : await getDoc(doc(db, 'households', state.household));
     const owner = house.exists() ? house.data().owner : '';
     const me = state.demo ? 'demo-patient' : state.user ? state.user.uid : '';
-    const roleWord = { family: 'family', readonly: 'read only', viewer: 'medicines and treatment only' };
+    const roleWord = { family: 'family', readonly: 'supporter', viewer: 'medicines and treatment only' };
     const fetched = state.demo ? demoCircle().map((m) => ({ ...m })) : (await getDocs(hcol('members'))).docs.map((d) => ({ uid: d.id, ...d.data() }));
     const rows = fetched.sort((a, b) => (a.relation === 'patient' ? -1 : b.relation === 'patient' ? 1 : 0) || (a.uid === owner ? -1 : b.uid === owner ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
     const patient = rows.find((m) => m.relation === 'patient');
@@ -3257,7 +3257,7 @@ async function syncHouseholdCard() {
     const canRun = state.demo || runsCircle(owner);
     $('settings-invite').hidden = !canRun;
     $('settings-invite-hint').textContent = canRun
-      ? 'An invite is a link that works once and expires in a week. Family can add and change everything; read only sees everything and changes nothing; medicines and treatment only sees just that. Only the patient, and whoever set the circle up, can invite or remove people.'
+      ? 'An invite is a link that works once and expires in a week. Family can add and change everything; a supporter sees what you choose and changes nothing; medicines and treatment only sees just that. Only the patient, and whoever set the circle up, can invite or remove people.'
       : patient && patient.uid === owner ? 'Only ' + (patientName || 'the patient') + ' can invite or remove people now.' // v380: after a hand-over
       : 'Only ' + (patientName || 'the patient') + ', and whoever set the circle up, can invite or remove people.';
     const hand = $('settings-handover');
@@ -3341,7 +3341,7 @@ function noticeJoiners(rows, me) {
   const now = rows.map((m) => m.uid);
   try { localStorage.setItem(key, JSON.stringify(now)); } catch (e) { /* nothing kept */ }
   if (!Array.isArray(seen)) return; // the first look: nothing to compare with
-  rows.filter((m) => !seen.includes(m.uid) && m.uid !== me).slice(0, 2).forEach((m, i) => setTimeout(() => toast((m.name || 'Someone') + ' has joined your care circle (' + (seeWords(m) || ({ family: 'family', readonly: 'read only' })[m.role] || m.role) + ').', { label: 'OK', onClick() {} }), 400 + i * 4500));
+  rows.filter((m) => !seen.includes(m.uid) && m.uid !== me).slice(0, 2).forEach((m, i) => setTimeout(() => toast((m.name || 'Someone') + ' has joined your care circle (' + (seeWords(m) || ({ family: 'family', readonly: 'supporter' })[m.role] || m.role) + ').', { label: 'OK', onClick() {} }), 400 + i * 4500));
 }
 /* Your records (v295, ROADMAP action 8): Download all the records (any member who can read them all: family and read only), and
    Delete. The patient, or whoever set the circle up, can delete the whole circle; anyone else can leave and delete their own
@@ -3571,12 +3571,12 @@ function openInviteSheet(opts = {}) {
   const roleHint = h('p', { class: 'hint' });
   /* (v494) Read only and Medicines and treatment only both make a read-only member, with the groups ticked below; the second
      just starts with Medicines, Treatment and Readings */
-  const ROLE_HINTS = { family: 'Can add, change and delete everything.', readonly: 'Sees what you tick below and changes nothing.', viewer: 'Read only, with just medicines, treatment and readings ticked. Change the ticks if you like.' };
+  const ROLE_HINTS = { family: 'Can add, change and delete everything.', readonly: 'Sees what you choose below and changes nothing.', viewer: 'A supporter with just medicines, treatment and readings ticked. Change the ticks if you like.' };
   const ticks = seeTicks(null);
   const seeBox = h('div', { class: 'see-box' }, h('p', { class: 'fieldlabel see-h', text: 'What they can see' }), ticks.el,
     h('p', { class: 'hint', text: 'Reports and Trends show them only what is ticked. You can change this at any time.' }));
   const drawRole = () => {
-    roleRow.replaceChildren(chip('Family', role === 'family', () => { role = 'family'; drawRole(); }), chip('Read only', role === 'readonly', () => { role = 'readonly'; ticks.set(null); drawRole(); }), chip('Medicines and treatment only', role === 'viewer', () => { role = 'viewer'; ticks.set(['medicines', 'treatment', 'readings']); drawRole(); }));
+    roleRow.replaceChildren(chip('Family', role === 'family', () => { role = 'family'; drawRole(); }), chip('Supporter', role === 'readonly', () => { role = 'readonly'; ticks.set(null); drawRole(); }), chip('Medicines and treatment only', role === 'viewer', () => { role = 'viewer'; ticks.set(['medicines', 'treatment', 'readings']); drawRole(); }));
     roleHint.textContent = ROLE_HINTS[role];
     seeBox.hidden = role === 'family';
   };
@@ -3630,11 +3630,11 @@ function seeWords(m) {
   if (m.role === 'viewer') return 'medicines and treatment only';
   if (m.role !== 'readonly') return '';
   const see = Array.isArray(m.see) ? m.see : null;
-  if (!see) return 'read only, sees everything';
+  if (!see) return 'supporter, sees everything';
   /* the group names hold "and" themselves (Food and drink), so a plain list reads clearest */
   const off = SEE_GROUPS.filter(([k]) => !see.includes(k)).map(([, l]) => l.toLowerCase());
   const on = SEE_GROUPS.filter(([k]) => see.includes(k)).map(([, l]) => l.toLowerCase());
-  return off.length <= 4 ? 'read only, not shown: ' + off.join(', ') : 'read only, shown: ' + on.join(', ');
+  return off.length <= 4 ? 'supporter, not shown: ' + off.join(', ') : 'supporter, shown: ' + on.join(', ');
 }
 /* Change what someone sees (v494): the patient, or whoever set the circle up, for a read-only member */
 function openSeeSheet(m) {
@@ -4991,6 +4991,9 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-16', items: [
+    { tag: 'improved', asked: true, text: 'Read only is now called Supporter: someone in your care circle who sees what you choose and never changes anything. Nothing about what they can see has changed.' }
+  ] },
   { id: '2026-12-15', items: [
     { tag: 'new', asked: true, text: 'My recipes, from the Food tile: save a dish you cook with what goes in it for the whole pot and how many portions it makes, then log a portion of it next time (½, 1, 1½, 2 or any number). With food estimates on, Daybook works out one portion\'s share. Everyone in the care circle sees the same recipes.' },
     { tag: 'new', asked: true, text: 'Logging a home-made meal with what is in it? Tick Save as a recipe and say how many portions those amounts made, and it is in My recipes for next time.' },
@@ -5029,7 +5032,7 @@ const WHATS_NEW = [
     { tag: 'fixed', text: 'Editing your vitals now shows the temperature saved with them, and editing a temperature shows the vitals, so you can change either. Empty the temperature box to remove a temperature logged by mistake.' }
   ] },
   { id: '2026-12-03', items: [
-    { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as read only, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
+    { tag: 'new', text: 'Choose what each person in your care circle sees. When you invite someone as a supporter, tick what they can see, leaving out Wellbeing or Food and drink, say. Change it any time from your care circle.' },
     { tag: 'new', text: 'Your care circle shows invites not used yet: send the link again, cancel it, or invite again if it ran out. You are told when someone joins.' },
     { tag: 'improved', text: 'The check-ins follow your tiles. Hide a tile on Today, Pain or Sleep, say, and the morning and evening check-ins stop asking about it. Choose tiles is on Today and in Settings.' },
     { tag: 'improved', text: 'Notes for the team no longer says Steady. It says Within the fixed lines and names what had nothing past them, and the weight chart gives the change itself, up or down so many kg.' },
@@ -8335,7 +8338,7 @@ function deviceWord(ua) {
   if (/Windows/.test(ua)) return 'Windows';
   return ua ? 'Other' : '';
 }
-const FB_ROLE_WORDS = { family: 'family', readonly: 'read only', viewer: 'medicines and treatment only' };
+const FB_ROLE_WORDS = { family: 'family', readonly: 'supporter', viewer: 'medicines and treatment only' };
 function feedbackItem(it, isNew) {
   const at = it.at ? new Date(it.at) : null;
   const when = at ? at.toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + at.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '';
