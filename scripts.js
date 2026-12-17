@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '537';
+const APP_VERSION = '538';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -465,12 +465,14 @@ function openSheet(title, body, onClose) {
   state.sheetOnClose = onClose || null;
   state.sheetGuard = null; // a sheet may set one to stop the X, the backdrop or Escape throwing away something not saved (v259)
   /* A dialog for everyone (WCAG 2.4.3): the page behind is inert while it is open, focus moves
-     into it, and goes back to whatever opened it when it closes. On phones focus lands on the
-     title rather than the first field, so the keyboard does not pop up uninvited. */
+     into it, and goes back to whatever opened it when it closes. On phones and tablets focus lands on the
+     title rather than the first field, so the keyboard does not pop up uninvited and the sheet opens at its top (v538,
+     Mark on an iPad: the check-in opened half way down at the rough morning's note box, with the keyboard up). Only a
+     computer with a mouse or trackpad and a real keyboard starts in the first field. */
   state.sheetOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   for (const el of document.querySelectorAll('.skip-link, .topbar, #main, #tabs')) el.inert = true;
   const first = b.querySelector('input:not([type=hidden]), textarea');
-  if (first && first.type !== 'file' && window.matchMedia('(min-width: 700px)').matches) first.focus({ preventScroll: true });
+  if (first && first.type !== 'file' && !body.dataset.focusTitle && window.matchMedia('(min-width: 700px) and (hover: hover) and (pointer: fine)').matches) first.focus({ preventScroll: true });
   else $('sheet-title').focus({ preventScroll: true });
   /* every sheet opens at its top (v287): Safari kept the last sheet's scroll position, so a new one could open part way down */
   const panel = document.querySelector('#sheet .sheet-panel');
@@ -5098,6 +5100,9 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-17', items: [
+    { tag: 'fixed', asked: true, text: 'On an iPad, a morning or evening check-in now opens at the top, with Having a rough morning first, instead of half way down with the keyboard up. Other forms on an iPad open the same way.' }
+  ] },
   { id: '2026-12-16', items: [
     { tag: 'new', asked: true, text: 'New report, under Reports: choose what goes in (medicines, symptoms, pain, the calendar, your notes and more), the dates (the last 7 or 30 days, since your last appointment, or your own) and who it is for, then preview it before it goes. Save your choices as a template for one tap next time. There is a ready-made short summary for your GP too.' },
     { tag: 'new', asked: true, text: 'Advised calorie intake, in Settings under Food: if your dietitian or care team has given you a daily figure, type it in with who advised it. It shows beside what you have eaten each day and goes on the Food diary report. Daybook never works one out for you, and it is off unless you switch it on.' },
@@ -14035,6 +14040,7 @@ function openCheckin(slot, initialDay) {
   render();
   body.dataset.draft = slot + ':' + day;
   body.dataset.reopen = 'checkin:' + slot + ':' + day;
+  body.dataset.focusTitle = '1'; // a check-in always starts at its top, never in a note box (v538)
   /* closing by any route (X, backdrop, Escape) writes what is on the step first, so the last words are kept too */
   const hasAnswers = () => Object.keys(answers).some((k) => { const v = answers[k]; if (k === 'sleepHours' && sleepFrom) return false; return v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some((x) => x != null)); });
   openSheet(checkinTitle(slot), body, () => { clearTimeout(keepTimer); if (!finished) { if (capture) capture(); if (hasAnswers()) keep(); } });
@@ -14208,6 +14214,7 @@ function openWeekCheck(initialDay, slot = weekSlot()) {
   body.append(save, h('button', { class: 'btn-link wiz-cancel', type: 'button', onclick: closeSheet }, finished ? 'Cancel' : 'Close, carry on later'));
   body.dataset.draft = slot + ':' + from;
   body.dataset.reopen = 'checkin:' + slot + ':' + day;
+  body.dataset.focusTitle = '1'; // a check-in always starts at its top, never in a note box (v538)
   openSheet(carer ? 'Your week, as you see it' : 'Your week', body, () => keep(true));
 }
 /* The row on Today (v166): from Friday to Sunday for the week on screen (Mark: the week ends Sunday and the option comes up
