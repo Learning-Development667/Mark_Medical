@@ -98,8 +98,16 @@ if (cur) {
   const ba = (cb.json && cb.json.data && cb.json.data.attributes) || null;
   if (ba) say(`  build ${ba.version}: ${ba.processingState}${ba.expired ? ', EXPIRED' : ''}, encryption answer ${ba.usesNonExemptEncryption === null || ba.usesNonExemptEncryption === undefined ? 'NOT SET' : ba.usesNonExemptEncryption}, minimum iOS ${ba.minOsVersion || '-'}`);
 }
-const terr = await asc('GET', `/apps/${appId}/availableTerritories?limit=200`);
-say('  territories: ' + (terr.ok ? ((terr.json && terr.json.data) || []).map((t) => t.id).join(', ') || 'NONE' : 'could not read ' + terr.status));
+const av = await asc('GET', `/apps/${appId}/appAvailabilityV2`);
+const avId = av.json && av.json.data && av.json.data.id;
+if (!avId) say('  territories: could not read ' + av.status + ' ' + av.errors.join('; '));
+else {
+  const avA = av.json.data.attributes || {};
+  const ta = await fetch('https://api.appstoreconnect.apple.com/v2/appAvailabilities/' + avId + '/territoryAvailabilities?limit=200&include=territory', { headers: { Authorization: 'Bearer ' + token() } }).then((r) => r.json()).catch(() => null);
+  const rows = (ta && ta.data) || [];
+  const on = rows.filter((t) => t.attributes.available).map((t) => (t.relationships && t.relationships.territory && t.relationships.territory.data ? t.relationships.territory.data.id : '?'));
+  say(`  territories: on sale in ${on.length} of ${rows.length}: ${on.join(', ') || 'none'}; new countries automatically ${avA.availableInNewTerritories}`);
+}
 
 say('== Newest builds');
 const bl = await asc('GET', `/builds?filter[app]=${appId}&sort=-uploadedDate&limit=12&include=buildBetaDetail`);
