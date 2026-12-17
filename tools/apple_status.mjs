@@ -51,6 +51,56 @@ for (const s of subList) {
 }
 if (!subList.length && subs.ok) say('  none');
 
+say('== Review submission items');
+for (const sb of subList.slice(0, 3)) {
+  const it = await asc('GET', `/reviewSubmissions/${sb.id}/items?limit=20`);
+  if (!it.ok) { say('  could not read:', it.status, it.errors.join('; ')); continue; }
+  const items = (it.json && it.json.data) || [];
+  say(`  ${sb.attributes.state}: ${items.length} item(s): ${items.map((x) => x.attributes.state).join(', ') || 'none'}`);
+}
+
+// What App Review sees: set or not set, counts and states only. Never a value (contact, demo sign-in, notes).
+const set = (x) => (x === null || x === undefined || x === '' ? 'NOT SET' : 'set');
+say('== Ready for review (yes or no only)');
+const ap = (app.json.data[0] || {}).attributes || {};
+say(`  app: primary locale ${ap.primaryLocale || '-'}, content rights ${ap.contentRightsDeclaration || 'NOT SET'}, made for kids ${ap.isOrEverWasMadeForKids}`);
+const infos = await asc('GET', `/apps/${appId}/appInfos?limit=5&include=primaryCategory,secondaryCategory`);
+for (const inf of (infos.json && infos.json.data) || []) {
+  const a = inf.attributes, rel = inf.relationships || {};
+  const cat = (k) => (rel[k] && rel[k].data ? rel[k].data.id : 'none');
+  say(`  app info: ${a.appStoreState || a.state || '-'}, age rating ${a.appStoreAgeRating || 'NOT SET'}, category ${cat('primaryCategory')}, second ${cat('secondaryCategory')}`);
+  const ar = await asc('GET', `/appInfos/${inf.id}/ageRatingDeclaration`);
+  const arA = (ar.json && ar.json.data && ar.json.data.attributes) || {};
+  const blank = Object.keys(arA).filter((k) => arA[k] === null);
+  say(`  age rating answers: ${ar.ok ? Object.keys(arA).length + ' questions, ' + (blank.length ? blank.length + ' unanswered (' + blank.join(', ') + ')' : 'all answered') : 'could not read ' + ar.status}`);
+  const il = await asc('GET', `/appInfos/${inf.id}/appInfoLocalizations?limit=10`);
+  for (const l of (il.json && il.json.data) || []) {
+    const a2 = l.attributes;
+    say(`  app info ${a2.locale}: name ${set(a2.name)}, subtitle ${set(a2.subtitle)}, privacy policy link ${set(a2.privacyPolicyUrl)}`);
+  }
+}
+const cur = ((vers.json && vers.json.data) || []).find((v) => v.attributes.appStoreState !== 'READY_FOR_SALE') || ((vers.json && vers.json.data) || [])[0];
+if (cur) {
+  const ca = cur.attributes;
+  say(`  version ${ca.versionString}: copyright ${set(ca.copyright)}, earliest release ${ca.earliestReleaseDate || 'none'}, downloadable ${ca.downloadable}`);
+  const rd = await asc('GET', `/appStoreVersions/${cur.id}/appStoreReviewDetail`);
+  const r = (rd.json && rd.json.data && rd.json.data.attributes) || null;
+  if (!r) say('  review details: ' + (rd.ok ? 'NONE' : 'could not read ' + rd.status + ' ' + rd.errors.join('; ')));
+  else say(`  review details: contact name ${set(r.contactFirstName)}/${set(r.contactLastName)}, phone ${set(r.contactPhone)}, email ${set(r.contactEmail)}, sign-in needed ${r.demoAccountRequired}, sign-in ${set(r.demoAccountName)}, password ${set(r.demoAccountPassword)}, notes ${r.notes ? r.notes.length + ' characters' : 'NONE'}`);
+  const vl = await asc('GET', `/appStoreVersions/${cur.id}/appStoreVersionLocalizations?limit=10`);
+  for (const l of (vl.json && vl.json.data) || []) {
+    const a3 = l.attributes;
+    const ss = await asc('GET', `/appStoreVersionLocalizations/${l.id}/appScreenshotSets?limit=20&include=appScreenshots`);
+    const sets = ((ss.json && ss.json.data) || []).map((x) => `${x.attributes.screenshotDisplayType} ${(x.relationships && x.relationships.appScreenshots && x.relationships.appScreenshots.data || []).length}`);
+    say(`  ${a3.locale}: description ${set(a3.description)}, keywords ${set(a3.keywords)}, support link ${set(a3.supportUrl)}, what's new ${set(a3.whatsNew)}, screenshots ${sets.join(', ') || 'NONE'}`);
+  }
+  const cb = await asc('GET', `/appStoreVersions/${cur.id}/build`);
+  const ba = (cb.json && cb.json.data && cb.json.data.attributes) || null;
+  if (ba) say(`  build ${ba.version}: ${ba.processingState}${ba.expired ? ', EXPIRED' : ''}, encryption answer ${ba.usesNonExemptEncryption === null || ba.usesNonExemptEncryption === undefined ? 'NOT SET' : ba.usesNonExemptEncryption}, minimum iOS ${ba.minOsVersion || '-'}`);
+}
+const terr = await asc('GET', `/apps/${appId}/availableTerritories?limit=200`);
+say('  territories: ' + (terr.ok ? ((terr.json && terr.json.data) || []).map((t) => t.id).join(', ') || 'NONE' : 'could not read ' + terr.status));
+
 say('== Newest builds');
 const bl = await asc('GET', `/builds?filter[app]=${appId}&sort=-uploadedDate&limit=12&include=buildBetaDetail`);
 if (!bl.ok) say('  could not read:', bl.status, bl.errors.join('; '));
