@@ -60,9 +60,26 @@ console.log('What to Test: ' + (wt.ok ? 'set' : 'not set (' + wt.status + ' ' + 
 const groups = await asc('GET', `/betaGroups?filter[app]=${appId}&limit=50`);
 const group = ((groups.json && groups.json.data) || []).find((g) => g.attributes.name === GROUP);
 if (!group) { console.error('Group not found: ' + GROUP); process.exit(1); }
-const add = await asc('POST', `/betaGroups/${group.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] });
+/* v539: Apple can call a build processed hours before its TestFlight record exists; until then adding it to a group answers
+   404 "no resource of type builds" (builds 50, 51, 57 and 58). Build 57 went in once its external state read
+   READY_FOR_BETA_SUBMISSION. So wait for that state (up to 40 minutes), then try the add, again on a 404 for 10 more. */
+let ext = null;
+for (let i = 0; i < 40; i++) {
+  const d = await asc('GET', `/builds/${build.id}/buildBetaDetail`);
+  ext = d.json && d.json.data && d.json.data.attributes && d.json.data.attributes.externalBuildState;
+  if (ext) break;
+  if (i % 5 === 0) console.log('Build ' + BUILD + ': TestFlight record not there yet, waiting');
+  await sleep(60000);
+}
+console.log('Build ' + BUILD + ' TestFlight state: ' + (ext || 'still none'));
+let add = null;
+for (let i = 0; i < 6; i++) {
+  add = await asc('POST', `/betaGroups/${group.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] });
+  if (add.ok || add.status !== 404) break;
+  await sleep(120000);
+}
 console.log('Added to ' + GROUP + ': ' + (add.ok ? 'yes' : 'no (' + add.status + ' ' + add.codes + ')'));
-if (!add.ok) process.exit(1);
+if (!add.ok) { console.error('Run the Apple status workflow later with this build number to add it (Apple had not finished setting it up).'); process.exit(1); }
 
 /* Beta review: a build already reviewed or not needing it answers with a conflict, which is fine */
 const sub = await asc('POST', '/betaAppReviewSubmissions', { data: { type: 'betaAppReviewSubmissions', relationships: { build: { data: { type: 'builds', id: build.id } } } } });
