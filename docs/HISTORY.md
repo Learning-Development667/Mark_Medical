@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v539: For the GP opens the summary straight away (17 December 2026)
+Mark: "When I click on gp report it takes me to make new report." The built-in For the GP row (v537) opened New report at its Who is it for step, to ask once and save a "My GP" template. Now `runTemplate()` opens it at `make`: the GP summary since the last appointment, titled For the GP, made out to the first contact in Who to contact whose role or name reads as a GP (`guessRole()`). With no GP saved, the preview's main button is **Send it to someone** (`previewNewReport(..., pickWho)`), which goes to Who is it for, then the optional name (My GP), then the pages again with Send to that person. Checked in the cancer preview (no GP: Send it to someone, then the steps, then My GP saved) and the general preview (Send to GP surgery straight into the send sheet), 390 light and 320 dark, axe clean. Guide: the two GP steps retaken.
+
 ### v538: check-ins open at the top on an iPad (17 December 2026)
 Mark, on an iPad: the morning check-in opened half way down with the keyboard up, so he could not see Having a rough morning or the check-in itself. Cause: `openSheet()` put focus in a sheet's first text box on any screen 700px or wider, so on an iPad the rough morning's note box (first since v534) took focus, the keyboard came up and Safari scrolled to it. Now the first field is focused only on a computer (`(min-width: 700px) and (hover: hover) and (pointer: fine)`); phones and tablets start at the title, as phones always did. Check-in sheets (`body.dataset.focusTitle`) start at the title on every device. Checked in Chromium as an iPad Pro 11 (both ways round), an iPhone 14 and a 1280 desktop: the check-in opens at the top with the title focused; Add a note still starts in its box on a computer.
 

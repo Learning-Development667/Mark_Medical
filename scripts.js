@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '538';
+const APP_VERSION = '539';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5101,6 +5101,7 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-17', items: [
+    { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
     { tag: 'fixed', asked: true, text: 'On an iPad, a morning or evening check-in now opens at the top, with Having a rough morning first, instead of half way down with the keyboard up. Other forms on an iPad open the same way.' }
   ] },
   { id: '2026-12-16', items: [
@@ -10505,11 +10506,17 @@ function renderReportTemplates() {
   box.replaceChildren(...[NR_GP, ...reportTemplates()].map((t) => h('button', { class: 'checkin-row menu-row', type: 'button', 'data-template': t.id, onclick: () => runTemplate(t) },
     h('span', { class: 'checkin-main' }, h('span', { class: 'checkin-title', text: t.name }), h('span', { class: 'checkin-sub', text: templateWords(t) })), icon('chevron'))));
 }
-/* one tap: a saved template goes straight to its preview; the GP preset first asks who it is for, once, and is then saved */
+/* one tap: a template goes straight to its pages. The GP preset (v539, Mark: "When I click on gp report it takes me to make
+   new report") opens the summary at once, made out to the GP saved in Who to contact if there is one; with none, the pages
+   carry a Send it to someone button that asks who, once. */
 function runTemplate(t) {
   const spec = { ...t, sections: t.sections.filter((k) => nrSections().some(([x]) => x === k)) };
-  if (t.builtIn) { delete spec.id; delete spec.builtIn; spec.name = 'My GP'; openNewReport(spec, 'who'); return; }
-  openNewReport(spec, 'make');
+  if (t.builtIn) {
+    delete spec.id; delete spec.builtIn; spec.name = '';
+    const gp = sendableContacts().find((c) => guessRole(c) === 'GP');
+    spec.contact = gp ? gp.email : '';
+  }
+  openNewReport(spec, 'make', t.name);
 }
 function guessRole(c) {
   const t = String((c && (c.role + ' ' + c.label)) || '').toLowerCase();
@@ -10525,7 +10532,7 @@ function guessRole(c) {
   if (/nurse|macmillan|ward|advice line/.test(t)) return 'Specialist or Macmillan nurse';
   return '';
 }
-function openNewReport(start, step) {
+function openNewReport(start, step, title) {
   const spec = { sections: nrSections().map(([k]) => k), range: lastAppointmentDay() ? 'appt' : '30', detail: 'summary', contact: '', role: '', name: '', ...(start || {}) };
   const body = h('div', { class: 'nr' });
   const radio = (name, value, label, sub, on, onpick) => {
@@ -10656,19 +10663,21 @@ function openNewReport(start, step) {
       catch (e) { console.error(e); if (body.isConnected) body.replaceChildren(h('p', { class: 'hint hint-warn', text: 'Could not make the report (' + errText(e) + ').' }), nav(() => show('what'), closeSheet, 'Close')); return; }
       if (!body.isConnected) return;
       state.customPdf = { ...made, from, to, spec: { ...spec } };
-      await previewNewReport(body, spec, () => show('what'));
+      await previewNewReport(body, spec, () => show('what'), () => show('who'));
     }
   };
   const show = (k) => { steps[k](); const first = body.querySelector('input:checked, input, select, button'); if (first && k !== 'make') first.focus(); };
-  openSheet(spec.name && spec.id ? spec.name : 'New report', body);
+  openSheet(title || (spec.name && spec.id ? spec.name : 'New report'), body);
   show(step || 'what');
 }
 /* the PDF itself, page by page, so what is looked at is exactly what is sent */
-async function previewNewReport(body, spec, change) {
+async function previewNewReport(body, spec, change, pickWho) {
   const n = state.customPdf, c = nrContact(spec);
   const pages = h('div', { class: 'nr-pages', role: 'group', 'aria-label': n.title + ', the pages' });
   const say = h('p', { class: 'hint', role: 'status' });
-  const send = c && canSendReports() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'nr-send', onclick: () => openSendSheet('custom', c, { sections: spec.sections, role: spec.role, detail: spec.detail, ...(spec.name ? { template: spec.name } : {}) }) }, icon('send'), 'Send to ' + c.label) : null;
+  const send = !canSendReports() ? null
+    : c ? h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'nr-send', onclick: () => openSendSheet('custom', c, { sections: spec.sections, role: spec.role, detail: spec.detail, ...(spec.name ? { template: spec.name } : {}) }) }, icon('send'), 'Send to ' + c.label)
+    : !spec.none && pickWho ? h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'nr-send', onclick: pickWho }, icon('send'), 'Send it to someone') : null;
   const save = h('button', { class: 'btn btn-tint tint-warm', type: 'button', id: 'nr-save' }, icon('download'), 'Save as PDF');
   save.addEventListener('click', () => savePdf(n.filename, n.title, async () => n.blob));
   const print = h('button', { class: 'btn btn-tint tint-green', type: 'button', id: 'nr-print' }, icon('print'), 'Print');

@@ -1,5 +1,5 @@
 {
- "made": "2026-12-16",
+ "made": "2026-12-17",
  "width": 390,
  "height": 844,
  "topics": [
@@ -703,15 +703,15 @@
     },
     {
      "file": "morereports-7.webp",
-     "caption": "For the GP is ready made: a short summary since the last appointment. Choose who it is for, and give it a name to keep it for one tap next time.",
+     "caption": "For the GP is ready made: one tap and the short summary since the last appointment is there to look at, print, save or send.",
      "tap": {
       "x": 0.5,
-      "y": 0.858
+      "y": 0.222
      }
     },
     {
      "file": "morereports-8.webp",
-     "caption": "The pages, before anything goes. Send asks you to confirm who it is going to, and Sent reports, under Your own records, lists every one sent.",
+     "caption": "Send goes to the GP in Who to contact, or asks who it is for. It always asks you to confirm before it goes, and Sent reports lists every one sent.",
      "tap": {
       "x": 0.5,
       "y": 0.435

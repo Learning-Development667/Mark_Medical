@@ -233,13 +233,9 @@ const QUALITY = 0.8;
   await page.click('#rep-new'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await shot('Everything is ticked to start. Untick what they do not need: only what is ticked goes in. Then the dates, who it is for, and a name to keep it as a template.', '#nr-next');
   await closeSheet();
-  await page.click('#rep-templates [data-template="gp"]'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
-  await page.click('#nr-who .nr-opt >> nth=0'); await settle(300);
-  await shot('For the GP is ready made: a short summary since the last appointment. Choose who it is for, and give it a name to keep it for one tap next time.', '#nr-next');
-  await page.click('#nr-next'); await page.waitForSelector('#nr-name'); await page.fill('#nr-name', ''); await settle(300);
-  await page.click('#nr-next');
-  await page.waitForSelector('.nr-page', { timeout: 90000 }); await settle(1500);
-  await shot('The pages, before anything goes. Send asks you to confirm who it is going to, and Sent reports, under Your own records, lists every one sent.', '#nr-send');
+  await page.click('#rep-templates [data-template="gp"]'); await page.waitForSelector('.nr-page', { timeout: 90000 }); await settle(1500);
+  await shot('For the GP is ready made: one tap and the short summary since the last appointment is there to look at, print, save or send.', '.nr-what');
+  await shot('Send goes to the GP in Who to contact, or asks who it is for. It always asks you to confirm before it goes, and Sent reports lists every one sent.', '#nr-send');
   await closeSheet();
 
   /* 7. contacts and the set-up */
