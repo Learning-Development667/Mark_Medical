@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### latest.json held at 515 for iPhone while Apple reviews 1.0 (17 December 2026)
+The pre-launch check ("Daybook pre-launch check: December 2026", a Claude Doc) found the iPhone update banner ("Tap to update in TestFlight", `itms-beta://`) showing to Apple's reviewer: build 50 under review is v515 and `latest.json` said 539. Apple rejects store builds that point to a beta. At Mark's word `ios` is 515 until the App Store approves 1.0; then set it back to the newest iPhone build. Before the next store build, the banner must point App Store users to the App Store.
+
 ### Apple status, and why TestFlight's group step failed (17 December 2026, at v539)
 Mark: "Look into the error", then "we also need to check why we haven't heard anything from Apple and the app going live". A new read-only **Apple status** workflow (`apple-status.yml`, `tools/apple_status.mjs`) prints the App Store version and its review state, Apple's review submissions, the newest builds' TestFlight states (internal, external, beta review) and the Circle Testers group; with a build number it tries that build's group step again and prints Apple's full reason. States, dates and build numbers only.
 - **App Store:** iOS 1.0 (build 50) has been **Waiting for Review since 8 December 17:26 UTC**, nine days, never picked up. No email from Apple about it in Mark's inbox (TestFlight emails arrive; App Store status emails depend on App Store Connect's per-user notifications).
