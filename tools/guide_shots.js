@@ -80,7 +80,7 @@ const QUALITY = 0.8;
   await refresh();
   await shot('Twice a day, a morning check-in and an evening one. Tap the row when it says Due now.', '#checkin-morning');
   await page.click('#checkin-morning'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
-  await shot('A rough morning? One button saves just that, with a few words if you like. It goes on Notes for the team, and nobody is sent a notification.', '#rough-save');
+  await shot('A rough morning? One button at the top saves just that. It goes on Notes for the team, and nobody is sent a notification.', '#rough-save');
   await slider('#sheet-body input[type="range"]', 7);
   await page.fill('#night-bed', '23:10'); await page.fill('#night-woke', '06:50'); await settle(200);
   await shot('One question a screen. Slide to the score, then when you went to bed and woke up: Daybook works out the hours. With Apple Health connected, the night fills itself in.', '#night-woke');

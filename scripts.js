@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '540';
+const APP_VERSION = '541';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5175,6 +5175,7 @@ const WHATS_NEW = [
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
     { tag: 'new', text: 'Daybook Assistant now asks once before it sends anything, and says what goes and where. You can stop it again under More, Your records.' },
+    { tag: 'improved', asked: true, text: 'Having a rough morning or evening? The check-in now shows just the one button at the top, so the first question is in view under it.' },
     { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' }
   ] },
   { id: '2026-12-17', items: [
@@ -13890,25 +13891,22 @@ function openCheckin(slot, initialDay) {
          words are there if wanted, never needed. It counts as done. */
       if (step === 0 && !existing && !state.readOnly && (slot === 'morning' || slot === 'evening')) {
         const w = slot === 'morning' ? 'morning' : 'evening';
-        const roughTa = h('textarea', { rows: '2', id: 'rough-note', 'aria-label': 'A few words about it, optional', placeholder: '' });
-        roughTa.value = answers.roughNote || '';
-        roughTa.addEventListener('input', () => { answers.roughNote = roughTa.value; });
         const roughBtn = h('button', { class: 'btn btn-secondary btn-block rough-btn', type: 'button', id: 'rough-save' }, 'Rough ' + w + ', save just that');
-        const more = h('div', { class: 'rough-more' }, h('p', { class: 'wiz-hint', text: 'A few words, if you like. Optional; they go on Notes for the team.' }), roughTa, speakButton(roughTa) || '');
         roughBtn.addEventListener('click', async () => {
           roughBtn.disabled = true;
           const plain = {};
           Object.keys(answers).forEach((k) => { plain[k] = typeof answers[k] === 'string' ? '' : null; });
           if (answers.sleepHours != null && sleepFrom) plain.sleepHours = answers.sleepHours; // the night from Apple Health stays
-          plain.rough = true; plain.roughNote = roughTa.value.trim();
+          plain.rough = true; plain.roughNote = '';
           const saved = await saveCheckin(slot, day, plain, null, { quiet: true });
           if (!saved) { roughBtn.disabled = false; return; }
           finished = true; clearTimeout(keepTimer); clearProgress(slot, day);
           closeSheet({ force: true });
           toast('Saved as a rough ' + w + '. Look after yourself.');
         });
-        wrap.append(h('div', { class: 'rough-box' }, h('p', { class: 'rough-q', text: 'Having a rough ' + w + '?' }), roughBtn, more,
-          h('p', { class: 'rough-or', text: 'Or answer the check-in below' })));
+        /* v540 (Mark, on his iPad: "This is in your face... just having the button at the top would be enough"): the button alone,
+           so the first question shows under it. The words box went; a rough check-in saves no note (older ones keep theirs). */
+        wrap.append(h('div', { class: 'rough-box' }, roughBtn));
       }
       const bar = h('div', { class: 'progress-bar' }, h('div'));
       bar.firstChild.style.width = Math.round(((step + 1) / (qs.length + 1)) * 100) + '%';

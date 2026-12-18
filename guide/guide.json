@@ -1,5 +1,5 @@
 {
- "made": "2026-12-17",
+ "made": "2026-12-18",
  "width": 390,
  "height": 844,
  "topics": [
@@ -327,10 +327,10 @@
     },
     {
      "file": "checkin-2.webp",
-     "caption": "A rough morning? One button saves just that, with a few words if you like. It goes on Notes for the team, and nobody is sent a notification.",
+     "caption": "A rough morning? One button at the top saves just that. It goes on Notes for the team, and nobody is sent a notification.",
      "tap": {
       "x": 0.5,
-      "y": 0.365
+      "y": 0.31
      }
     },
     {
@@ -338,7 +338,7 @@
      "caption": "One question a screen. Slide to the score, then when you went to bed and woke up: Daybook works out the hours. With Apple Health connected, the night fills itself in.",
      "tap": {
       "x": 0.731,
-      "y": 0.098
+      "y": 0.099
      }
     },
     {
@@ -762,7 +762,7 @@
      "caption": "The Treatment tab: your flare plan, flare days shaded on the calendar, injections or infusions with the next one due, and any steroid course.",
      "tap": {
       "x": 0.5,
-      "y": 0.274
+      "y": 0.284
      }
     },
     {

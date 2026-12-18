@@ -2994,7 +2994,7 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .recipe-from { margin: 0 0 var(--s-3); }
 
 /* v534: a rough morning or evening, one tap at the top of the check-in; the condition lines at set-up and in More */
-.rough-box { margin: var(--s-2) 0 var(--s-4); padding: var(--s-3); border-radius: var(--r-md); background: var(--surface-sunken); }
+.rough-box { margin: var(--s-2) 0 var(--s-4); }
 .rough-q { margin: 0 0 var(--s-2); font-weight: 600; font-size: 18px; color: var(--text-primary); }
 .rough-btn { margin: 0; }
 .rough-more { margin-top: var(--s-2); }

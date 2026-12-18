@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v541: the rough check-in is one button (18 December 2026)
+Mark, on his iPad: "This is in your face. I think just having the button at the top would be enough... If this took up less room you could see the top of sleep record." The rough morning or evening is now `#rough-save` alone in `.rough-box` (no panel, no question line, no words box, no Tap to speak, no "Or answer the check-in below"), so the first question shows under it. A rough check-in saves `roughNote: ''`; older ones keep their words, and Notes for the team still shows them. Guide retaken (the check-in caption says "One button at the top"); `tour-6` put back from v540 because the retake caught the Exercise tab before it had drawn; guide copied to the website (`guide.json?v=55`).
+
 ### v540: what Apple's review asked for (18 December 2026)
 Apple rejected iOS 1.0 (build 50) on 18 December 2026 on three points; this version answers them, for the resubmission of 1.0.
 - **5.1.1(v), account deletion easy to find.** `#more-delete` is its own row under More ("Delete my account"; the sub-line says whether the circle goes too), the records card and `openDeleteSheet` say "Delete my account", and the no-circle screen has `#nohousehold-delete`. `deleteIsWhole(owner)` decides by the role, never `state.readOnly`: a circle waiting for its patient's agreement is read only for everyone, and the bridge refuses a plain account delete from whoever runs the circle, so its owner was offered a delete that could not work. `circleOwner()` reads the circle's owner. Viewers (the old limited role, no More tab) still have no delete row: low priority.
