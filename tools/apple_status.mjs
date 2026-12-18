@@ -31,6 +31,7 @@ const say = (...a) => console.log(...a);
 const app = await asc('GET', `/apps?filter[bundleId]=${BUNDLE}&limit=1`);
 const appId = app.json && app.json.data && app.json.data[0] && app.json.data[0].id;
 if (!appId) { console.error('App not found', app.status, app.errors.join('; ')); process.exit(1); }
+say('App Store id: ' + appId + ' (its page: https://apps.apple.com/gb/app/id' + appId + ')');
 
 say('== App Store versions (newest first)');
 const vers = await asc('GET', `/apps/${appId}/appStoreVersions?limit=5&include=build`);
