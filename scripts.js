@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '539';
+const APP_VERSION = '540';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -26,6 +26,7 @@ function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + A
 function syncStage() {
   for (const el of document.querySelectorAll('[data-stage]')) { el.textContent = APP_STAGE; el.hidden = !APP_STAGE; }
   for (const el of document.querySelectorAll('[data-stage-note]')) el.hidden = !APP_STAGE;
+  if (nativeApp()) for (const el of document.querySelectorAll('[data-web-only]')) el.hidden = true; // v540: no Safari steps inside the installed app
 }
 /* Printed PDFs are always on white paper, so they use the light teal regardless of the screen's colour scheme */
 const PAGE_LIMIT_BYTES = 850 * 1024;   // base64 characters per page document (hard cap is 900 KB)
@@ -1426,6 +1427,7 @@ $('nohousehold-form').addEventListener('submit', async (ev) => {
   finally { btn.disabled = false; }
 });
 $('nohousehold-signout').addEventListener('click', () => { $('nohousehold').hidden = true; signOutAndForget(); });
+$('nohousehold-delete').addEventListener('click', () => openDeleteSheet(false)); // v540: Apple 5.1.1(v), a sign-in with no circle can still be deleted
 /* ?invite=CODE in the address: remember it, say what it is for, and lead with Create an account */
 /* Privacy, terms and About (since v90): the three documents are <template>s in index.html, shown in the
    sheet so they open from the sign-in screen as well as from Settings; ?page=privacy in the address opens
@@ -1457,8 +1459,45 @@ function screenCheckText() {
   const pages = Object.keys(overflowSeen).map((k) => `${k} ${overflowSeen[k].content}: ${overflowSeen[k].parts.join(', ') || 'fits'}`);
   return `Screen check: window ${vw}, page ${cw}, visible ${vv}, scale ${window.devicePixelRatio}, text ${fs}/${bfs}. ${pages.join('. ') || 'No pages checked yet.'}`;
 }
-const LEGAL_PAGES = { privacy: 'Privacy', terms: 'Terms of use', about: 'About Daybook' };
+const LEGAL_PAGES = { privacy: 'Privacy', terms: 'Terms of use', about: 'About Daybook', sources: 'Our sources' };
+/* Where our figures come from (v540, Apple's review 1.4.1: medical figures need their sources, easy to find). Every fixed figure
+   behind a colour or a level word, with the published source it follows. The temperature, pulse, blood pressure and oxygen
+   figures are read from LIMIT_GUIDE, so the page always says what the app does; a circle's own limits are the team's, not ours. */
+function sourcesPage() {
+  const G = LIMIT_GUIDE;
+  const src = (label, url) => h('li', null, h('a', { href: url, target: '_blank', rel: 'noopener', text: label }));
+  const part = (title, lines, links) => [h('h3', { text: title }), ...lines.map((t) => h('p', { text: t })), h('ul', { class: 'source-list' }, ...links)];
+  const c = (v) => fmtTemp(v);
+  return [
+    h('p', { text: 'Daybook colours a reading amber or red, and adds a word such as raised or high, using a few fixed figures for adults. These are where they come from. They are general figures, not advice about you: if your healthcare team gives you their own, you can use theirs instead, and Daybook never tells anyone or says what a reading means.' }),
+    ...part('Temperature', ['High: ' + c(G.temp.red) + ' or above. Raised: ' + c(G.temp.amber) + ' or above. Low: under ' + c(G.temp.low) + '.'],
+      [src('NHS: High temperature (fever) in adults', 'https://www.nhs.uk/symptoms/fever-in-adults/'),
+       src('UK Oncology Nursing Society (UKONS): Triage Tool, version 3', 'https://www.ukons.org/site/assets/files/1224/ukons_triage_tool_poster_a3_v3_final.pdf')]),
+    ...part('Pulse', ['Raised: ' + G.heart.amber + ' beats a minute or more. High: ' + G.heart.red + ' or more. Low: ' + G.heart.low + ' or under.'],
+      [src('British Heart Foundation: Your heart rate', 'https://www.bhf.org.uk/informationsupport/how-a-healthy-heart-works/your-heart-rate'),
+       src('Royal College of Physicians: National Early Warning Score (NEWS2)', 'https://www.rcp.ac.uk/resources/national-early-warning-score-news-2/')]),
+    ...part('Blood pressure', ['Raised: ' + G.bp.amberSys + '/' + G.bp.amberDia + ' or above. High: ' + G.bp.redSys + '/' + G.bp.redDia + ' or above. Low: a top number of ' + G.bp.low + ' or under.'],
+      [src('NHS: High blood pressure', 'https://www.nhs.uk/conditions/high-blood-pressure/'),
+       src('NHS: Blood pressure test', 'https://www.nhs.uk/tests-and-treatments/blood-pressure-test/'),
+       src('NICE guideline NG136: Hypertension in adults', 'https://www.nice.org.uk/guidance/ng136')]),
+    ...part('Oxygen', ['A little low: ' + G.oxygen.amber + '% or under. Low: ' + G.oxygen.red + '% or under.'],
+      [src('NHS England: pulse oximetry at home', 'https://www.england.nhs.uk/coronavirus/documents/covid-19-standard-operating-procedure-covid-oximetry-home/')]),
+    ...part('Pain and symptom scores', ['Scored 0 to 10: none 0, mild 1 to 3, moderate 4 to 6, severe 7 to 10.'],
+      [src('Annals of Palliative Medicine: cut points for mild, moderate and severe pain, a review', 'https://apm.amegroups.org/article/view/7959/8893')]),
+    ...part('Bowels', ['With cancer treatment: 4 or more loose stools in a day, any at night, or any blood is shown in red. With Crohn\'s or colitis: six or more a day with blood is the line the guidance uses for a severe flare.'],
+      [src('UK Oncology Nursing Society (UKONS): Triage Tool, version 3', 'https://www.ukons.org/site/assets/files/1224/ukons_triage_tool_poster_a3_v3_final.pdf'),
+       src('NICE TA329: ulcerative colitis, how severity is described', 'https://www.nice.org.uk/guidance/ta329/chapter/2-Clinical-need-and-practice')]),
+    ...part('Body mass index (BMI)', ['Worked out from the weight and height you give, the standard way: weight in kilograms divided by height in metres squared. Daybook shows the number only.'],
+      [src('NHS: Calculate your BMI', 'https://www.nhs.uk/health-assessment-tools/calculate-your-body-mass-index/calculate-bmi-for-adults')]),
+    ...part('Food and drink', ['Energy, protein and the rest come from these food tables, or from the label you photograph.'],
+      [src('UK government: Composition of Foods Integrated Dataset (CoFID)', 'https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid'),
+       src('Open Food Facts', 'https://world.openfoodfacts.org/'),
+       src('US Department of Agriculture: FoodData Central', 'https://fdc.nal.usda.gov/')]),
+    h('p', { class: 'muted', text: 'Not medical advice. If you are worried about how you feel or about a reading, contact your healthcare team' + (isUS() ? ', or call 911 in an emergency.' : ', NHS 111, or 999 in an emergency.') })
+  ];
+}
 function openLegal(which) {
+  if (which === 'sources') { openSheet(LEGAL_PAGES.sources, h('div', { class: 'legal' }, ...sourcesPage())); return; }
   const tpl = $('tpl-' + which);
   if (!tpl || !LEGAL_PAGES[which]) return;
   const wrap = h('div', { class: 'legal' });
@@ -1471,6 +1510,7 @@ function openLegal(which) {
   for (const el of wrap.querySelectorAll('[data-version]')) el.textContent = versionText();
   if (which === 'about' && nativeApp()) for (const el of wrap.querySelectorAll('[data-version]')) el.after(h('p', { class: 'muted mono', text: screenCheckText() }));
   for (const el of wrap.querySelectorAll('[data-stage-note]')) el.hidden = !APP_STAGE;
+  if (nativeApp()) for (const el of wrap.querySelectorAll('[data-web-only]')) el.remove(); // v540: no Safari or Home Screen steps inside the installed app
   openSheet(LEGAL_PAGES[which], wrap);
 }
 document.addEventListener('click', (ev) => {
@@ -1778,7 +1818,8 @@ function setDemoChoice(open) {
   if (open) { const first = $('demo-choice').querySelector('[data-preview]'); if (first) first.focus(); }
 }
 $('guest-button').addEventListener('click', () => setDemoChoice($('demo-choice').hidden));
-if (DEMO) { $('demo-live').hidden = false; $('demo-live-hint').hidden = false; $('demo-live').addEventListener('click', () => enterLiveDemo()); }
+/* v540: the shared live demo is for the website only; inside the iPhone and Android apps it is a sign-in Apple's reviewer could mistake for the app */
+if (DEMO && !nativeApp()) { $('demo-live').hidden = false; $('demo-live-hint').hidden = false; $('demo-live').addEventListener('click', () => enterLiveDemo()); }
 
 function exitPreview() {
   stopData();
@@ -3442,32 +3483,62 @@ function consentWordsFor(c) {
   if (c.status === 'waiting') return 'Waiting for ' + (c.forName || 'the patient') + ' to agree. Set up by ' + (c.byName || 'a carer') + ' on ' + when(c.at) + '.';
   return (c.byName || 'A carer') + ' recorded legal authority to act for ' + (c.forName || 'the patient') + ' (' + ({ lpa: 'Lasting Power of Attorney for health and welfare', deputy: 'Court of Protection deputy', parent: 'parental responsibility' }[c.authorityType] || 'legal authority') + ', registered ' + (c.authorityRegistered || '') + ') on ' + when(c.at) + '. ' + (c.authorityChecked ? 'Checked by Mark 1 Apps.' : 'Not yet checked by Mark 1 Apps.');
 }
+/* Whether deleting your account also deletes the circle (v540, Apple 5.1.1(v)): you run it and are not a Supporter. Decided by the
+   role, never by state.readOnly: a circle waiting for its patient's agreement is read only for everyone, and the bridge refuses a
+   plain account delete from whoever runs the circle, so until v540 its owner was offered a delete that could not work. */
+function deleteIsWhole(owner) { return runsCircle(owner) && !(state.account && state.account.role === 'readonly'); }
+async function circleOwner() {
+  try { const house = await getDoc(doc(db, 'households', state.household)); return house.exists() ? house.data().owner : ''; } catch (e) { return ''; }
+}
 async function syncRecordsCard() {
   const card = $('settings-records');
   if (!card) return;
   const show = !!state.household && !state.demo && !state.demoLive && !state.viewer;
   card.hidden = !show;
   $('more-records').hidden = !show;
+  $('more-delete').hidden = !show || !BRIDGE;
   if (!show) return;
   const del = $('settings-delete');
   del.replaceChildren();
   $('settings-consent').hidden = !state.consent;
   if (state.consent) $('settings-consent-text').textContent = consentWordsFor(state.consent);
   if (!BRIDGE) return;
-  let owner = '';
-  try { const house = await getDoc(doc(db, 'households', state.household)); owner = house.exists() ? house.data().owner : ''; } catch (e) { /* the leave button needs no owner */ }
-  const whole = runsCircle(owner) && !state.readOnly;
+  syncAiCard();
+  const owner = await circleOwner();
+  const whole = deleteIsWhole(owner);
+  $('more-delete-sub').textContent = whole ? 'Deletes your sign-in and this care circle, for good' : 'Deletes your sign-in for good';
   if (!state.patientName) {
     try { const pt = (await getDocs(hcol('members'))).docs.map((d) => d.data()).find((m) => m.relation === 'patient'); if (pt && pt.name) state.patientName = pt.name; } catch (e) { /* "the patient" will do */ }
   }
   const name = state.patientName || '';
   del.replaceChildren(
-    h('h3', { class: 'records-danger-h', text: whole ? 'Delete this care circle' : 'Leave and delete my sign-in' }),
+    h('h3', { class: 'records-danger-h', text: 'Delete my account' }),
     h('p', { class: 'hint', text: whole
       ? 'Erases every record in this circle, for good, and deletes your sign-in. Anyone else in the circle is taken out but keeps their own sign-in. Download the records first if you want a copy.'
       : 'Deletes your own sign-in and takes you out of ' + (name ? name + "'s circle" : 'this circle') + '. What you logged stays in ' + (name ? name + "'s" : "the patient's") + ' records, because they are theirs.' }),
-    h('button', { class: 'btn btn-danger btn-block', type: 'button', id: 'settings-delete-open', onclick: () => openDeleteSheet(whole) }, whole ? 'Delete this care circle' : 'Leave and delete my sign-in'));
+    h('button', { class: 'btn btn-danger btn-block', type: 'button', id: 'settings-delete-open', onclick: () => openDeleteSheet(whole) }, 'Delete my account'));
 }
+/* v540: the Daybook Assistant permission, shown and taken back here (asked for the first time a button would send anything) */
+async function syncAiCard() {
+  const card = $('settings-ai');
+  if (!card) return;
+  card.hidden = !explainAvailable();
+  if (card.hidden) return;
+  const yes = await aiAllowed();
+  $('settings-ai-text').textContent = yes
+    ? 'You allowed Daybook Assistant to send what you choose to Anthropic, in the US, when you tap one of its buttons. Nothing is sent otherwise.'
+    : 'Not allowed. Daybook asks the first time you tap a Daybook Assistant button, and sends nothing until you allow it.';
+  const btn = $('settings-ai-btn');
+  btn.hidden = !yes;
+  btn.textContent = 'Stop Daybook Assistant';
+}
+$('settings-ai-btn').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true;
+  try { await setAiConsent(false); toast('Daybook Assistant is stopped. It will ask before it sends anything again.'); }
+  catch (e) { toast(e.message || 'Could not save that'); }
+  finally { b.disabled = false; syncAiCard(); }
+});
 $('settings-export').addEventListener('click', () => exportRecords());
 /* Everything the circle can read, gathered into one zip: the records as JSON (dates as ISO text), the entries also as a
    spreadsheet, each letter's pages as pictures with its explanation, each recording as its sound file, and a README. JSZip
@@ -3548,7 +3619,7 @@ async function exportRecords() {
 /* The delete sheet: what goes, a nudge to download first, a box that must say DELETE, then the bridge in rounds until done */
 function openDeleteSheet(whole) {
   const box = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', id: 'delete-word' });
-  const go = h('button', { class: 'btn btn-danger btn-block', type: 'button', id: 'delete-go', disabled: true }, whole ? 'Delete the circle for good' : 'Delete my sign-in for good');
+  const go = h('button', { class: 'btn btn-danger btn-block', type: 'button', id: 'delete-go', disabled: true }, whole ? 'Delete my account and the circle' : 'Delete my account');
   const said = h('p', { class: 'hint', role: 'status' });
   box.addEventListener('input', () => { go.disabled = box.value.trim().toUpperCase() !== 'DELETE'; });
   go.addEventListener('click', async () => {
@@ -3564,24 +3635,24 @@ function openDeleteSheet(whole) {
           if (r.done) break;
         }
       } else {
-        said.textContent = 'Deleting your sign-in.';
+        said.textContent = 'Deleting your account.';
         await bridgeCall('/account-delete', { confirm: 'DELETE' }, 'Could not delete just now. Try again in a minute.');
       }
     } catch (e) { said.textContent = e.message; go.disabled = false; box.disabled = false; return; }
     try { if (uid) localStorage.removeItem('daybook.account.' + uid); } catch (e) { /* nothing kept */ }
     closeSheet({ force: true });
-    toast(whole ? 'The care circle and your sign-in have been deleted.' : 'Your sign-in has been deleted.', { label: 'OK', onClick() {} });
+    toast(whole ? 'Your account and the care circle have been deleted.' : 'Your account has been deleted.', { label: 'OK', onClick() {} });
     signOutAndForget(3500);
   });
   const body = h('div', { class: 'deletesheet' },
     h('p', { text: whole
-      ? 'This erases every entry, medicine, check-in, letter and recording in the circle, and your sign-in. It cannot be undone, by you or by Mark 1 Apps Ltd. Anyone else in the circle is taken out but keeps their sign-in.'
-      : "This deletes your sign-in and takes you out of the circle. It cannot be undone. What you logged stays in the patient's records." }),
+      ? 'This deletes your account and erases every entry, medicine, check-in, letter and recording in the circle you run. It cannot be undone, by you or by Mark 1 Apps Ltd. Anyone else in the circle is taken out but keeps their own account.'
+      : state.household ? "This deletes your account and takes you out of the circle. It cannot be undone. What you logged stays in the patient's records." : 'This deletes your account. It cannot be undone.' }),
     whole ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet({ force: true }); exportRecords(); } }, 'Download the records first') : null,
     field('Type DELETE to confirm', box),
     go, said,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet({ force: true }) }, 'Cancel'));
-  openSheet(whole ? 'Delete this care circle' : 'Leave and delete my sign-in', body);
+  openSheet(whole ? 'Delete my account and this care circle' : 'Delete my account', body);
 }
 /* Invite someone: name, access, who they are; the bridge makes a one-use link to share */
 /* opts.patient (v476, review D5): from the waiting card, the invite is for the patient, named and fixed, so they are asked to
@@ -3764,7 +3835,8 @@ const HEALTH_ON_KEY = 'daybook.health.on', HEALTH_LAST_KEY = 'daybook.health.las
    Store; swipe up puts it away. One small file read when the app opens or comes back (at most every 30 minutes). At the App
    Store, the iPhone link becomes the App Store page. */
 const LATEST_URL = 'https://app.mymedicaldaybook.co.uk/latest.json';
-const UPDATE_LINK = { ios: 'itms-beta://', android: 'https://play.google.com/store/apps/details?id=uk.co.mark1apps.daybook' };
+/* v540: the iPhone link is Daybook's App Store page (id from the Apple status workflow), no longer TestFlight */
+const UPDATE_LINK = { ios: 'https://apps.apple.com/gb/app/id6829927862', android: 'https://play.google.com/store/apps/details?id=uk.co.mark1apps.daybook' };
 let updateCheckedAt = 0;
 async function checkNewerBuild() {
   if (!nativeApp() || state.demo || state.demoLive || !state.household || $('app').hidden) return;
@@ -3782,7 +3854,7 @@ function showUpdateBar() {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
   icon.innerHTML = '<path d="M12 3v12M7 10l5 5 5-5M5 21h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
-  const where = IS_ANDROID_APP ? 'the Play Store' : 'TestFlight';
+  const where = IS_ANDROID_APP ? 'the Play Store' : 'the App Store';
   const bar = h('button', { type: 'button', id: 'update-bar', class: 'update-bar', 'aria-label': 'A newer Daybook is ready. Update in ' + where + '.' },
     icon, h('span', { class: 'update-bar-words' }, h('b', { text: 'A newer Daybook is ready' }), h('span', { text: 'Tap to update in ' + where })), h('i', { class: 'update-bar-grip' }));
   let timer = null, startY = null, dy = 0, moved = false;
@@ -5100,6 +5172,11 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-18', items: [
+    { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
+    { tag: 'new', text: 'Daybook Assistant now asks once before it sends anything, and says what goes and where. You can stop it again under More, Your records.' },
+    { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' }
+  ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
     { tag: 'fixed', asked: true, text: 'On an iPad, a morning or evening check-in now opens at the top, with Having a rough morning first, instead of half way down with the keyboard up. Other forms on an iPad open the same way.' }
@@ -5199,13 +5276,13 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Not given: when the hospital does not do a treatment session, mark it on the calendar day with the reason. It stays on the calendar, is not counted, and medicines for treatment days stand down.' },
     { tag: 'new', text: 'Care circles: one sign-in can be in more than one circle. Tap your name at the top to switch, set one up for someone you look after, or ask to join.' },
     { tag: 'improved', text: 'Health Connect says which kinds of data were not allowed, with a button to open its settings.' },
-    { tag: 'fixed', text: 'On Android, Save as PDF, Print, saving records and recordings now open the share sheet.' },
-    { tag: 'fixed', text: 'Take a photo works on Android.' },
+    { only: 'android', tag: 'fixed', text: 'On Android, Save as PDF, Print, saving records and recordings now open the share sheet.' },
+    { only: 'android', tag: 'fixed', text: 'Take a photo works on Android.' },
     { tag: 'fixed', text: 'Reminders keep coming if your phone changes its notification address.' }
   ] },
   { id: '2026-11-16', items: [
     { tag: 'new', text: 'An Add button on each meal in the Food sheet.' },
-    { tag: 'improved', text: 'Health Connect on Android brings in steps, sleep, weight and more.' },
+    { only: 'android', tag: 'improved', text: 'Health Connect on Android brings in steps, sleep, weight and more.' },
     { tag: 'fixed', asked: true, text: 'Drinks made from a powder, like Huel, are now counted by the powder, not the ml.' },
     { tag: 'fixed', asked: true, text: 'A bedtime like 11:00 that makes an 18-hour night now asks "did you mean 23:00?".' }
   ] },
@@ -5230,7 +5307,7 @@ const WHATS_NEW = [
     { tag: 'improved', text: 'Each question has a clear Record or write the answer button.' },
     { tag: 'improved', text: 'Log a dose with no medicines yet lets you add your first one straight away.' },
     { tag: 'improved', text: 'Leaving the tour part way asks first, and says where to find it again.' },
-    { tag: 'fixed', text: 'Tap to speak on Android no longer repeats your words.' }
+    { only: 'android', tag: 'fixed', text: 'Tap to speak on Android no longer repeats your words.' }
   ] },
   { id: '2026-11-04', items: [
     { tag: 'new', text: 'A short tour of Daybook the first time you open it. Take it again any time from More, Help and what\'s new.' },
@@ -5279,7 +5356,8 @@ const BETA_WELCOME = 'Daybook is in Beta, so it is improved most days. Updates a
 const WN_KEY = 'daybook.whatsnew';
 function wnRead() { try { return JSON.parse(localStorage.getItem(WN_KEY) || 'null') || {}; } catch (e) { return {}; } }
 function wnWrite(v) { try { localStorage.setItem(WN_KEY, JSON.stringify(v)); } catch (e) { /* private browsing: shown again next time */ } }
-function wnItems(b) { return b.items.map((it, i) => ({ ...it, key: b.id + ':' + i })).filter((it) => !it.packs || it.packs.some(packOn)); }
+/* only (v540): an item about one kind of phone, never shown inside the other one's app (Apple's review read Android in the iPhone app) */
+function wnItems(b) { return b.items.map((it, i) => ({ ...it, key: b.id + ':' + i })).filter((it) => (!it.packs || it.packs.some(packOn)) && !(it.only === 'android' && IS_IOS_APP) && !(it.only === 'ios' && IS_ANDROID_APP)); }
 function whatsNewShown() { return !!(auth && auth.currentUser) && !state.demo && !state.viewer; }
 // Seen is kept per item, so an item for a pack switched on later (or before the profile has loaded) still shows once
 function unseenItems() {
@@ -5788,7 +5866,7 @@ function labelPhotoControl(opts) {
     });
     openPicker(input);
   });
-  return h('div', { class: 'labelwrap' }, btn, status, panel);
+  return h('div', { class: 'labelwrap' }, btn, h('p', { class: 'hint hint-small', text: 'Daybook Assistant (AI from Anthropic, in the US) reads the photo. Check the figures before keeping them.' }), status, panel);
 }
 
 const SPEAK_HINT = 'Tap, say it, tap again to stop. The words appear in the box and can be changed like typed text.';
@@ -8179,6 +8257,7 @@ function openSettingsGroup(name, returnTab) {
   if (name === 'reminders') syncReminders();
   if (name === 'country') syncCountryCard();
 }
+$('more-delete').addEventListener('click', async (ev) => { const b = ev.currentTarget; b.disabled = true; try { openDeleteSheet(deleteIsWhole(await circleOwner())); } finally { b.disabled = false; } });
 $('settings-back').addEventListener('click', () => { showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); }); // after showTab's own scrolls to the top (up to 80ms)
 [['more-packs', 'packs'], ['more-country', 'country'], ['more-look', 'look'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
   .forEach(([id, group]) => $(id).addEventListener('click', () => openSettingsGroup(group, 'more')));
@@ -8202,6 +8281,7 @@ function renderMoreRows() {
   $('more-country').hidden = !(usOffered() || isUS()) || Boolean(state.viewer);
   $('more-country-sub').textContent = isUS() ? 'United States: American spelling, pounds, \u00B0F' : 'United Kingdom: British spelling, kilograms or stones, \u00B0C';
   $('more-records').hidden = $('settings-records').hidden;
+  $('more-delete').hidden = $('settings-records').hidden || !BRIDGE;
   $('more-circle-section').hidden = $('settings-household').hidden;
   const ios = IS_IOS_APP || IS_ANDROID_APP; // either phone's own health store (v440)
   const healthShown = !$('settings-health').hidden;
@@ -12679,7 +12759,7 @@ function summaryRows(entries, from, to) {
     const hardDays = daysWith((e) => isHard(e));
     const mixedDays = [...new Set(real.filter(isHardAndLoose).map((e) => e.day))].sort();
     const parts = [];
-    if (looseDays.length) parts.push(`loose stools (type 6 or 7) on ${plural(looseDays.length, 'day')}, most ${looseByDay[worstLoose]} on ${fmtDayShort(worstLoose)}${looseByDay[worstLoose] >= 4 && packOn('cancer') ? ' (4 or more in a day is the point to ring the team)' : ''}`);
+    if (looseDays.length) parts.push(`loose stools (type 6 or 7) on ${plural(looseDays.length, 'day')}, most ${looseByDay[worstLoose]} on ${fmtDayShort(worstLoose)}`);
     if (bloodDays.length) parts.push(`blood or black stools on ${listDays(bloodDays)}`);
     if (nightDays.length) parts.push(`loose at night on ${listDays(nightDays)}`);
     if (longest >= 2) parts.push(`no bowel movement for ${longest} days in a row to ${fmtDayShort(runEnd)}`);
@@ -14624,7 +14704,8 @@ async function renderResults() {
     explainAvailable() ? h('button', { class: 'btn btn-secondary', type: 'button', id: 'results-photo', onclick: () => readResultsPhoto((pre) => openResultsSheet({ prefill: pre }), () => {}) }, 'Read from a photo') : null) : null;
   const groups = resultsByTest(list);
   body.replaceChildren(
-    actions,
+    actions || '',
+    actions && explainAvailable() ? h('p', { class: 'hint hint-small', text: 'Read from a photo sends the photo to Daybook Assistant (AI from Anthropic, in the US). Check every figure before saving.' }) : '',
     groups.length ? h('div', { class: 'res-cards' }, ...groups.map(([k, l]) => resultCard(k, l)))
       : h('p', { class: 'empty', 'data-art': 'doc', text: canAdd ? 'No results recorded yet. Add them as the team gives them: from a letter, the NHS App or a photo of the results sheet.' : 'No results recorded yet.' }));
 }
@@ -15251,7 +15332,7 @@ async function renderMoodReport() {
   const box = $('mood-brief-text');
   box.value = W.brief.map((b) => (b.head ? b.head + '. ' : '') + b.text).join('\n\n');
   box.readOnly = !ai || state.readOnly;
-  $('mood-brief-note').textContent = ai ? 'Written by Daybook Assistant from your scores and notes. Change any word; the report uses what is in the box.' : W.briefNote + (explainAvailable() && !state.readOnly ? ' Tap the button for a written brief from your notes.' : '');
+  $('mood-brief-note').textContent = ai ? 'Written by Daybook Assistant from your scores and notes. Change any word; the report uses what is in the box.' : W.briefNote + (explainAvailable() && !state.readOnly ? ' Tap the button for a written brief from your notes. Daybook Assistant is AI from Anthropic, in the US.' : '');
   /* the carer's own mood and words, in their own area (v237) */
   /* the highs and lows with the words beside them (v308) */
   $('mood-moments-section').hidden = !W.momentsAll.length;
@@ -15585,7 +15666,7 @@ async function renderPainReport() {
   box.value = P.points.join('\n');
   said.value = P.said.join('\n');
   box.readOnly = said.readOnly = !P.ai || state.readOnly;
-  $('pain-brief-note').textContent = P.ai ? 'Written by Daybook Assistant from your scores, words and doses. Change any word; one point a line. The report uses what is in the boxes.' : P.briefNote + (explainAvailable() && !state.readOnly ? ' Tap the button for key points written from your scores and words.' : '');
+  $('pain-brief-note').textContent = P.ai ? 'Written by Daybook Assistant from your scores, words and doses. Change any word; one point a line. The report uses what is in the boxes.' : P.briefNote + (explainAvailable() && !state.readOnly ? ' Tap the button for key points written from your scores and words. Daybook Assistant is AI from Anthropic, in the US.' : '');
   $('pain-said-note').textContent = P.saidNote || '';
   $('pain-relief').replaceChildren(...(P.relief.length ? P.relief.map((r) => h('div', { class: 'card reliefcard' },
     h('div', { class: 'wk-head' }, h('span', { text: r.name }), h('span', { class: 'muted', text: r.kind })),
@@ -17145,7 +17226,54 @@ function touchReminderPlan(what) {
   if (state.demo || !BRIDGE || !(auth && auth.currentUser)) return;
   bridgeCall('/plan', { what: what || 'refresh' }).catch((e) => console.warn('plan', e && e.message));
 }
+/* v540 (Apple's review, 18 December 2026): before Daybook Assistant sends anything for the first time, the person is asked
+   once, in their own words, whether they allow it: what goes, to whom (Anthropic, in the US) and that nothing is kept. The
+   answer is recorded by the bridge on users/{uid}.aiConsent (who, when, the exact words, AI_CONSENT_VERSION) and can be taken
+   back under More, Your records. A modal <dialog> of its own, because the buttons that send sit inside sheets that must stay open. */
+const AI_CONSENT_VERSION = 1;
+const AI_SENDS = {
+  label: 'the photo of the label', notes: 'the notes you wrote', report: 'the notes and scores in the report', flare: 'the flare plan you chose',
+  results: 'the results sheet you chose', mood: 'the mood and wellbeing scores and notes for the dates', pain: 'the pain scores and notes for the dates',
+  medicine: 'the photo of the medicine box', document: 'the letter or document', sessions: 'the treatment plan you chose', programme: 'the exercise plan you chose'
+};
+async function aiAllowed() {
+  if (state.aiConsent === true) return true;
+  const user = auth && auth.currentUser;
+  if (!user) return false;
+  try { const snap = await getDoc(doc(db, 'users', user.uid)); const c = snap.exists() && snap.data().aiConsent; state.aiConsent = !!(c && c.version >= AI_CONSENT_VERSION); }
+  catch (e) { state.aiConsent = false; }
+  return state.aiConsent;
+}
+function askAiConsent(kind) {
+  return new Promise((resolve) => {
+    const back = document.activeElement;
+    const what = AI_SENDS[kind] || 'what you chose to send';
+    const dlg = h('dialog', { class: 'ai-consent', 'aria-labelledby': 'ai-consent-title' },
+      h('h2', { id: 'ai-consent-title', text: 'Allow Daybook Assistant?' }),
+      h('p', { text: 'Daybook Assistant is AI from Anthropic, a company in the United States. When you use it, ' + what + ' goes through Daybook\'s server to Anthropic to be read.' }),
+      h('ul', null,
+        h('li', { text: 'Only what that button sends, and only when you tap it.' }),
+        h('li', { text: 'Anthropic does not use it to train its AI. Daybook\'s server keeps no copy.' }),
+        h('li', { text: 'Daybook works fully without it. You can take this back under More, Your records.' })),
+      h('p', { class: 'hint', text: 'The privacy policy, under More, has the details.' }),
+      h('div', { class: 'ai-consent-actions' },
+        h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => dlg.close('yes') }, 'Allow'),
+        h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => dlg.close('no') }, 'Not now')));
+    dlg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dlg.close('no'); } });
+    dlg.addEventListener('close', () => { const yes = dlg.returnValue === 'yes'; dlg.remove(); try { if (back && back.focus) back.focus(); } catch (e) { /* gone */ } resolve(yes); });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
+async function setAiConsent(allow) {
+  await bridgeCall('/ai-consent', { allow: !!allow, version: AI_CONSENT_VERSION }, 'Daybook could not save that just now. Try again in a moment.');
+  state.aiConsent = !!allow;
+}
 async function bridgeExplain(payload) {
+  if (!(await aiAllowed())) {
+    if (!(await askAiConsent(payload && payload.kind))) throw new Error('Nothing was sent.');
+    await setAiConsent(true);
+  }
   const data = await bridgeCall('/explain', payload, 'Could not reach Daybook Assistant. Try again in a moment.');
   if (!data.text) throw new Error('Could not reach Daybook Assistant. Try again in a moment.');
   return data;

@@ -31,6 +31,7 @@ export default {
       if (url.pathname === '/food' && request.method === 'POST') return withCors(request, await handleFood(request, env));
       if (url.pathname === '/circle-delete' && request.method === 'POST') return withCors(request, await handleCircleDelete(request, env));
       if (url.pathname === '/account-delete' && request.method === 'POST') return withCors(request, await handleAccountDelete(request, env));
+      if (url.pathname === '/ai-consent' && request.method === 'POST') return withCors(request, await handleAiConsent(request, env));
       if (url.pathname === '/verify-email' && request.method === 'POST') return withCors(request, await handleVerifyEmail(request, env));
       if (url.pathname === '/reset-password' && request.method === 'POST') return withCors(request, await handleResetPassword(request, env));
       if (url.pathname === '/send-report' && request.method === 'POST') return withCors(request, await handleSendReport(request, env));
@@ -2344,6 +2345,25 @@ async function handleRemoveMember(request, env) {
   return json({ ok: true });
 }
 
+/* POST /ai-consent (v540, Apple guideline 5.1.2(i), November 2025: an app must say when personal data goes to a third-party AI
+   and get explicit permission first). The app asks once, before the first Daybook Assistant request, in the words below; the
+   answer is kept on the person's own record (users/{uid}.aiConsent: when, the words' version, the words, how), like the
+   health consent. { allow: false } takes it back. New words need a new version. The app asks again when the version it
+   carries is newer than the one kept. */
+const AI_CONSENT_VERSION = 1;
+const AI_CONSENT_WORDS = 'Daybook Assistant is AI from Anthropic, a company in the United States. When I use a Daybook Assistant button, what I chose to send (my notes, scores, or a photo or PDF of a letter, plan, label or results) goes through Daybook\'s server to Anthropic, which does not use it to train its AI. Daybook\'s server keeps no copy. I allow this.';
+async function handleAiConsent(request, env) {
+  const a = await whoIs(request, env); if (a.error) return a.error;
+  const { who, fs } = a;
+  const body = (await readJson(request)) || {};
+  if (a.demo) return json({ ok: true, allowed: body.allow === true, demo: true }); // the shared demo's guest sign-in is public: nothing kept
+  const path = 'users/' + who.uid;
+  if (body.allow === false) { await fs.mergePaths(path, {}, ['aiConsent']); return json({ ok: true, allowed: false }); }
+  if (body.allow !== true || Number(body.version) !== AI_CONSENT_VERSION) return json({ error: 'bad-request', message: 'Update Daybook, then try again.' }, 400);
+  const at = new Date().toISOString();
+  await fs.mergePaths(path, { aiConsent: { mapValue: { fields: { at: { timestampValue: at }, version: { integerValue: String(AI_CONSENT_VERSION) }, words: strVal(AI_CONSENT_WORDS), how: strVal(clean(body.how, 20) || 'app') } } } }, ['aiConsent']);
+  return json({ ok: true, allowed: true, at, version: AI_CONSENT_VERSION });
+}
 async function handleExplain(request, env) {
   if (!env.ANTHROPIC_API_KEY) return json({ error: 'not-set-up', message: 'Daybook Assistant is not switched on yet. Use Send to my AI app for now.' }, 503);
   const auth = request.headers.get('Authorization') || '';

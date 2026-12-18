@@ -3051,3 +3051,20 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .member-send { margin-top: 6px; font-size: var(--fs-sm); min-height: 44px; }
 .rep-templates { margin-bottom: var(--s-2); }
 .rep-templates:empty { display: none; }
+
+/* v540 (Apple's review): the one-time Daybook Assistant permission, a modal dialog above any open sheet */
+.ai-consent {
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+  border: 1px solid var(--border-subtle); border-radius: var(--r-lg); padding: var(--s-5);
+  background: var(--surface); color: var(--text-primary); box-shadow: var(--elev-sheet);
+}
+.ai-consent::backdrop { background: rgba(24, 38, 43, 0.45); } /* the sheets' own scrim */
+.ai-consent h2 { font-family: var(--font-head); font-weight: 600; font-size: 24px; margin: 0 0 var(--s-3); }
+.ai-consent p, .ai-consent li { margin: 0 0 var(--s-3); }
+.ai-consent ul { padding-left: 1.2em; margin: 0 0 var(--s-3); }
+.ai-consent-actions { display: grid; gap: var(--s-3); margin-top: var(--s-4); }
+.src-link { display: block; font-size: var(--fs-md); text-align: left; }
+.legal .source-list { list-style: none; padding-left: 0; }
+.legal .source-list li { overflow-wrap: anywhere; margin-bottom: 0; }
+.legal .source-list a { display: block; min-height: 44px; padding: 10px 0; color: var(--teal); font-weight: 600; text-underline-offset: 3px; }
+.sheet-title { padding-right: 48px; } /* v540: a long title never runs under the close button */

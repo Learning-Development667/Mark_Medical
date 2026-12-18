@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=539">
+  <link rel="stylesheet" href="styles.css?v=540">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -123,7 +123,7 @@
         <button id="demo-live" class="btn-link" type="button" hidden>Open the shared live demo instead</button>
         <p class="hint hint-small" id="demo-live-hint" hidden>Shared by every visitor and wiped each night, so no real details please. Daybook Assistant works here.</p>
       </div>
-      <p class="legal-foot"><button class="btn-link legal-link" type="button" data-page="privacy">Privacy</button><button class="btn-link legal-link" type="button" data-page="terms">Terms</button><button class="btn-link legal-link" type="button" data-page="about">About</button></p>
+      <p class="legal-foot"><button class="btn-link legal-link" type="button" data-page="privacy">Privacy</button><button class="btn-link legal-link" type="button" data-page="terms">Terms</button><button class="btn-link legal-link" type="button" data-page="about">About</button><button class="btn-link legal-link" type="button" data-page="sources">Sources</button></p>
     </div>
   </section>
 
@@ -245,6 +245,7 @@
         <button id="nohousehold-submit" class="btn btn-primary btn-block" type="submit">Create my own Daybook</button>
       </form>
       <button id="nohousehold-signout" class="btn btn-link btn-block" type="button">Sign out</button>
+      <button id="nohousehold-delete" class="btn btn-link btn-block" type="button">Delete my account</button>
     </div>
   </section>
 
@@ -511,6 +512,7 @@
           <h2 class="section-title">Temperature</h2>
           <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
           <p class="legend-note">Amber band 37.5 to 37.9. Red band 38.0 and above.</p>
+          <button class="btn-link src-link" type="button" data-page="sources">Where these figures come from</button>
         </div>
         <div class="card chart-card">
           <h2 class="section-title">Pain</h2>
@@ -969,6 +971,7 @@
         <div id="notes-questions" class="cards"></div>
         <h3 class="section-title">Summary</h3>
         <p class="hint">Simple checks on the readings by the app, worst first. Not medical advice. Anything that worries you, call the team.</p>
+        <button class="btn-link src-link" type="button" data-page="sources">Where these figures come from</button>
         <div id="notes-flags" class="flags"></div>
         <h3 class="section-title">Notes</h3>
         <p id="notes-days-hint" class="hint">The most telling notes of each week, in your own words.</p>
@@ -1040,11 +1043,19 @@
 
         <div class="menu more-quiet">
           <button id="more-records" class="checkin-row menu-row menu-row-plain" type="button" hidden>
-            <span class="checkin-main"><span class="checkin-title">Your records</span><span class="checkin-sub" id="more-records-sub">Download everything, or delete the circle</span></span>
+            <span class="checkin-main"><span class="checkin-title">Your records</span><span class="checkin-sub" id="more-records-sub">Download everything Daybook keeps</span></span>
+            <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <button id="more-delete" class="checkin-row menu-row menu-row-plain" type="button" hidden>
+            <span class="checkin-main"><span class="checkin-title">Delete my account</span><span class="checkin-sub" id="more-delete-sub">Deletes your sign-in for good</span></span>
             <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
           </button>
           <button id="more-about" class="checkin-row menu-row menu-row-plain" type="button">
             <span class="checkin-main"><span class="checkin-title">Privacy, terms and version</span><span class="checkin-sub" id="more-about-sub"></span></span>
+            <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <button id="more-sources" class="checkin-row menu-row menu-row-plain" type="button" data-page="sources">
+            <span class="checkin-main"><span class="checkin-title">Where our figures come from</span><span class="checkin-sub">The sources behind every level and score</span></span>
             <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
           </button>
         </div>
@@ -1277,8 +1288,13 @@
               <div id="settings-export-save"></div>
             </div>
             <div id="settings-consent" class="card settings-group" hidden>
-              <h3 class="consent-h">Agreement to keep health information</h3>
+              <h2 class="consent-h">Agreement to keep health information</h2>
               <p id="settings-consent-text"></p>
+            </div>
+            <div id="settings-ai" class="card settings-group" hidden>
+              <h2 class="consent-h">Daybook Assistant</h2>
+              <p id="settings-ai-text"></p>
+              <button id="settings-ai-btn" class="btn btn-secondary btn-block" type="button"></button>
             </div>
             <div id="settings-delete" class="card settings-group records-danger"></div>
           </div>
@@ -1314,7 +1330,7 @@
 
         <div class="settings-group-view" data-group="about" hidden>
         <div class="card">
-          <p>Add Daybook to the Home Screen from the Share menu in Safari to use it like an app.</p>
+          <p data-web-only>Add Daybook to the Home Screen from the Share menu in Safari to use it like an app.</p>
           <p>Built to meet WCAG 2.2 level AA, the web accessibility standard. Last checked on 28 September 2026, with automated tests (axe-core) and by hand, in light and dark.</p>
           <p data-stage-note>Daybook is in Beta while it is readied for the App Store and Google Play. It works in full; some things may still change, and anything that goes wrong is worth telling Mark about.</p>
           <p class="muted mono" id="app-version"></p>
@@ -1322,6 +1338,7 @@
             <button class="btn btn-secondary btn-block" type="button" data-page="privacy">Privacy</button>
             <button class="btn btn-secondary btn-block" type="button" data-page="terms">Terms of use</button>
             <button class="btn btn-secondary btn-block" type="button" data-page="about">About Daybook</button>
+            <button class="btn btn-secondary btn-block" type="button" data-page="sources">Where our figures come from</button>
           </div>
           <div class="madeby"><img src="icons/mark1apps.jpg" alt="" width="360" height="303"><span>Made by Mark 1 Apps Ltd<br><span class="muted">Company number 17510025, registered in England and Wales. Copyright 2026 Mark 1 Apps Ltd. All rights reserved.</span></span></div>
           <h3 class="about-sub">Exercises based on</h3>
@@ -1462,8 +1479,8 @@
     <p>Daybook helps you keep track and talk to your care team. It makes no diagnosis and is not medical advice. Any prompt to contact the team is general: follow what your own team and your alert card say. If you are worried, contact your care team or NHS 111. In an emergency call 999.</p>
     <h3>Accessibility</h3>
     <p>Built to meet WCAG 2.2 level AA, the web accessibility standard, and checked on every screen in light and dark with automated tests and by hand. The main text is 17px and the buttons are large, because the person using it may be tired.</p>
-    <h3>Add it to your Home Screen</h3>
-    <p>On an iPhone, open Daybook in Safari, tap Share, then "Add to Home Screen". On Android, open it in Chrome and choose "Add to Home screen" from the menu. It then opens like any other app, and medicine reminders can be switched on.</p>
+    <h3 data-web-only>Add it to your Home Screen</h3>
+    <p data-web-only>On an iPhone, open Daybook in Safari, tap Share, then "Add to Home Screen". On Android, open it in Chrome and choose "Add to Home screen" from the menu. It then opens like any other app, and medicine reminders can be switched on.</p>
     <h3>Built with</h3>
     <ul>
       <li>Google Firebase (sign-in and the database, London)</li>
@@ -1505,6 +1522,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=539"></script>
+  <script type="module" src="scripts.js?v=540"></script>
 </body>
 </html>
