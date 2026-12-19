@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=577">
+  <link rel="stylesheet" href="styles.css?v=578">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1256,21 +1256,25 @@
 
         <div class="settings-group-view" data-group="limits" hidden>
           <div id="settings-limits" class="card settings-group">
-            <p class="hint">The figures that turn a reading amber or red. Daybook starts with general figures for adults, which are nobody's own. Put in the figures your healthcare team gave you. Daybook never alerts anyone.</p>
-            <h3 class="settings-sub">Oxygen (SpO2)</h3>
-            <p class="hint" id="lim-ox-guide"></p>
-            <div class="field-row">
-              <label class="field"><span>Amber at or under (%)</span><input id="lim-ox-amber" type="text" inputmode="decimal" autocomplete="off"></label>
-              <label class="field"><span>Red at or under (%)</span><input id="lim-ox-red" type="text" inputmode="decimal" autocomplete="off"></label>
+            <div id="lim-list-view">
+              <p class="hint">The figures that turn a reading amber or red. Daybook starts with general figures for adults, which are nobody's own. Put in the figures your healthcare team gave you. Daybook only colours a reading; it never says what a reading means and never alerts anyone.</p>
+              <div id="lim-rows"></div>
+              <p class="hint" id="lim-who" hidden></p>
+              <p class="hint">Daybook's general figures follow the NHS early warning score (NEWS2, Royal College of Physicians), NICE's guidance on high blood pressure (NG136, for readings taken at home), the NHS and the UK Oncology Nursing Society. They are general guide figures, not advice for you: always check your own figures with your healthcare team.</p>
+              <button id="lim-sources" class="btn btn-link btn-small" type="button">See our sources</button>
             </div>
-            <label class="field"><span>Who gave these figures</span><input id="lim-ox-who" type="text" maxlength="120" autocomplete="off"></label>
-            <label class="check settings-toggle"><input id="lim-ox-team" type="checkbox"><span>These figures came from my healthcare team</span></label>
-            <p class="hint" id="lim-ox-saved" hidden></p>
-            <p class="hint" id="lim-who" hidden></p>
-            <button id="lim-ox-save" class="btn btn-primary btn-block" type="button">Save oxygen limits</button>
-            <button id="lim-ox-reset" class="btn btn-link btn-small" type="button" hidden>Go back to Daybook's general figures</button>
-            <h3 class="settings-sub">Temperature, heart rate, blood pressure</h3>
-            <p class="hint">Coming next, the same way. Until then, Daybook's general figures.</p>
+            <div id="lim-measure-view" hidden>
+              <button id="lim-back" class="btn btn-link btn-small" type="button">&lsaquo; All limits</button>
+              <h2 class="settings-sub" id="lim-m-title"></h2>
+              <p class="hint" id="lim-m-guide"></p>
+              <div id="lim-m-fields"></div>
+              <label class="field"><span>Who gave these figures</span><input id="lim-m-who" type="text" maxlength="120" autocomplete="off"></label>
+              <label class="check settings-toggle"><input id="lim-m-team" type="checkbox"><span>These figures came from my healthcare team</span></label>
+              <p class="hint" id="lim-m-saved" hidden></p>
+              <p class="hint" id="lim-m-cannot" hidden></p>
+              <button id="lim-m-save" class="btn btn-primary btn-block" type="button"></button>
+              <button id="lim-m-reset" class="btn btn-link btn-small" type="button" hidden>Go back to Daybook's general figures</button>
+            </div>
           </div>
         </div>
 
@@ -1562,6 +1566,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=577"></script>
+  <script type="module" src="scripts.js?v=578"></script>
 </body>
 </html>

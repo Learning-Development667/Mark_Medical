@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '577';
+const APP_VERSION = '578';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -225,11 +225,14 @@ function fmtDayNum(s) { return parseDay(s).toLocaleDateString(loc(), { day: 'num
    tick that they came from the team, who saved them and when); every level in the app, the reports and the summaries reads
    them through lim(). Only the patient and whoever set the circle up change them, as with the country. Facts, never advice:
    Daybook still alerts nobody and never says what a reading means. */
+/* v578 (Mark, 19 December 2026: "Match the sources"): each general figure now follows a named source. Pulse 91 and 111 and
+   oxygen 93 and 91 are where NEWS2 starts scoring (Royal College of Physicians); blood pressure 135/85 and 150/95 are NICE NG136's
+   figures for readings taken at home (stages 1 and 2); a low top number of 90 and a low pulse of 50 are NEWS2's too. */
 const LIMIT_GUIDE = Object.freeze({
   temp: Object.freeze({ amber: 37.5, red: 38, low: 36 }),
-  heart: Object.freeze({ amber: 100, red: 120, low: 50 }),
-  bp: Object.freeze({ amberSys: 140, amberDia: 90, redSys: 160, redDia: 100, low: 90 }),
-  oxygen: Object.freeze({ amber: 93, red: 90 })
+  heart: Object.freeze({ amber: 91, red: 111, low: 50 }),
+  bp: Object.freeze({ amberSys: 135, amberDia: 85, redSys: 150, redDia: 95, low: 90 }),
+  oxygen: Object.freeze({ amber: 93, red: 91 })
 });
 let limCache = { from: undefined, value: LIMIT_GUIDE };
 function lim() {
@@ -1525,14 +1528,14 @@ function sourcesPage() {
       [src('NHS: High temperature (fever) in adults', 'https://www.nhs.uk/symptoms/fever-in-adults/'),
        src('UK Oncology Nursing Society (UKONS): Triage Tool, version 3', 'https://www.ukons.org/site/assets/files/1224/ukons_triage_tool_poster_a3_v3_final.pdf')]),
     ...part('Pulse', ['Raised: ' + G.heart.amber + ' beats a minute or more. High: ' + G.heart.red + ' or more. Low: ' + G.heart.low + ' or under.'],
-      [src('British Heart Foundation: Your heart rate', 'https://www.bhf.org.uk/informationsupport/how-a-healthy-heart-works/your-heart-rate'),
-       src('Royal College of Physicians: National Early Warning Score (NEWS2)', 'https://www.rcp.ac.uk/resources/national-early-warning-score-news-2/')]),
-    ...part('Blood pressure', ['Raised: ' + G.bp.amberSys + '/' + G.bp.amberDia + ' or above. High: ' + G.bp.redSys + '/' + G.bp.redDia + ' or above. Low: a top number of ' + G.bp.low + ' or under.'],
+      [src('Royal College of Physicians: National Early Warning Score (NEWS2)', 'https://www.rcp.ac.uk/resources/national-early-warning-score-news-2/')]),
+    ...part('Blood pressure', ['Raised: ' + G.bp.amberSys + '/' + G.bp.amberDia + ' or above. High: ' + G.bp.redSys + '/' + G.bp.redDia + ' or above. These are NICE\'s figures for readings taken at home, where they run a little lower than at a clinic. Low: a top number of ' + G.bp.low + ' or under (NEWS2).'],
       [src('NHS: High blood pressure', 'https://www.nhs.uk/conditions/high-blood-pressure/'),
        src('NHS: Blood pressure test', 'https://www.nhs.uk/tests-and-treatments/blood-pressure-test/'),
        src('NICE guideline NG136: Hypertension in adults', 'https://www.nice.org.uk/guidance/ng136')]),
     ...part('Oxygen', ['A little low: ' + G.oxygen.amber + '% or under. Low: ' + G.oxygen.red + '% or under.'],
-      [src('NHS England: pulse oximetry at home', 'https://www.england.nhs.uk/coronavirus/documents/covid-19-standard-operating-procedure-covid-oximetry-home/')]),
+      [src('Royal College of Physicians: National Early Warning Score (NEWS2)', 'https://www.rcp.ac.uk/resources/national-early-warning-score-news-2/'),
+       src('NHS England: pulse oximetry at home', 'https://www.england.nhs.uk/coronavirus/documents/covid-19-standard-operating-procedure-covid-oximetry-home/')]),
     ...part('Pain and symptom scores', ['Scored 0 to 10: none 0, mild 1 to 3, moderate 4 to 6, severe 7 to 10.'],
       [src('Annals of Palliative Medicine: cut points for mild, moderate and severe pain, a review', 'https://apm.amegroups.org/article/view/7959/8893')]),
     ...part('Bowels', ['With cancer treatment: 4 or more loose stools in a day, any at night, or any blood is shown in red. With Crohn\'s or colitis: six or more a day with blood is the line the guidance uses for a severe flare.'],
@@ -2901,63 +2904,122 @@ async function maySetPatientSettings() {
 /* ---- Your limits, the page (v569, d10, Mark agreed the mock-up on 19 December 2026). Oxygen first: two figures, who gave
    them and the tick that they came from the team (needed to save; Daybook never suggests a figure), kept in
    profile/main.limits.oxygen with who saved them and when. The rest of the app already reads them through lim(). ---- */
-let limitsSeq = 0;
+/* v578 (Mark agreed the mock-up on 19 December 2026): the page lists the four measures, each with what is in use; a tap opens
+   that measure's own form (the same rules as oxygen's: every figure, who gave them and the tick, or nothing is saved).
+   Temperature is kept in degrees C and typed in the circle's own unit (readTemp). */
+const LIM_SPEC = {
+  oxygen: { name: 'Oxygen (SpO2)', short: 'oxygen', unit: () => '%',
+    fields: [['amber', 'Amber at or under (%)', 50, 99], ['red', 'Red at or under (%)', 50, 99]],
+    rule: (v) => (v.red >= v.amber ? ['red', 'Red is lower than amber: oxygen goes red as it falls further.'] : null),
+    said: (L) => 'amber at ' + L.amber + '% or under, red at ' + L.red + '% or under' },
+  temp: { name: 'Temperature', short: 'temperature', temp: true,
+    fields: [['amber', () => 'Amber at or over (' + tempUnit() + ')', 35, 41], ['red', () => 'Red at or over (' + tempUnit() + ')', 35, 42], ['low', () => 'Low under (' + tempUnit() + ')', 33, 37.5]],
+    rule: (v) => (v.red <= v.amber ? ['red', 'Red is higher than amber: a temperature goes red as it rises further.'] : v.low >= v.amber ? ['low', 'The low figure is under the amber one.'] : null),
+    said: (L) => 'amber at ' + fmtTemp(L.amber) + ' or over, red at ' + fmtTemp(L.red) + ' or over, low under ' + fmtTemp(L.low) },
+  heart: { name: 'Heart rate', short: 'heart rate',
+    fields: [['amber', 'Amber at or over (beats a minute)', 40, 200], ['red', 'Red at or over (beats a minute)', 40, 220], ['low', 'Low at or under (beats a minute)', 25, 80]],
+    rule: (v) => (v.red <= v.amber ? ['red', 'Red is higher than amber.'] : v.low >= v.amber ? ['low', 'The low figure is under the amber one.'] : null),
+    said: (L) => 'amber at ' + L.amber + ' or over, red at ' + L.red + ' or over, low at ' + L.low + ' or under' },
+  bp: { name: 'Blood pressure', short: 'blood pressure',
+    fields: [['amberSys', 'Amber: top number at or over', 90, 220], ['amberDia', 'Amber: bottom number at or over', 50, 140], ['redSys', 'Red: top number at or over', 90, 250], ['redDia', 'Red: bottom number at or over', 50, 150], ['low', 'Low: top number at or under', 60, 120]],
+    rule: (v) => (v.redSys <= v.amberSys ? ['redSys', 'Red\u2019s top number is higher than amber\u2019s.'] : v.redDia <= v.amberDia ? ['redDia', 'Red\u2019s bottom number is higher than amber\u2019s.'] : v.low >= v.amberSys ? ['low', 'The low figure is under amber\u2019s top number.'] : null),
+    said: (L) => 'amber at ' + L.amberSys + '/' + L.amberDia + ' or over, red at ' + L.redSys + '/' + L.redDia + ' or over, low at a top number of ' + L.low + ' or under' }
+};
+const LIM_ORDER = ['oxygen', 'temp', 'heart', 'bp'];
+let limitsSeq = 0, limOpen = '';
+const limRec = (k) => (state.profile && state.profile.limits && state.profile.limits[k]) || {};
+const limLabel = (f) => (typeof f[1] === 'function' ? f[1]() : f[1]);
 function limitsSub() {
-  const o = state.profile && state.profile.limits && state.profile.limits.oxygen;
-  return limOwn('oxygen') ? 'Oxygen: your team\u2019s figures' + (o && o.who ? ', from ' + o.who : '') + '. The rest: Daybook\u2019s general figures' : 'Daybook\u2019s general figures. Put in your team\u2019s own';
+  const own = LIM_ORDER.filter((k) => limOwn(k));
+  if (!own.length) return 'Daybook\u2019s general figures. Put in your team\u2019s own';
+  if (own.length === LIM_ORDER.length) return 'All your team\u2019s figures';
+  return 'Your team\u2019s for ' + own.map((k) => LIM_SPEC[k].short).join(', ') + '. The rest: Daybook\u2019s general figures';
+}
+function limRowSub(k) {
+  const o = limRec(k);
+  if (!limOwn(k)) return 'Daybook\u2019s general figures: ' + LIM_SPEC[k].said(LIMIT_GUIDE[k]);
+  return 'Your team\u2019s: ' + LIM_SPEC[k].said(lim()[k]) + (o.who ? '. From ' + o.who : '') + (o.at ? ', ' + fmtDayShort(String(o.at).slice(0, 10)) : '');
 }
 async function syncLimitsCard() {
-  const G = LIMIT_GUIDE.oxygen, o = (state.profile && state.profile.limits && state.profile.limits.oxygen) || {};
-  $('lim-ox-guide').textContent = 'Daybook\u2019s general figures: amber at ' + G.amber + '% or under, red at ' + G.red + '% or under.';
-  const own = limOwn('oxygen');
-  $('lim-ox-amber').value = own && o.amber ? String(o.amber) : '';
-  $('lim-ox-red').value = own && o.red ? String(o.red) : '';
-  $('lim-ox-who').value = own ? (o.who || '') : '';
-  $('lim-ox-team').checked = Boolean(own && o.fromTeam);
-  const saved = $('lim-ox-saved');
-  saved.hidden = !own;
-  if (own) saved.textContent = 'In use: amber at ' + lim().oxygen.amber + '% or under, red at ' + lim().oxygen.red + '% or under' + (o.by ? '. Saved by ' + o.by + (o.at ? ', ' + fmtDayShort(String(o.at).slice(0, 10)) : '') : '') + '.';
-  $('lim-ox-reset').hidden = !own;
+  const inMeasure = !!limOpen;
+  $('lim-list-view').hidden = inMeasure;
+  $('lim-measure-view').hidden = !inMeasure;
+  if (!inMeasure) {
+    $('lim-rows').replaceChildren(...LIM_ORDER.map((k) => h('button', { class: 'checkin-row menu-row', type: 'button', id: 'lim-row-' + k, onclick: () => { limOpen = k; syncLimitsCard(); const t = $('lim-m-title'); t.setAttribute('tabindex', '-1'); t.focus(); } },
+      h('span', { class: 'checkin-main' }, h('span', { class: 'checkin-title', text: LIM_SPEC[k].name }), h('span', { class: 'checkin-sub', text: limRowSub(k) })),
+      icon('chevron', 'checkin-chev'))));
+  } else {
+    const k = limOpen, S = LIM_SPEC[k], G = LIMIT_GUIDE[k], o = limRec(k), own = limOwn(k);
+    $('lim-m-title').textContent = S.name;
+    $('lim-m-guide').textContent = 'Daybook\u2019s general figures: ' + S.said(G) + '.';
+    $('lim-m-fields').replaceChildren(...S.fields.map((f) => {
+      const inp = h('input', { id: 'lim-f-' + f[0], type: 'text', inputmode: 'decimal', autocomplete: 'off' });
+      inp.value = own && o[f[0]] != null ? (S.temp ? tempNum(o[f[0]]) : String(o[f[0]])) : '';
+      return h('label', { class: 'field' }, h('span', { text: limLabel(f) }), inp);
+    }));
+    $('lim-m-who').value = own ? (o.who || '') : '';
+    $('lim-m-team').checked = Boolean(own && o.fromTeam);
+    const saved = $('lim-m-saved');
+    saved.hidden = !own;
+    if (own) saved.textContent = 'In use: ' + S.said(lim()[k]) + (o.by ? '. Saved by ' + o.by + (o.at ? ', ' + fmtDayShort(String(o.at).slice(0, 10)) : '') : '') + '.';
+    $('lim-m-save').textContent = 'Save ' + S.short + ' limits';
+    $('lim-m-reset').hidden = !own;
+  }
   const seq = ++limitsSeq, can = await maySetPatientSettings();
   if (seq !== limitsSeq) return;
-  ['lim-ox-amber', 'lim-ox-red', 'lim-ox-who', 'lim-ox-team', 'lim-ox-save', 'lim-ox-reset'].forEach((id) => { $(id).disabled = !can; });
-  $('lim-ox-save').hidden = !can;
-  if (!can) $('lim-ox-reset').hidden = true;
-  const who = $('lim-who');
-  who.hidden = can;
-  who.textContent = can ? '' : 'Only ' + (patientFullName() ? patientWord() : 'the patient') + ', or whoever set the circle up, can change these.';
+  const cannot = can ? '' : 'Only ' + (patientFullName() ? patientWord() : 'the patient') + ', or whoever set the circle up, can change these.';
+  const who = $('lim-who'); who.hidden = can; who.textContent = cannot;
+  const c2 = $('lim-m-cannot'); c2.hidden = can; c2.textContent = cannot;
+  if (inMeasure) {
+    document.querySelectorAll('#lim-m-fields input').forEach((el) => { el.disabled = !can; });
+    ['lim-m-who', 'lim-m-team', 'lim-m-save', 'lim-m-reset'].forEach((id) => { $(id).disabled = !can; });
+    $('lim-m-save').hidden = !can;
+    if (!can) $('lim-m-reset').hidden = true;
+  }
 }
-async function saveOxygenLimits(oxygen, said) {
+async function saveLimits(k, rec, said) {
   const limits = { ...((state.profile && state.profile.limits) || {}) };
-  if (oxygen) limits.oxygen = oxygen; else delete limits.oxygen;
-  /* a merge write: oxygen's own fields replace the old ones, and going back deletes the field itself (a {} would merge nothing) */
+  if (rec) limits[k] = rec; else delete limits[k];
+  /* a merge write: the measure's own fields replace the old ones, and going back deletes the field itself (a {} would merge nothing) */
   let ok = true;
   if (state.demo) state.profile = { ...state.profile, limits };
   else {
-    try { await setDoc(hdoc('profile', 'main'), { limits: { oxygen: oxygen || deleteField() } }, { merge: true }); }
+    try { await setDoc(hdoc('profile', 'main'), { limits: { [k]: rec || deleteField() } }, { merge: true }); }
     catch (e) { console.error(e); toast('Could not save the limits'); ok = false; }
   }
   if (ok) toast(said);
   if (ok && !state.demo) state.profile = { ...(state.profile || {}), limits };
   if (ok) { syncLimitsCard(); $('more-limits-sub').textContent = limitsSub(); renderToday(); }
 }
-$('lim-ox-save').addEventListener('click', () => {
-  ['lim-ox-amber', 'lim-ox-red', 'lim-ox-who', 'lim-ox-team'].forEach((id) => markMissing($(id), false));
+$('lim-back').addEventListener('click', () => { const k = limOpen; limOpen = ''; syncLimitsCard().then(() => { const r = $('lim-row-' + k); if (r) r.focus(); }); });
+$('lim-sources').addEventListener('click', () => openLegal('sources'));
+$('lim-m-save').addEventListener('click', () => {
+  const k = limOpen, S = LIM_SPEC[k];
+  if (!S) return;
+  const els = S.fields.map((f) => $('lim-f-' + f[0]));
+  [...els, $('lim-m-who'), $('lim-m-team')].forEach((el) => markMissing(el, false));
   const fail = (el, why, label) => { markMissing(el, true, label); toast(label === CHECK ? why : 'Missing information. ' + why); el.focus(); };
-  const a = readNum($('lim-ox-amber')), r = readNum($('lim-ox-red'));
-  if (a.empty) return fail($('lim-ox-amber'), 'Put in the amber figure.');
-  if (a.value == null || a.value < 50 || a.value > 99) return fail($('lim-ox-amber'), 'The amber figure is a percentage between 50 and 99.', CHECK);
-  if (r.empty) return fail($('lim-ox-red'), 'Put in the red figure.');
-  if (r.value == null || r.value < 50 || r.value > 99) return fail($('lim-ox-red'), 'The red figure is a percentage between 50 and 99.', CHECK);
-  if (r.value >= a.value) return fail($('lim-ox-red'), 'Red is lower than amber: oxygen goes red as it falls further.', CHECK);
-  const who = $('lim-ox-who').value.trim();
-  if (!who) return fail($('lim-ox-who'), 'Say who gave these figures.');
-  if (!$('lim-ox-team').checked) return fail($('lim-ox-team'), 'Tick that these came from your healthcare team. Daybook only keeps the team\u2019s own figures.');
-  saveOxygenLimits({ amber: a.value, red: r.value, who: who.slice(0, 120), fromTeam: true, by: state.name || '', at: new Date().toISOString() }, 'Oxygen limits saved, for everyone in this care circle');
+  const v = {};
+  for (const f of S.fields) {
+    const el = $('lim-f-' + f[0]), r = S.temp ? readTemp(el) : readNum(el);
+    if (r.empty) return fail(el, 'Put in every figure.');
+    const lo = f[2], hi = f[3];
+    if (r.value == null || r.value < lo || r.value > hi) return fail(el, 'Check this figure: ' + limLabel(f).toLowerCase() + ' should be between ' + (S.temp ? fmtTemp(lo) : lo) + ' and ' + (S.temp ? fmtTemp(hi) : hi) + '.', CHECK);
+    v[f[0]] = r.value;
+  }
+  const bad = S.rule(v);
+  if (bad) return fail($('lim-f-' + bad[0]), bad[1], CHECK);
+  const who = $('lim-m-who').value.trim();
+  if (!who) return fail($('lim-m-who'), 'Say who gave these figures.');
+  if (!$('lim-m-team').checked) return fail($('lim-m-team'), 'Tick that these came from your healthcare team. Daybook only keeps the team\u2019s own figures.');
+  saveLimits(k, { ...v, who: who.slice(0, 120), fromTeam: true, by: state.name || '', at: new Date().toISOString() }, S.name + ' limits saved, for everyone in this care circle');
 });
-$('lim-ox-reset').addEventListener('click', async () => {
-  if (!(await confirmSheet('Go back to Daybook\u2019s general figures?', 'Oxygen goes back to amber at 93% or under and red at 90% or under, for everyone in this care circle. Readings already logged are kept.', 'Go back', false))) return;
-  saveOxygenLimits(null, 'Back to Daybook\u2019s general figures for oxygen');
+$('lim-m-reset').addEventListener('click', async () => {
+  const k = limOpen, S = LIM_SPEC[k];
+  if (!S) return;
+  const sentence = S.name.replace(' (SpO2)', '');
+  if (!(await confirmSheet('Go back to Daybook\u2019s general figures?', sentence + ' goes back to ' + S.said(LIMIT_GUIDE[k]) + ', for everyone in this care circle. Readings already logged are kept.', 'Go back', false))) return;
+  saveLimits(k, null, 'Back to Daybook\u2019s general figures for ' + S.short);
 });
 async function syncMoodWordsWho() {
   const box = $('settings-mood-words'), who = $('settings-mood-words-who');
@@ -5458,7 +5520,9 @@ const WHATS_NEW = [
     { tag: 'new', asked: true, text: 'Exercise not part of the routine? Untick Show the Exercise tab in Choose tiles and the tab goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.' },
     { tag: 'new', asked: true, text: 'Your limits, under More: put in the oxygen figures your healthcare team gave you, with who gave them, and Daybook shows oxygen amber or red by those instead of its general figures. Useful with COPD, where a usual reading is lower. Only the patient, or whoever set the circle up, can change them.' },
     { tag: 'improved', text: 'Daybook Assistant now asks the patient once for the whole care circle. Carers can use it once the patient has allowed it, and the patient can stop it for everyone under More, Your records.' },
-    { tag: 'new', text: 'If something happens to you, under More, Your records: the patient chooses who may close their care circle and delete their records. Nobody else can.' }
+    { tag: 'new', text: 'If something happens to you, under More, Your records: the patient chooses who may close their care circle and delete their records. Nobody else can.' },
+    { tag: 'improved', text: 'Your limits now covers temperature, heart rate and blood pressure as well as oxygen: put in the figures your healthcare team gave you, one measure at a time.' },
+    { tag: 'improved', text: 'Daybook\'s general figures for heart rate, blood pressure and oxygen now follow their published sources (the NHS early warning score, and NICE for blood pressure taken at home). Our sources, under About, lists them.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -8549,7 +8613,7 @@ function openSettingsGroup(name, returnTab) {
   if (name === 'health') syncHealthCard();
   if (name === 'reminders') syncReminders();
   if (name === 'country') syncCountryCard();
-  if (name === 'limits') syncLimitsCard();
+  if (name === 'limits') { limOpen = ''; syncLimitsCard(); }
 }
 $('more-delete').addEventListener('click', async (ev) => { const b = ev.currentTarget; b.disabled = true; try { openDeleteSheet(deleteIsWhole(await closeInfo())); } finally { b.disabled = false; } });
 $('settings-back').addEventListener('click', () => { showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); }); // after showTab's own scrolls to the top (up to 80ms)
@@ -11316,8 +11380,8 @@ $('notes-record').addEventListener('click', openAppointmentSheet);
 /* Mark's brief of 5 October 2026 and the approved design: two A4 pages a patient hands to the
    healthcare professional. report.js draws it (lazily imported); everything it shows is worked out here,
    from the readings, the questions and the notes, never typed in. Thresholds are the circle's limits (lim(), v525), by
-   default Daybook's general guide figures (the same as the Summary): temperature 37.5 amber and 38.0 red, heart rate 100 and 120, blood
-   pressure 140/90 amber and 160/100 red, oxygen 93 and 90, pain 5 amber and 7 red, nights under
+   default Daybook's general guide figures (the same as the Summary): temperature 37.5 amber and 38.0 red, heart rate 91 and 111, blood
+   pressure 135/85 amber and 150/95 red, oxygen 93 and 91 (v578), pain 5 amber and 7 red, nights under
    5 hours, protein under target, low-mood days. With Daybook Assistant (one tap, "Summarise with
    Daybook Assistant") the week cards, the latest-symptom banner and the tidied question wording
    come from the bridge's "report" kind; without it, a plain version is made from the notes. */
@@ -12690,8 +12754,8 @@ const LEVEL_RANK = { red: 0, amber: 1, teal: 2, green: 3 };
    the period is long enough to compare its second half with its first; the
    topics with nothing of concern share one line, and the when-needed
    medicines share another. Thresholds are the circle's limits (lim(), v525), by default
-   the old flag list's (temp 37.5/38.0, heart rate 100/120 or 50 and under, BP 140/90 and
-   160/100 or systolic 90 and under, oxygen 93/90 and under, pain 5/7,
+   the old flag list's (temp 37.5/38.0, heart rate 91/111 or 50 and under, BP 135/85 and
+   150/95 or systolic 90 and under, oxygen 93/91 and under (v578), pain 5/7,
    sickness 6, appetite and energy 3 and under, short nights under 5 h,
    weight down 2 kg (red at 4), days under 1 L, days with nothing eaten,
    low-mood days, when-needed medicine use). */
@@ -19149,8 +19213,8 @@ function setChartView(key, view, quiet) {
   if (table) set.add(key); else set.delete(key);
   try { localStorage.setItem(TABLE_VIEW_STORE, JSON.stringify([...set])); } catch (e) { /* fine without */ }
 }
-/* Levels follow Notes for the team and the circle's limits (lim(), v525): by default temperature 37.5 and 38.0; heart rate 100 and 120, or 50
-   and under; blood pressure 140/90 and 160/100, or systolic 90 and under; oxygen 93 and 90 and
+/* Levels follow Notes for the team and the circle's limits (lim(), v525): by default temperature 37.5 and 38.0; heart rate 91 and 111, or 50
+   and under; blood pressure 135/85 and 150/95, or systolic 90 and under; oxygen 93 and 91 and
    under; pain 5 and 7; a night under 5 hours. Mood, weight and drinks carry no level. */
 function tableLevel(key, e) {
   const v = Number(e.value);
