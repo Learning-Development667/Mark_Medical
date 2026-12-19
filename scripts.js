@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '542';
+const APP_VERSION = '543';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5173,6 +5173,8 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-19', items: [
+    { tag: 'fixed', text: 'Reading a medicine from a photo: anything typed before is no longer put back over what was read, Cancel now really stops it, and a figure the label did not give is marked Check this.' },
+    { tag: 'fixed', text: 'Adding a medicine: a number that cannot be read, such as "two" or "4 a day", now stops the save and marks the box, and Other time no longer takes a time still to come.' },
     { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' }
   ] },
   { id: '2026-12-18', items: [
@@ -7766,7 +7768,7 @@ function stepper(initial, min, step, label, onChange, unit) {
     h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'More', onclick: () => set((num() || 0) + step) }, '+')
   );
   input.addEventListener('input', () => { if (onChange) onChange(num() || 0); });
-  return { el, unitEl, value: () => num() || 0, set };
+  return { el, unitEl, input, value: () => num() || 0, set };
 }
 
 /* Each value is a string, or { value, label } when the button should read differently from what it fills in */
@@ -16865,7 +16867,7 @@ function openCollected(m) {
   const pickDay = () => (dayIn.value === 'yesterday' ? addDays(todayStr(), -1) : dayIn.value === 'other' ? dateIn.value : todayStr());
   const num = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', class: 'input', maxlength: '5', id: 'rx-num' });
   const sums = h('p', { class: 'hint rx-sums', 'aria-live': 'polite' });
-  const daysFor = (n) => (per ? Math.floor(n / per) : Math.round(n));
+  const daysFor = (n) => (per ? Math.floor(n / per + 1e-9) : Math.round(n));
   const update = () => {
     const r = readNum(num), day = pickDay();
     if (r.empty || r.value == null || r.value <= 0 || !day) { sums.textContent = per ? 'Daybook works out how long they last from ' + medWhenWords(m) + '.' : ''; return; }
@@ -17199,7 +17201,9 @@ async function logMedAtTime(m) {
     use ? use.el : null,
     field('Note', note),
     h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => {
-      if (!day.value) { missing(day, 'Please choose a date'); return; }
+      if (!day.value || day.value > todayStr()) { missing(day, 'Please choose a date up to today', CHECK); return; }
+      if (!time.value) { missing(time, 'Please choose a time'); return; }
+      if (atFromInputs(day.value, time.value) > new Date()) { missing(time, 'That time is still to come. Choose the time it was taken.', CHECK); return; } // the code review, 19 December
       if (form && !(thisTime.value() > 0)) { missing(thisTime.el, 'How many was it?'); return; }
       if (water && water.value.trim() === '') { missing(water, 'How much water was it taken in? Type 0 if none.'); return; }
       if (water && !(parseInt(water.value, 10) >= 0 && parseInt(water.value, 10) <= 3000)) { missing(water, 'Type the water in ml, like 250', CHECK); return; }
@@ -17865,15 +17869,20 @@ function readMedicinePhoto(onRead, onCancel) {
     input.remove();
     if (!files.length) return;
     const status = h('p', { class: 'hint', role: 'status', text: 'Reading the label, about half a minute' });
-    openSheet('Reading the label', h('div', null, status, h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet(); onCancel(); } }, 'Cancel')));
+    /* (the testers, 19 December) the Add medicine sheet's typed draft is cleared, so it is never put back over what the photo read,
+       and Cancel stops a read still on its way from filling the form afterwards */
+    clearSheetDrafts();
+    let cancelled = false;
+    openSheet('Reading the label', h('div', null, status, h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { cancelled = true; closeSheet(); onCancel(); } }, 'Cancel')));
     try {
       const read = await processFiles(files.slice(0, 1), (label) => { status.textContent = label; });
       status.textContent = 'Reading the label, about half a minute';
       const reply = await bridgeExplain({ kind: 'medicine', pages: read.pages.slice(0, 2).map((pg) => pg.data) });
+      if (cancelled) return;
       const data = parseMedReply(reply.text);
       if (!data.name) { toast('Could not read a medicine name in that photo. Fill it in by hand.'); onCancel(); return; }
       onRead(data);
-    } catch (e) { console.warn(e); toast(e.message || 'Could not read the photo'); onCancel(); }
+    } catch (e) { if (cancelled) return; console.warn(e); toast(e.message || 'Could not read the photo'); onCancel(); }
   });
   openPicker(input);
 }
@@ -17888,7 +17897,8 @@ function parseMedReply(text) {
   return {
     name: str(d.name, 80), amount: str(d.amount, 40), how: str(d.how, 160), purpose: str(d.purpose, 80),
     route: ROUTE_WORDS[d.route] ? d.route : null, whenNeeded: d.whenNeeded === true,
-    perDay: num(d.perDay), maxPerDay: num(d.maxPerDay), minGapHours: num(d.minGapHours),
+    perDay: num(d.perDay), maxPerDay: num(d.maxPerDay), minGapHours: num(d.minGapHours), fromPhoto: true,
+    everyDays: Number.isInteger(d.everyDays) && d.everyDays >= 2 && d.everyDays <= 366 ? d.everyDays : null, // every 72 hours, once a week
     /* a reducing course's steps (v468), for the person to check in the editor before saving */
     steps: Array.isArray(d.steps) ? d.steps.slice(0, 12).map((x) => ({ n: num(x && x.count), days: num(x && x.days) }))
       .filter((x) => x.n && x.n <= 100 && x.days && Number.isInteger(x.days) && x.days <= 366) : []
@@ -18051,7 +18061,8 @@ function openEditMed(m, prefill) {
   m = m || { name: pf.name || '', dose: pf.amount || pf.dose || '', how: pf.how || '', purpose: pf.purpose || '',
     kind: pf.whenNeeded ? 'prn' : 'scheduled', perDay: pf.perDay || 1, maxPerDay: pf.maxPerDay || null, minGapHours: pf.minGapHours || null, active: true,
     hospital: pf.hospital === true || pf.route === 'drip', route: pf.route || null,
-    ...(Array.isArray(pf.steps) && pf.steps.length > 1 && !pf.whenNeeded ? { steps: pf.steps, courseStart: todayStr() } : {}) };
+    ...(Array.isArray(pf.steps) && pf.steps.length > 1 && !pf.whenNeeded ? { steps: pf.steps, courseStart: todayStr() } : {}),
+    ...(pf.everyDays && !pf.whenNeeded ? { everyDays: pf.everyDays, everyFrom: todayStr() } : {}) };
   const name = h('input', { type: 'text', value: m.name, required: true, autocomplete: 'off' });
   /* the dose: how it is taken, how many each time, the strength of one (v191) */
   const { formIn, formChips, count, countField, dose, doseField, dosePreview, ivHint, askField, askBox } = doseControls(splitDose(m), { ask: m.askCount !== false });
@@ -18103,15 +18114,16 @@ function openEditMed(m, prefill) {
   const kind = h('input', { type: 'hidden', value: m.kind === 'prn' ? 'prn' : 'scheduled' });
   const kindChips = presets([{ value: 'scheduled', label: 'Regular, on a schedule' }, { value: 'prn', label: 'When needed' }], kind, kind.value);
   kindChips.setAttribute('role', 'group'); kindChips.setAttribute('aria-label', 'Regular or when needed?');
-  const perDay = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '12', value: m.perDay || 1 });
+  const perDay = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: '3', value: m.perDay || 1 });
   const courseEnd = h('input', { type: 'date', value: m.courseEnd || '' });
   /* a course with a start as well as an end, and whether it is a steroid course (v204): the calendar shades the days
      and the Treatment tab counts steroid courses in the last 12 months, which IBD teams ask about */
   const courseStart = h('input', { type: 'date', value: m.courseStart || '' });
   const steroid = h('input', { type: 'checkbox' });
   steroid.checked = m.steroid === true;
-  const minGap = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.5', value: m.minGapHours || '' , placeholder: 'none' });
-  const maxPerDay = h('input', { type: 'number', inputmode: 'numeric', min: '0', value: m.maxPerDay || '', placeholder: 'none' });
+  /* text boxes read by readNum (the testers, 19 December: a number box quietly emptied "four hours") */
+  const minGap = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: '5', value: m.minGapHours || '' , placeholder: 'none' });
+  const maxPerDay = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: '3', value: m.maxPerDay || '', placeholder: 'none' });
   const active = h('input', { type: 'checkbox' });
   active.checked = m.active !== false;
   /* Given by the hospital (since v101): the nurses give it, so its doses are marked as given in hospital
@@ -18361,6 +18373,7 @@ function openEditMed(m, prefill) {
 
   const body = h('div', null,
     isNew && explainAvailable() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => readMedicinePhoto((data) => openEditMed(null, data), () => openEditMed(null, pf)) }, 'Read it from a photo') : null,
+    isNew && pf.fromPhoto ? h('p', { class: 'hint med-photo-read', role: 'status', text: 'Filled in from the photo. Check each box against the label before adding.' }) : null,
     isNew && explainAvailable() ? h('p', { class: 'hint', text: "A photo of the box or the pharmacy label. Daybook Assistant (AI from Anthropic, in the US) reads it, and the details fill in below. It can misread a label, so check the name and dose before adding." }) : null,
     field('Name', name), medSuggest,
     h('p', { class: 'fieldlabel', text: 'Regular or when needed?' }), kindChips,
@@ -18398,6 +18411,16 @@ function openEditMed(m, prefill) {
         }
         if (!steps.length) { missing(stepRows, 'Add a step'); return; }
         if (!taperStart.value) { missing(taperStart, 'Choose the day the course starts'); return; }
+      }
+      /* (the testers, 19 December) a number that cannot be read stops the save and names its box, never saved as 1 or none */
+      if (doseFormOf(formIn.value) && !taper && !countField.hidden) {
+        const rc = readNum(count.input);
+        if (rc.empty || rc.value == null || !(rc.value > 0) || rc.value > 100) { missing(count.input, 'Type how many each time, such as 2 or 0.5', CHECK); return; }
+      }
+      for (const [box, word, whole, most] of [[perDay, 'how many times a day', true, 12], [minGap, 'the hours between doses', false, 72], [maxPerDay, 'the most in a day', true, 50]]) {
+        if (box.closest('[hidden]')) continue;
+        const r = readNum(box);
+        if (!r.empty && (r.value == null || (whole && !Number.isInteger(r.value)) || r.value > most)) { missing(box, 'Type a number for ' + word, CHECK); return; }
       }
       let everyDays = null;
       if (!taper && kind.value === 'scheduled' && !treatDays.checked && !hospital.checked && everyIn.value !== '1') {
@@ -18438,7 +18461,7 @@ function openEditMed(m, prefill) {
       if (!isNew && !stillTaken && data.dose !== oldDose) data.doseSet = true;
       if (kind.value === 'scheduled') {
         times = chosen();
-        data.perDay = hospital.checked ? null : (times.length || Math.max(1, parseInt(perDay.value, 10) || 1));
+        data.perDay = hospital.checked ? null : (times.length || Math.max(1, readNum(perDay).value || 1));
         data.takenAt = hospital.checked ? [] : times.slice();
         data.courseEnd = taper ? taperEnd : treatDays.checked ? null : courseEnd.value || null;
         data.courseStart = taper ? taperStart.value : treatDays.checked ? null : courseStart.value || null;
@@ -18447,16 +18470,16 @@ function openEditMed(m, prefill) {
         /* v479: a both-ways medicine keeps its when-needed gap and daily limit for the days outside its treatment window */
         const both = treatDays.checked && prnOther.checked && !hospital.checked;
         data.prnOtherDays = both;
-        data.minGapHours = both ? parseFloat(minGap.value) || null : null;
-        data.maxPerDay = both ? parseInt(maxPerDay.value, 10) || null : null;
+        data.minGapHours = both ? readNum(minGap).value || null : null;
+        data.maxPerDay = both ? readNum(maxPerDay).value || null : null;
         data.times = hospital.checked || !remind.checked ? [] : times.slice();
         data.withMeals = hospital.checked ? false : withMeals.checked;
         data.beforeFood = hospital.checked ? false : beforeFood.checked;
         data.everyDays = everyDays; data.everyFrom = everyDays ? nextIn.value : null;
       } else {
         data.everyDays = null; data.everyFrom = null;
-        data.minGapHours = parseFloat(minGap.value) || null;
-        data.maxPerDay = parseInt(maxPerDay.value, 10) || null;
+        data.minGapHours = readNum(minGap).value || null;
+        data.maxPerDay = readNum(maxPerDay).value || null;
         data.perDay = null; data.courseEnd = null; data.courseStart = null; data.steroid = false; data.steps = null; data.prnOtherDays = false;
         data.times = []; data.takenAt = []; data.withMeals = hospital.checked ? false : withMeals.checked;
         data.beforeFood = hospital.checked ? false : beforeFood.checked;
@@ -18480,6 +18503,11 @@ function openEditMed(m, prefill) {
     isNew ? null : h('button', { class: 'btn btn-link btn-block med-remove-link', type: 'button', onclick: () => { closeSheet(); removeMedicine(m, openManageMeds); } }, 'Remove this medicine')
   );
   openSheet(isNew ? 'Add medicine' : 'Edit medicine', body);
+  /* a figure the photo did not give is marked, never passed off as read (the testers, 19 December) */
+  if (isNew && pf.fromPhoto) {
+    if (!pf.amount) markMissing(dose, true, CHECK);
+    if (!pf.whenNeeded && !pf.perDay && !(m.steps && m.steps.length)) markMissing(perDay, true, CHECK);
+  }
 }
 
 /* ------------------------------------------------------------------ */

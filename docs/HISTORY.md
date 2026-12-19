@@ -6,6 +6,15 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v543: the medicine testers' fixes (19 December 2026)
+Mark asked for testers "of differing abilities" on adding medicines by photo and by hand. Three ran: a tired patient typing (Pat, 71), a carer reading photos (Kerry, the bridge stubbed in a scratch copy) and a code review. Fixed here, all inside what was there:
+- Photo: `readMedicinePhoto` clears the sheet drafts first (a typed draft was put back over the read name) and Cancel sets a flag so a late reply is ignored (it had mixed two medicines into one). The prompt's `amount` is one dose only, never the pack size (a box of 28 filled 28 a dose), and a new `everyDays` (every 72 hours is 3) fills How often. The form says "Filled in from the photo. Check each box against the label before adding." (`.med-photo-read`) and marks a dose or times a day the label did not give with Check this.
+- Typing: How many each time ("two" was saved as 1), How many times a day, Minimum hours and Maximum a day are text boxes read by `readNum()` (they were `type=number`, which empties "four hours" silently); an unreadable one stops the save with Check this. `stepper()` returns its `input`.
+- Other time refuses a date after today, an empty time and a time still to come (as `openDoseEdit` does).
+- The reminder time boxes are 44px tall. Collected's days use `Math.floor(n / per + 1e-9)` (once-a-week sums came out a day short).
+- Bridge: a failed `rx.alerted` write logs the masked circle id only.
+Waiting for Mark (judgement calls, not done): a new medicine starting on Tablets rather than Not counted; tablets and capsules first in the name suggestions; the card saying "Usually 2 tablets (16 mg)"; an Edit button on the open card; "Prescription collected" as the button's words; ticking reminder times from a photo's times a day; liquids being asked about water; strength split off the name from a photo; two medicines in one photo.
+
 ### v542: prescriptions, counted from what was collected (19 December 2026)
 Mark: "a reminder note that floats on top of the welcome screen until closed, that you only have 7 days left of a prescription"; "I don't want this to be complicated"; "you should be able to work out how long they last by the number they have and frequency taken". His choices: a note on Today plus one phone alert; the patient and full members only; no stock-keeping beyond that.
 - **Collected** on an open medicine card (not hospital medicines, not Supporters or viewers) opens `openCollected(m)`: the day (Today, Yesterday, Another day) and how many were collected. `rxPerDay(m)` = amount per dose (`splitDose(m).count`) × `perDay`, ÷ N for every N days; the sheet shows "That lasts about 28 days, to Thu 24 Dec." as you type. A medicine that cannot be counted from its dose (when needed, not counted or drip/injection, around treatment days, a reducing course) asks "How many days will it last?" instead. Saved as `medicines/{id}.rx { on, qty, unit, days, closed, alerted, by }`; Stop counting this one deletes it. Collecting again (early or late) starts a new count.

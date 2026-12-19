@@ -3074,3 +3074,5 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .rxnote-btns .btn { flex: 1 1 8em; }
 .rx-sums { min-height: 1.5em; }
 .med-rx { margin-top: var(--s-1); }
+/* the testers, 19 December: the reminder time boxes were 31px tall */
+.when-row input[type="time"] { min-height: 44px; }
