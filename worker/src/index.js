@@ -164,6 +164,10 @@ async function handleHealthApp(request, env) {
 
 /* What both routes share: writes steps, sleep, weight and BMI, food totals and workouts into the circle */
 async function ingestHealth(fs, hid, body, sourceTag) {
+  /* d16 (v570): nothing comes in while the patient's agreement is waiting; it is not kept, and the next send after they agree brings it */
+  const house = await fs.get('households/' + hid);
+  const cons = house && house.fields && house.fields.consent && house.fields.consent.mapValue ? house.fields.consent.mapValue.fields : null;
+  if (cons && f(cons, 'status') === 'waiting') return { ok: false, waiting: true, message: 'Nothing was brought in: the patient has not agreed to Daybook keeping their health information yet.' };
   /* Keep the last raw payload (trimmed) so the exact shape can be checked after the first real send */
   await fs.set(hp(hid, 'bridge/last'), { receivedAt: nowTs(), sample: strVal(JSON.stringify(body).slice(0, 20000)) });
 
@@ -1903,8 +1907,9 @@ async function handleCreateHousehold(request, env) {
   const forName = clean(body.forName, 40);
   /* an app built before v448 sends no consent: it is let through as before (the carer's tick), with nothing recorded, and the
      app asks the once-only question when it is updated; a v448 app always sends it */
-  const legacy = !body.consent;
-  if (legacy && relation === 'carer' && body.carerAgreed !== true) return json({ error: 'bad-request', message: 'Please confirm that the person you care for has agreed, or cannot decide this for themselves and you are acting for them.' }, 400);
+  /* d16 (v570): the route from before v448, which recorded no consent, is closed; every app since sends it */
+  if (!body.consent) return json({ error: 'consent', message: 'Please update Daybook, then try again: it now asks for agreement before a care circle is made.' }, 400);
+  const legacy = false;
   const cons = body.consent || {};
   const mode = CONSENT_MODES.includes(cons.mode) ? cons.mode : '';
   const authority = mode === 'authority' ? authorityOf(cons) : null;

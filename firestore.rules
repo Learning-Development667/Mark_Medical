@@ -171,7 +171,13 @@ service cloud.firestore {
         }
         allow read: if canRead(hid);
         allow delete: if isFamily(hid);
-        allow create, update: if isFamily(hid) && ((moodWordsSame() && limitsSame()) || mayMoodWords());
+        // d16 (v570): while the patient's agreement is waiting, only the set-up's own settings save; nothing about their
+        // health (check-in drafts, a flare plan, limits, symptoms, tracks, the IBD details, exercises, food targets)
+        function setUpOnly() {
+          return (resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
+            .hasOnly(['packs', 'condition', 'reportName', 'calls', 'setupDone', 'country', 'weekEnd', 'foodStats', 'detailedNutrition', 'hideExercise', 'moodWordsToTeam', 'stretchNudge', 'healthSource', 'updatedAt']);
+        }
+        allow create, update: if isFamily(hid) && ((moodWordsSame() && limitsSame()) || mayMoodWords()) && (notWaiting(hid) || setUpOnly());
       }
 
       // Treatment plan: one document per calendar day (session, done; mood moved to daymood in v498, one good thing to the check-in in v434)
@@ -248,7 +254,7 @@ service cloud.firestore {
       // (v432) a one-off reminder's words go to every phone in the circle: kept short
       match /reminders/{reminderId} {
         allow read, delete: if isFamily(hid);
-        allow create, update: if isFamily(hid)
+        allow create, update: if isFamily(hid) && notWaiting(hid) // d16 (v570): a reminder names a medicine
           && (!('medName' in request.resource.data) || (request.resource.data.medName is string && request.resource.data.medName.size() <= 120))
           && (!('dose' in request.resource.data) || request.resource.data.dose == null || (request.resource.data.dose is string && request.resource.data.dose.size() <= 80));
       }

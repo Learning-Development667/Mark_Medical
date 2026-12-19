@@ -386,6 +386,11 @@ test("a circle waiting for its patient's agreement takes no new or changed recor
   await assertSucceeds(read(MARK, p('entries/e-old')));
   await assertSucceeds(deleteDoc(doc(as(MARK), p('entries/e-old'))));
   await assertSucceeds(write(MARK, p('profile/main'), { packs: { cancer: true } })); // settings still save
+  // d16 (v570): only the set-up's own settings; nothing about their health, and no reminders naming a medicine
+  await assertSucceeds(updateDoc(doc(as(MARK), p('profile/main')), { reportName: 'Mark Brown', calls: [{ label: 'GP' }] }));
+  await assertFails(updateDoc(doc(as(MARK), p('profile/main')), { checkinDrafts: { 'morning:2026-11-11': { answers: '{}' } } }));
+  await assertFails(updateDoc(doc(as(MARK), p('profile/main')), { flarePlan: { steps: 'x' } }));
+  await assertFails(write(MARK, p('reminders/r1'), { medName: 'Paracetamol', at: '09:00' }));
   // agreed: records again; a circle from before consent was recorded is not held here
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { consent: { status: 'given' } }, { merge: true }); });
   await assertSucceeds(write(MARK, p('entries/e-new'), { type: 'note', day: '2026-11-11', note: 'Now fine', addedBy: 'Mark' }));
