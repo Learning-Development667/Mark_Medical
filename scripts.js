@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '560';
+const APP_VERSION = '561';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5313,6 +5313,7 @@ const WHATS_NEW = [
     { tag: 'improved', asked: true, text: 'Medicines: tablets and capsules come first when you type a name; each card says what a dose usually is, such as "Usually 2 tablets (16 mg)"; an open card has its own Edit button; and the button for a new supply now says Prescription collected.' },
     { tag: 'improved', asked: true, text: 'A medicine read from a photo of its label starts with its times ticked, from how many times a day the label says (twice a day: Morning and Night). Change or untick any of them.' },
     { tag: 'fixed', text: 'The week\'s pain average is now the same figure on Notes for the team, For the GP and Trends, and says what it is an average of. For the GP\'s highest pain now includes the check-ins\' worst pain of the day.' },
+    { tag: 'improved', text: 'For the GP now covers the days since you last saw or spoke to your GP, and never fewer than 14 days. It used to start at any appointment, so on weekly treatment it only ever showed a week.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
@@ -10693,7 +10694,19 @@ const NR_SECTIONS = [
 function nrSections() { return NR_SECTIONS.filter(([k]) => k !== 'ibd' || packOn('ibd')); }
 const NR_ROLES = ['GP', 'Specialist or Macmillan nurse', 'Consultant', 'Dietitian', 'Physio', 'Pain team', 'Palliative or hospice team', 'Pharmacist', 'Occupational therapist', 'Mental health or psychology', 'Benefits evidence (for me to keep)', 'Employer occupational health', 'Family', 'Other'];
 const NR_TITLE = { 'GP': 'Summary for the GP', 'Specialist or Macmillan nurse': 'Summary for the nurse', 'Consultant': 'Summary for the consultant', 'Dietitian': 'Summary for the dietitian', 'Physio': 'Summary for the physio', 'Pain team': 'Summary for the pain team', 'Palliative or hospice team': 'Summary for the palliative care team', 'Pharmacist': 'Summary for the pharmacist', 'Occupational therapist': 'Summary for the occupational therapist', 'Mental health or psychology': 'Summary for the therapist', 'Benefits evidence (for me to keep)': 'Summary of my records', 'Employer occupational health': 'Summary for occupational health', 'Family': 'Summary for the family', 'Other': 'Summary' };
-const NR_GP = { id: 'gp', name: 'For the GP', sections: ['meds', 'symptoms', 'pain', 'calendar', 'notes'], range: 'appt', detail: 'summary', role: 'GP', builtIn: true };
+const NR_GP = { id: 'gp', name: 'For the GP', sections: ['meds', 'symptoms', 'pain', 'calendar', 'notes'], range: 'gp', detail: 'summary', role: 'GP', builtIn: true };
+/* d13 (Mark, 19 December): For the GP covers the days since the last contact with the GP, and never fewer than 14 (it used
+   the last appointment of any kind, so on weekly chemo never more than 7 days). A GP contact is a call logged with the GP or
+   the surgery, a report sent to a contact who is the GP, or a calendar appointment named for the GP. None: the last 30 days. */
+const GP_RE = /\bgp\b|surgery|general practi/i;
+function lastGpContactDay() {
+  const today = todayStr(), src = state.recentEntries || [];
+  const gpMail = new Set(sendableContacts().filter((c) => guessRole(c) === 'GP').map((c) => c.email.toLowerCase()));
+  const days = src.filter((e) => e.day && e.day < today && ((e.type === 'call' && GP_RE.test(e.who || '')) || (e.type === 'sent' && (gpMail.has(String(e.to || '').toLowerCase()) || GP_RE.test(e.toName || ''))))).map((e) => e.day);
+  Object.keys(state.days || {}).forEach((d) => { const x = state.days[d]; if (d < today && x && x.treatment === 'appt' && !x.notGiven && GP_RE.test(x.treatName || '')) days.push(d); });
+  return days.length ? days.sort()[days.length - 1] : null;
+}
+const GP_MIN_DAYS = 14;
 function reportTemplates() { const t = state.profile && state.profile.reportTemplates; return Array.isArray(t) ? t.filter((x) => x && x.id && x.name && Array.isArray(x.sections)) : []; }
 /* the last day on the calendar before today that was a session or an appointment (not one marked not given) */
 function lastAppointmentDay() {
@@ -10705,11 +10718,13 @@ function nrRange(spec) {
   const to = todayStr();
   if (spec.range === 'custom' && spec.from && spec.to) return { from: spec.from, to: spec.to };
   if (spec.range === 'appt') { const d = lastAppointmentDay(); if (d) return { from: d, to }; }
+  if (spec.range === 'gp') { const d = lastGpContactDay(), least = addDays(to, -(GP_MIN_DAYS - 1)); return { from: d ? (d < least ? d : least) : addDays(to, -29), to }; }
   return { from: addDays(to, -((spec.range === '7' ? 7 : 30) - 1)), to };
 }
 function nrRangeWords(spec) {
   if (spec.range === 'custom' && spec.from && spec.to) return fmtDayNum(spec.from) + ' to ' + fmtDayNum(spec.to);
   if (spec.range === 'appt') { const d = lastAppointmentDay(); return d ? 'since the last appointment, ' + fmtDayNum(d) : 'last 30 days (no appointment on the calendar)'; }
+  if (spec.range === 'gp') { const d = lastGpContactDay(), least = addDays(todayStr(), -(GP_MIN_DAYS - 1)); return !d ? 'last 30 days (no GP contact logged)' : d < least ? 'since the last GP contact, ' + fmtDayNum(d) : 'last 14 days (GP contact ' + fmtDayNum(d) + ')'; }
   return spec.range === '7' ? 'last 7 days' : 'last 30 days';
 }
 function nrContact(spec) { return spec.contact ? sendableContacts().find((c) => c.email.toLowerCase() === String(spec.contact).toLowerCase()) || null : null; }
@@ -10806,6 +10821,7 @@ function openNewReport(start, step, title) {
           radio('nr-range', '7', 'Last 7 days', '', spec.range === '7', pick('7')),
           radio('nr-range', '30', 'Last 30 days', '', spec.range === '30', pick('30')),
           appt ? radio('nr-range', 'appt', 'Since the last appointment', fmtDayNum(appt) + ', from the calendar', spec.range === 'appt', pick('appt')) : null,
+          spec.range === 'gp' ? radio('nr-range', 'gp', 'Since the last GP contact', capFirst(nrRangeWords(spec)), true, pick('gp')) : null,
           radio('nr-range', 'custom', 'Choose the dates', '', spec.range === 'custom', pick('custom'))),
         custom,
         nav(() => show('what'), () => {
