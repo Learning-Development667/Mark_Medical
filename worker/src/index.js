@@ -1278,6 +1278,10 @@ async function handleBetaInfo(request, url, env) {
    console for now). Then one push to every phone in the operator's household (the one BRIDGE_KEY is the inbox key of),
    naming nothing from the feedback itself. FEEDBACK_A_DAY per household keeps a stuck finger from filling the free tier. */
 const FEEDBACK_A_DAY = 40;
+/* (v576, d19) the emailed copies are capped, a day: FEEDBACK_EMAILS_A_DAY per circle and FEEDBACK_EMAILS_ALL across Daybook, so
+   feedback can never use up Resend's free emails that password resets and reports need. Past the cap it is still saved. */
+const FEEDBACK_EMAILS_A_DAY = 5;
+const FEEDBACK_EMAILS_ALL = 30;
 const FEEDBACK_IMAGE_CHARS = 900000;
 const FEEDBACK_LIST_MAX = 200;
 async function handleFeedback(request, env) {
@@ -1303,7 +1307,14 @@ async function handleFeedback(request, env) {
   if (image) rec.image = strVal(image);
   if (answers) rec.answers = strVal(answers);
   await fs.set('feedback/' + id, rec);
-  await emailFeedback(env, { id, hid: me.hid, name: me.name || '', role: me.role, kind, text, answers, screen: clean(body.screen, 80), version: clean(body.version, 12), device: clean(body.device, 160) }, image);
+  {
+    const g = await fs.get('bridge/global');
+    const allToday = g && f(g.fields, 'feedbackDay') === day ? Number(f(g.fields, 'feedbackEmails') || 0) : 0;
+    if (count < FEEDBACK_EMAILS_A_DAY && allToday < FEEDBACK_EMAILS_ALL) {
+      if (g && f(g.fields, 'feedbackDay') === day) await fs.bump('bridge/global', { feedbackEmails: 1 }); else await fs.merge('bridge/global', { feedbackDay: strVal(day), feedbackEmails: intVal(1) });
+      await emailFeedback(env, { id, hid: me.hid, name: me.name || '', role: me.role, kind, text, answers, screen: clean(body.screen, 80), version: clean(body.version, 12), device: clean(body.device, 160) }, image);
+    }
+  }
   /* a push to Mark's phones (never the sender's own household, so his and Shelley's tests do not ping him) */
   let pushed = 0;
   if (env.VAPID_PRIVATE_KEY && env.BRIDGE_KEY) {
