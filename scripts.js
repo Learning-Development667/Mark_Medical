@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '555';
+const APP_VERSION = '556';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2600,7 +2600,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
+  window.daybookPreview = { state, applySeeToReports, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -2691,7 +2691,12 @@ function setSeeFrom(account) {
 /* reports about something a member may not see are not offered to them */
 function applySeeToReports() {
   [['rep-pain', 'pain'], ['rep-ibd', 'pain'], ['rep-exrep', 'readings'], ['rep-food', 'food'], ['rep-mood', 'wellbeing'], ['rep-docs', 'letters'], ['rep-results', 'letters']].forEach(([id, g]) => { const b = document.getElementById(id); if (b) b.classList.toggle('see-off', !seesGroup(g)); });
+  /* d4 (Mark, 19 December): Notes for the team, For the GP and New report draw on nearly every group, so a member who
+     cannot see one of them would get a report that reads "No low days" when there were some; they are not offered */
+  ['rep-notes', 'rep-new', 'rep-templates'].forEach((id) => { const b = document.getElementById(id); if (b) b.classList.toggle('see-off', !seesWholeReports()); });
 }
+const WHOLE_REPORT_GROUPS = ['medicines', 'treatment', 'readings', 'pain', 'food', 'wellbeing', 'notes'];
+function seesWholeReports() { return WHOLE_REPORT_GROUPS.every(seesGroup); }
 function seesType(t) { return !state.seeTypes || state.seeTypes.includes(t); }
 function seesCol(c) { return !state.seeCols || state.seeCols.includes(c); }
 /* (v498, the website review) the day's mood mark (1 to 5) lives in daymood/{day}, readable only by those who may see
@@ -8872,6 +8877,7 @@ function openEditMeal(m) {
 /* ------------------------------------------------------------------ */
 
 function openReport(name, from) {
+  if (name === 'notes' && !seesWholeReports()) return; // d4
   state.reportReturn = from || 'vitals';
   showTab(name);
 }
@@ -10726,6 +10732,7 @@ function guessRole(c) {
   return '';
 }
 function openNewReport(start, step, title) {
+  if (!seesWholeReports()) return; // d4: not offered to a member who cannot see every group
   const spec = { sections: nrSections().map(([k]) => k), range: lastAppointmentDay() ? 'appt' : '30', detail: 'summary', contact: '', role: '', name: '', ...(start || {}) };
   const body = h('div', { class: 'nr' });
   const radio = (name, value, label, sub, on, onpick) => {
