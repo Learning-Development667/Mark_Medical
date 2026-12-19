@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '543';
+const APP_VERSION = '544';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5173,7 +5173,7 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-19', items: [
-    { tag: 'fixed', text: 'Reading a medicine from a photo: anything typed before is no longer put back over what was read, Cancel now really stops it, and a figure the label did not give is marked Check this.' },
+    { tag: 'fixed', text: 'Reading a medicine from a photo: anything typed before is no longer put back over what was read, Cancel now really stops it, and a figure the label did not give is marked Check this. Photograph one medicine at a time: a photo showing more than one asks again.' },
     { tag: 'fixed', text: 'Adding a medicine: a number that cannot be read, such as "two" or "4 a day", now stops the save and marks the box, and Other time no longer takes a time still to come.' },
     { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' }
   ] },
@@ -17880,6 +17880,8 @@ function readMedicinePhoto(onRead, onCancel) {
       const reply = await bridgeExplain({ kind: 'medicine', pages: read.pages.slice(0, 2).map((pg) => pg.data) });
       if (cancelled) return;
       const data = parseMedReply(reply.text);
+      /* Mark, 19 December 2026: one medicine a photo, so two can never be mixed up; nothing is filled in */
+      if (data.several) { toast('That photo shows more than one medicine. Please take a photo of one at a time.'); onCancel(); return; }
       if (!data.name) { toast('Could not read a medicine name in that photo. Fill it in by hand.'); onCancel(); return; }
       onRead(data);
     } catch (e) { if (cancelled) return; console.warn(e); toast(e.message || 'Could not read the photo'); onCancel(); }
@@ -17897,7 +17899,7 @@ function parseMedReply(text) {
   return {
     name: str(d.name, 80), amount: str(d.amount, 40), how: str(d.how, 160), purpose: str(d.purpose, 80),
     route: ROUTE_WORDS[d.route] ? d.route : null, whenNeeded: d.whenNeeded === true,
-    perDay: num(d.perDay), maxPerDay: num(d.maxPerDay), minGapHours: num(d.minGapHours), fromPhoto: true,
+    perDay: num(d.perDay), maxPerDay: num(d.maxPerDay), minGapHours: num(d.minGapHours), fromPhoto: true, several: d.several === true,
     everyDays: Number.isInteger(d.everyDays) && d.everyDays >= 2 && d.everyDays <= 366 ? d.everyDays : null, // every 72 hours, once a week
     /* a reducing course's steps (v468), for the person to check in the editor before saving */
     steps: Array.isArray(d.steps) ? d.steps.slice(0, 12).map((x) => ({ n: num(x && x.count), days: num(x && x.days) }))
@@ -18374,7 +18376,7 @@ function openEditMed(m, prefill) {
   const body = h('div', null,
     isNew && explainAvailable() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => readMedicinePhoto((data) => openEditMed(null, data), () => openEditMed(null, pf)) }, 'Read it from a photo') : null,
     isNew && pf.fromPhoto ? h('p', { class: 'hint med-photo-read', role: 'status', text: 'Filled in from the photo. Check each box against the label before adding.' }) : null,
-    isNew && explainAvailable() ? h('p', { class: 'hint', text: "A photo of the box or the pharmacy label. Daybook Assistant (AI from Anthropic, in the US) reads it, and the details fill in below. It can misread a label, so check the name and dose before adding." }) : null,
+    isNew && explainAvailable() ? h('p', { class: 'hint', text: "A photo of one medicine at a time: its box or its pharmacy label. Daybook Assistant (AI from Anthropic, in the US) reads it, and the details fill in below. It can misread a label, so check the name and dose before adding." }) : null,
     field('Name', name), medSuggest,
     h('p', { class: 'fieldlabel', text: 'Regular or when needed?' }), kindChips,
     h('p', { class: 'hint med-kind-hint', text: 'When needed is for one taken only some days, like a painkiller or a migraine tablet. It is never counted as missed.' }),

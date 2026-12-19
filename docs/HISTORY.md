@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v544: one medicine a photo (19 December 2026)
+Mark: "A photo shouldn't show two medicines. We ask them to do one at a time... it's safer and totally omits getting either confused." The photo hint says "A photo of one medicine at a time"; the bridge's medicine prompt returns `"several": true` (every other field null) when a photo shows more than one different medicine, and `readMedicinePhoto` then fills nothing in: "That photo shows more than one medicine. Please take a photo of one at a time."
+
 ### v543: the medicine testers' fixes (19 December 2026)
 Mark asked for testers "of differing abilities" on adding medicines by photo and by hand. Three ran: a tired patient typing (Pat, 71), a carer reading photos (Kerry, the bridge stubbed in a scratch copy) and a code review. Fixed here, all inside what was there:
 - Photo: `readMedicinePhoto` clears the sheet drafts first (a typed draft was put back over the read name) and Cancel sets a flag so a late reply is ignored (it had mixed two medicines into one). The prompt's `amount` is one dose only, never the pack size (a box of 28 filled 28 a dose), and a new `everyDays` (every 72 hours is 3) fills How often. The form says "Filled in from the photo. Check each box against the label before adding." (`.med-photo-read`) and marks a dose or times a day the label did not give with Check this.
