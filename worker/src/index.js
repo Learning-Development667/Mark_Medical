@@ -382,8 +382,8 @@ async function firestore(env) {
       return true;
     },
     /* (v431) merge only the given field paths, which may reach inside a map (households.`abc`): other paths stay; a path with no field is deleted */
-    async mergePaths(path, fields, paths) {
-      const mask = paths.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+    async mergePaths(path, fields, paths, mustExist) {
+      const mask = paths.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&') + (mustExist ? '&currentDocument.exists=true' : '');
       const r = await fetch(base + path + '?' + mask, { method: 'PATCH', headers, body: JSON.stringify({ fields }) });
       if (!r.ok) throw new Error('Firestore write ' + path + ': ' + r.status + ' ' + await r.text());
     },
@@ -616,7 +616,33 @@ function planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions) {
   const times = [];
   /* (v431) sizes capped here as well as in the rules, so one circle's medicine cannot swell the one plan document past Firestore's limit */
   active.forEach((m) => (f(m.fields, 'times') || []).slice(0, TIMES_A_MEDICINE).map(toMinutes).filter((t) => t != null).forEach((t) => { if (times.length < TIMES_A_CIRCLE) times.push({ medId: m.id, t, name: String(f(m.fields, 'name') || 'Medicine').slice(0, NAME_MAX), dose: String(taperDose(m.fields, day) || f(m.fields, 'dose') || '').slice(0, DOSE_MAX), ...(f(m.fields, 'beforeFood') === true ? { bf: true } : {}) }); }));
-  return { phones: Math.min(subs.length, PHONES_A_CIRCLE), nudge: !!(profile && f(profile.fields, 'stretchNudge') === true), oneOff: oneOffs.some((r) => f(r.fields, 'sent') !== true), times };
+  return { phones: Math.min(subs.length, PHONES_A_CIRCLE), nudge: !!(profile && f(profile.fields, 'stretchNudge') === true), oneOff: oneOffs.some((r) => f(r.fields, 'sent') !== true), times, rx: rxDue(medicines, day) };
+}
+/* v542, prescriptions (Mark, 19 December 2026): a medicine marked Collected carries rx { on, days, closed, alerted }, the day it
+   was collected and how many days it lasts (the app works the days out from how many were collected and how often it is taken).
+   One phone alert, at RX_ALERT_AT on the first day with RX_WARN_DAYS or fewer left, then rx.alerted holds that collection's key
+   so it is never sent twice; collecting again starts a new count. Closed on the Today note means no alert either. */
+const RX_WARN_DAYS = 7;
+const RX_ALERT_AT = 10 * 60;
+const RX_A_CIRCLE = 12;
+function rxDue(medicines, day) {
+  const out = [];
+  for (const m of medicines) {
+    const fl = m.fields || {};
+    if (f(fl, 'active') === false || f(fl, 'hospital') === true || out.length >= RX_A_CIRCLE) continue;
+    const rx = (fl.rx && fl.rx.mapValue && fl.rx.mapValue.fields) || null;
+    if (!rx) continue;
+    const on = f(rx, 'on'), days = Math.round(Number(f(rx, 'days')) || 0);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(on || '') || days <= RX_WARN_DAYS || f(rx, 'closed') === true) continue;
+    const end = f(fl, 'courseEnd'); // a course that ends before the supply does needs no more
+    if (end && end <= shiftDay(on, days - 1)) continue;
+    const key = on + '|' + days;
+    if (f(rx, 'alerted') === key) continue;
+    const left = Math.round((Date.parse(shiftDay(on, days) + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) / 864e5);
+    if (left < 0 || left > RX_WARN_DAYS) continue;
+    out.push({ medId: m.id, key, left, name: String(f(fl, 'name') || 'Medicine').slice(0, NAME_MAX) });
+  }
+  return out;
 }
 async function buildPlanEntry(fs, hid, day) {
   const subs = await fs.list(hp(hid, 'pushSubs'));
@@ -633,6 +659,7 @@ async function buildPlanEntry(fs, hid, day) {
 }
 const planEntryFields = (e) => ({ mapValue: { fields: {
   phones: { integerValue: String(e.phones) }, nudge: { booleanValue: !!e.nudge }, oneOff: { booleanValue: !!e.oneOff },
+  rx: { arrayValue: { values: (e.rx || []).map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), key: strVal(x.key), left: { integerValue: String(x.left) }, name: strVal(x.name) } } })) } },
   times: { arrayValue: { values: e.times.map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), t: { integerValue: String(x.t) }, name: strVal(x.name), dose: strVal(x.dose), ...(x.bf ? { bf: { booleanValue: true } } : {}) } } })) } }
 } } });
 function readPlanDoc(doc) {
@@ -642,7 +669,9 @@ function readPlanDoc(doc) {
   Object.keys(hh).forEach((hid) => {
     const e = (hh[hid].mapValue || {}).fields || {};
     const times = ((e.times || {}).arrayValue || {}).values || [];
+    const rx = ((e.rx || {}).arrayValue || {}).values || [];
     households[hid] = { phones: Number(f(e, 'phones') || 0), nudge: f(e, 'nudge') === true, oneOff: f(e, 'oneOff') === true,
+      rx: rx.map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), key: f(t, 'key'), left: Number(f(t, 'left') || 0), name: f(t, 'name') || 'Medicine' }; }),
       times: times.map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), t: Number(f(t, 't')), name: f(t, 'name') || 'Medicine', dose: f(t, 'dose') || '', bf: f(t, 'bf') === true }; }) };
   });
   return { day: f(doc.fields, 'day'), built: f(doc.fields, 'built'), cursor: f(doc.fields, 'cursor') || '', rebuilding: f(doc.fields, 'rebuilding') === true, households };
@@ -670,6 +699,7 @@ const hidden = (id) => String(id || '').slice(0, 2) + '***';
 /* Whether a household needs looking at this run: the due window and the nudge window of any medicine time, the 10:00 window, or a flagged one-off */
 function planEntryDue(e, now) {
   if (e.oneOff) return true;
+  if (e.rx && e.rx.length && now.minutes >= RX_ALERT_AT && now.minutes < RX_ALERT_AT + REMINDER_WINDOW_MIN) return true;
   if (e.nudge && now.minutes >= STRETCH_NUDGE_AT && now.minutes < STRETCH_NUDGE_AT + REMINDER_WINDOW_MIN) return true;
   return e.times.some((x) => now.minutes >= x.t && now.minutes < x.t + NUDGE_AFTER_MIN + REMINDER_WINDOW_MIN);
 }
@@ -716,6 +746,7 @@ async function runReminders(env, opts = {}) {
       const r = await runHouseholdReminders(env, fs, hid, e, now);
       out[hid] = r;
       if (e.oneOff && r && r.oneOffsPending === false) { e.oneOff = false; changed = true; }
+      if (r && r.rxSent && r.rxSent.length) { e.rx = (e.rx || []).filter((x) => !r.rxSent.includes(x.medId)); changed = true; }
     } catch (err) { out[hid] = { error: String(err && err.message || err).slice(0, 120) }; console.error('reminders', hidden(hid), err && err.message); }
   }
   if (changed || rebuilt) await writePlan(fs, plan);
@@ -818,6 +849,20 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       if (due) await send(nudgeKey, { title: 'Daybook', body: 'Your gentle exercises are there if you feel up to them. No pressure.', tag: nudgeKey, url: appUrl('exercise') }, null);
     }
   }
+  /* v542: a prescription with about a week left, once, mid-morning. A private phone hears only that one is running low. */
+  const rxSent = [];
+  if (plan.rx && plan.rx.length && now.minutes >= RX_ALERT_AT && now.minutes < RX_ALERT_AT + REMINDER_WINDOW_MIN) {
+    for (const x of plan.rx) {
+      const key = 'rx|' + x.medId + '|' + x.key;
+      if (!sentSet.has(key)) {
+        const left = x.left === 1 ? 'about 1 day' : x.left ? 'about ' + x.left + ' days' : 'less than a day';
+        await send(key, { title: 'Daybook', body: `${x.name}: ${left} left, by Daybook's count. You might want to order more.`, tag: key, url: appUrl('today') }, 'A prescription is running low');
+      }
+      try { await fs.mergePaths(hp(hid, 'medicines/' + x.medId), { rx: { mapValue: { fields: { alerted: strVal(x.key) } } } }, ['rx.alerted'], true); }
+      catch (err) { console.error('rx alerted', hidden(hid)); } // the message would carry the full path
+      rxSent.push(x.medId);
+    }
+  }
   /* One-off reminders from the app ("Remind me in 15 minutes" after a meal), only while the plan flags one */
   let oneOffsPending = null;
   if (plan.oneOff) {
@@ -831,7 +876,7 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
     }
   }
   if (sentSet.size !== sentBefore || (logDoc && f(lf, 'day') !== now.day && sentSet.size)) await fs.set(hp(hid, 'bridge/reminderLog'), { day: strVal(now.day), at: { timestampValue: new Date().toISOString() }, sent: { mapValue: { fields: Object.fromEntries([...sentSet].map((k) => [k, { booleanValue: true }])) } } });
-  return { day: now.day, minutes: now.minutes, phones: plan.phones, due: timesDue.length, sent: out, oneOffsPending };
+  return { day: now.day, minutes: now.minutes, phones: plan.phones, due: timesDue.length, sent: out, oneOffsPending, rxSent };
 }
 
 /* Web Push (RFC 8030, 8291, 8292) with nothing but WebCrypto: VAPID signature, aes128gcm payload */

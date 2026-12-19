@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '541';
+const APP_VERSION = '542';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5172,6 +5172,9 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
+  { id: '2026-12-19', items: [
+    { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' }
+  ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
     { tag: 'new', text: 'Daybook Assistant now asks once before it sends anything, and says what goes and where. You can stop it again under More, Your records.' },
@@ -15119,6 +15122,7 @@ function hospitalHidden() { return false; }
 
 function renderMeds() {
   const day = state.selectedDay;
+  renderRxNote();
   tidyCalendarMeds(state.medicines);
   syncTapers(state.medicines); // a new day's step, if the app was left open over midnight
   const sched = activeScheduled(day).filter((m) => !hospitalHidden(m));
@@ -16762,7 +16766,8 @@ function medCard(m, day, section) {
       recentDoseChange(m) && !why ? h('div', { class: 'med-was', text: doseChangeText(recentDoseChange(m)) }) : null,
       m.how ? h('div', { class: 'med-how', text: m.how }) : null,
       m.kind === 'scheduled' && !m.hospital && medWhenText(m) ? h('div', { class: 'med-how med-when', text: medWhenText(m) + (prnOnOtherDays(m) ? ' When needed on other days.' : '') }) : null,
-      medBeforeFood(m) ? h('div', { class: 'med-how med-before', text: BEFORE_FOOD_WORDS }) : null),
+      medBeforeFood(m) ? h('div', { class: 'med-how med-before', text: BEFORE_FOOD_WORDS }) : null,
+      m.hospital ? null : rxLine(m)),
     m.purpose ? h('span', { class: 'med-purpose', text: usesWords(medUses(m)) }) : null));
   const status = h('div', { class: 'med-status' });
   if (!m.hospital && m.kind === 'scheduled' && !prnNow) {
@@ -16788,6 +16793,7 @@ function medCard(m, day, section) {
   }
   more.append(h('div', { class: 'med-actions' },
     isToday ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => logMedAtTime(m) }, 'Other time') : null,
+    !m.hospital && rxMayChange() ? h('button', { class: 'btn btn-secondary med-collected', type: 'button', 'aria-label': 'Collected a prescription of ' + m.name, onclick: () => openCollected(m) }, 'Collected') : null,
     h('button', { class: 'btn btn-secondary med-remove', type: 'button', 'aria-label': 'Remove ' + m.name + ' from my medicines', onclick: () => removeMedicine(m) }, 'Remove')));
   more.append(h('div', { class: 'med-side' },
     h('button', { class: 'btn btn-link btn-small med-sidefx', type: 'button', 'aria-label': 'Log a side effect of ' + m.name, onclick: () => logSideEffect({ kind: 'med', id: m.id, name: m.name }) }, 'Log a side effect')));
@@ -16800,6 +16806,129 @@ function medCard(m, day, section) {
   }
   card.append(more);
   return card;
+}
+
+/* v542, prescriptions (Mark, 19 December 2026: "a reminder that they only have 7 days... I don't want this to be complicated";
+   "you should be able to work out how long they last by the number they have and frequency taken"). Collected on a medicine
+   asks the day and how many were collected; Daybook works out the days from how many are taken each time and how often, and
+   keeps medicines/{id}.rx { on, qty, unit, days, closed, alerted, by }. With RX_WARN_DAYS or fewer left a note sits at the top
+   of Today until Close (for everyone) or Collected again, and the bridge sends one phone alert (rx.alerted). A medicine that
+   cannot be counted from its dose (when needed, around treatment days, a reducing course, not counted) asks the days instead.
+   Facts only: "by Daybook's count", never advice beyond "you might want to order more". */
+const RX_WARN_DAYS = 7;
+const RX_COUNTED = ['tablet', 'capsule', 'sachet', 'ml'];
+function rxPerDay(m) {
+  if (!m || m.kind !== 'scheduled' || m.hospital || onTreatmentDays(m) || taperSteps(m).length) return 0;
+  const p = splitDose(m);
+  if (!RX_COUNTED.includes(p.form)) return 0; // puffs, drops and pumps come in inhalers and bottles: those ask the days
+  const per = (Number(p.count) || 1) * (Number(m.perDay) || 1);
+  const n = everyDaysOf(m);
+  return n ? per / n : per;
+}
+function rxUnit(m) { const f = doseFormOf(splitDose(m).form); return f ? f.many : ''; }
+function rxOn(m) { const rx = m && m.rx; return rx && /^\d{4}-\d{2}-\d{2}$/.test(rx.on || '') && Number(rx.days) >= 1 ? rx : null; }
+function rxRunsOut(rx) { return addDays(rx.on, Math.round(Number(rx.days))); }
+function rxLeft(rx, day = todayStr()) { return daysBetween(day, rxRunsOut(rx)); }
+function rxDay(s) { return parseDay(s).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }); }
+function rxMayChange() { return !(state.readOnly || state.viewer); }
+/* the dose changed since it was collected (the code review, 19 December): the count is then out, so it says so */
+function rxDoseChanged(m) { const rx = rxOn(m), now = rxPerDay(m); return !!(rx && rx.qty && rx.per && now && Math.abs(rx.per - now) > 1e-6); }
+const RX_RECOUNT = 'The dose has changed since it was collected. Tap Collected to count again.';
+/* a note and an alert only when more may be needed: not for a course that ends before the supply does, not for a supply of a week
+   or less (it would warn the moment it was saved), not for a medicine given in hospital */
+function rxWarns(m) {
+  const rx = rxOn(m);
+  if (!rx || rx.closed || m.active === false || m.hospital || Math.round(rx.days) <= RX_WARN_DAYS) return false;
+  if (m.courseEnd && m.courseEnd <= addDays(rxRunsOut(rx), -1)) return false;
+  const left = rxLeft(rx);
+  return left <= RX_WARN_DAYS && left >= -7;
+}
+/* the line on the open card */
+function rxLine(m) {
+  const rx = rxOn(m); if (!rx) return null;
+  const what = rx.qty ? 'Prescription: ' + fmtQtyNumber(rx.qty) + (rx.unit ? ' ' + rx.unit : '') + ' collected ' + rxDay(rx.on) : 'Prescription collected ' + rxDay(rx.on) + ', for ' + Math.round(rx.days) + ' days';
+  return h('div', { class: 'med-how med-rx', text: (rxDoseChanged(m) ? RX_RECOUNT + ' ' : '') + what + '. By Daybook\'s count ' + (rx.qty ? 'they last' : 'it lasts') + ' to about ' + rxDay(addDays(rxRunsOut(rx), -1)) + '.' });
+}
+async function saveRx(m, rx) {
+  const live = state.medicines.find((x) => x.id === m.id) || m;
+  if (!state.demo) { await setDoc(hdoc('medicines', m.id), { rx: rx || deleteField() }, { merge: true }); touchReminderPlan(); }
+  [m, live].forEach((x) => { if (rx) x.rx = rx; else delete x.rx; });
+  renderMeds();
+}
+function openCollected(m) {
+  const per = rxPerDay(m), unit = rxUnit(m);
+  const dayIn = h('input', { type: 'hidden', value: 'today' });
+  const dateIn = h('input', { type: 'date', class: 'input', value: todayStr(), max: todayStr(), 'aria-label': 'The day it was collected' });
+  const dateField = field('The day', dateIn); dateField.hidden = true;
+  const dayChips = presets([{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: 'other', label: 'Another day' }], dayIn, 'today');
+  dayChips.setAttribute('role', 'group'); dayChips.setAttribute('aria-label', 'When it was collected');
+  const pickDay = () => (dayIn.value === 'yesterday' ? addDays(todayStr(), -1) : dayIn.value === 'other' ? dateIn.value : todayStr());
+  const num = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', class: 'input', maxlength: '5', id: 'rx-num' });
+  const sums = h('p', { class: 'hint rx-sums', 'aria-live': 'polite' });
+  const daysFor = (n) => (per ? Math.floor(n / per) : Math.round(n));
+  const update = () => {
+    const r = readNum(num), day = pickDay();
+    if (r.empty || r.value == null || r.value <= 0 || !day) { sums.textContent = per ? 'Daybook works out how long they last from ' + medWhenWords(m) + '.' : ''; return; }
+    const d = daysFor(r.value);
+    sums.textContent = d < 1 ? 'That is less than a day\'s worth.' : 'That lasts about ' + d + (d === 1 ? ' day' : ' days') + ', to ' + rxDay(addDays(day, d - 1)) + '.';
+  };
+  dayChips.addEventListener('click', () => { dateField.hidden = dayIn.value !== 'other'; update(); });
+  dateIn.addEventListener('change', update); num.addEventListener('input', update);
+  const body = h('div', { class: 'rx-sheet' },
+    h('p', { class: 'fieldlabel', text: 'When was it collected?' }), dayChips, dateField,
+    field(per ? 'How many ' + unit + ' did you collect?' : 'How many days will it last?', num),
+    per ? null : h('p', { class: 'hint', text: 'Daybook cannot count this one from its dose, so type the days.' }),
+    sums,
+    h('p', { class: 'hint', text: 'With ' + RX_WARN_DAYS + ' days left, a note shows on Today and phones with reminders on get one alert. Not for a supply of a week or less, or a course that ends first.' }),
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+      const day = pickDay();
+      if (!day || day > todayStr()) { missing(dateIn, 'Please choose the day it was collected'); return; }
+      const r = readNum(num);
+      if (r.empty) { missing(num, per ? 'Please type how many were collected' : 'Please type how many days it lasts'); return; }
+      if (r.value == null || r.value <= 0 || r.value > 9999) { missing(num, 'Please type a number', CHECK); return; }
+      const days = daysFor(r.value);
+      if (days < 1) { missing(num, 'That is less than a day\'s worth', CHECK); return; }
+      const rx = { on: day, qty: per ? r.value : null, unit: per ? unit : '', per: per || null, days, closed: false, alerted: '', by: state.name || '' };
+      try { await saveRx(m, rx); } catch (e) { console.error(e); toast('Could not save. Please try again.'); return; }
+      closeSheet(); toast('Saved. Lasts to about ' + rxDay(addDays(day, days - 1)) + '.');
+    } }, 'Save'),
+    rxOn(m) ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => {
+      try { await saveRx(m, null); } catch (e) { console.error(e); toast('Could not save. Please try again.'); return; }
+      closeSheet(); toast('Stopped counting ' + m.name + '.');
+    } }, 'Stop counting this one') : null,
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Cancel'));
+  update();
+  openSheet('Collected: ' + m.name, body);
+}
+function medWhenWords(m) {
+  const p = splitDose(m), f = doseFormOf(p.form), n = everyDaysOf(m), c = Number(p.count) || 1, per = Number(m.perDay) || 1;
+  const each = fmtDoseCount(c) + ' ' + (c === 1 ? f.one : f.many);
+  const often = n ? (per === 1 ? '' : per + ' times ') + everyWords(n).toLowerCase() : per === 1 ? 'once a day' : per === 2 ? 'twice a day' : per + ' times a day';
+  return each + ', ' + often;
+}
+/* The note at the top of Today: one for each counted medicine with RX_WARN_DAYS or fewer left, until closed or collected again,
+   and for a week after the count runs out. The patient and full members only. */
+function renderRxNote() {
+  const box = $('rxnote'); if (!box) return;
+  const due = rxMayChange() ? (state.medicines || []).filter(rxWarns) : [];
+  box.hidden = !due.length;
+  box.replaceChildren(...due.map((m) => {
+    const rx = m.rx, left = rxLeft(rx), id = 'rxnote-' + m.id;
+    const title = left > 0 ? m.name + ': about ' + left + (left === 1 ? ' day' : ' days') + ' left' : m.name + ': may have run out';
+    const what = rx.qty ? fmtQtyNumber(rx.qty) + (rx.unit ? ' ' + rx.unit : '') : '';
+    const they = rx.qty ? 'they' : 'it', last = rxDay(addDays(rxRunsOut(rx), -1));
+    const text = (rx.qty ? what + ' collected ' : 'Collected ') + rxDay(rx.on) + '. By Daybook\'s count ' + they + (left > 0 ? ' last to about ' + last : ' ran out after about ' + last) + '. You might want to order more.';
+    return h('section', { class: 'whatsnew rxnote', 'aria-labelledby': id },
+      h('h2', { class: 'whatsnew-title', id, text: title }),
+      h('p', { class: 'whatsnew-p', text }),
+      rxDoseChanged(m) ? h('p', { class: 'whatsnew-p', text: RX_RECOUNT }) : null,
+      h('div', { class: 'rxnote-btns' },
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openCollected(m) }, 'Collected'),
+        h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Close the note about ' + m.name, onclick: async () => {
+          try { await saveRx(m, { ...rx, closed: true }); } catch (e) { console.error(e); toast('Could not save. Please try again.'); return; }
+          const next = $('day-label'); if (next) next.focus({ preventScroll: true });
+        } }, 'Close')));
+  }));
 }
 
 /* The first dose of a medicine whose dose is only a strength (v193). Mark logged paracetamol after v191 and it

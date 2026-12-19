@@ -3068,3 +3068,9 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .legal .source-list li { overflow-wrap: anywhere; margin-bottom: 0; }
 .legal .source-list a { display: block; min-height: 44px; padding: 10px 0; color: var(--teal); font-weight: 600; text-underline-offset: 3px; }
 .sheet-title { padding-right: 48px; } /* v540: a long title never runs under the close button */
+
+/* v542: the prescription note at the top of Today, and the line on the open medicine card */
+.rxnote-btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rxnote-btns .btn { flex: 1 1 8em; }
+.rx-sums { min-height: 1.5em; }
+.med-rx { margin-top: var(--s-1); }

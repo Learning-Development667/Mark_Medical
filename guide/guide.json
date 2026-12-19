@@ -1,5 +1,5 @@
 {
- "made": "2026-12-18",
+ "made": "2026-12-19",
  "width": 390,
  "height": 844,
  "topics": [
@@ -419,6 +419,14 @@
     },
     {
      "file": "meds-3.webp",
+     "caption": "Collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last. With about 7 days left, a note shows on Today.",
+     "tap": {
+      "x": 0.646,
+      "y": 0.788
+     }
+    },
+    {
+     "file": "meds-4.webp",
      "caption": "The arrows at the foot of an open card, or holding the name for a second and sliding it, put the list in your own order.",
      "tap": {
       "x": 0.5,
@@ -426,7 +434,7 @@
      }
     },
     {
-     "file": "meds-4.webp",
+     "file": "meds-5.webp",
      "caption": "Manage medicines adds one, changes a dose or the times it is taken. Reminders arrive as notifications once they are switched on under More, Reminders.",
      "tap": {
       "x": 0.264,
@@ -434,7 +442,7 @@
      }
     },
     {
-     "file": "meds-5.webp",
+     "file": "meds-6.webp",
      "caption": "Add a medicine sits at the top, then Sort by: scheduled first, your own order, A to Z or what it is for. Finished courses and stopped medicines always go to the bottom.",
      "tap": {
       "x": 0.164,
@@ -442,7 +450,7 @@
      }
     },
     {
-     "file": "meds-6.webp",
+     "file": "meds-7.webp",
      "caption": "Edit says whether it is regular or when needed, then how it is taken (tablets, gel in pumps and the rest), how many each time and the strength, so Log now records the right amount.",
      "tap": {
       "x": 0.5,
@@ -450,7 +458,7 @@
      }
     },
     {
-     "file": "meds-7.webp",
+     "file": "meds-8.webp",
      "caption": "A regular medicine then asks when you take it: tick Morning, Midday, Teatime or Night and set each time. One in the morning and one at night is Morning and Night. The same times are its reminders.",
      "tap": {
       "x": 0.126,

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=541">
+  <link rel="stylesheet" href="styles.css?v=542">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -282,6 +282,8 @@
           <p class="hint" id="consent-hold-text"></p>
           <button id="consent-hold-btn" class="btn btn-primary btn-block" type="button" hidden></button>
         </div>
+        <!-- Prescriptions (v542): a note for each counted medicine with about a week left, until Close or Collected -->
+        <div id="rxnote" class="rxnote-wrap" hidden></div>
         <!-- What's new (v253): the Beta welcome once per phone, then each batch of changes once, only those for the circle's conditions -->
         <section id="whatsnew" class="whatsnew" aria-labelledby="whatsnew-title" hidden>
           <h2 id="whatsnew-title" class="whatsnew-title"></h2>
@@ -1522,6 +1524,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=541"></script>
+  <script type="module" src="scripts.js?v=542"></script>
 </body>
 </html>
