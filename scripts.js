@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '546';
+const APP_VERSION = '547';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -3559,7 +3559,7 @@ async function exportRecords() {
       zip.file('records/' + c + '.json', JSON.stringify(rows, null, 2));
       if (c === 'entries') {
         const cols = ['day', 'time', 'type', 'addedBy', 'medName', 'dose', 'value', 'systolic', 'diastolic', 'heartRate', 'oxygen', 'peakFlow', 'what', 'slot', 'note'];
-        const cell = (x) => { const t = x == null ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        const cell = (x) => { let t = x == null ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t; return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
         const time = (e) => (typeof e.at === 'string' ? new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '');
         const lines = rows.slice().sort((x, y) => String(x.day).localeCompare(String(y.day)) || String(x.at).localeCompare(String(y.at)))
           .map((e) => cols.map((k) => cell(k === 'time' ? time(e) : e[k])).join(','));
@@ -13044,6 +13044,9 @@ function questionCard(q, redraw) {
           h('span', { class: 'question-confirm', role: 'status', text: 'Delete this question for good?' }),
           h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: async () => {
             await deleteEntry(q.id);
+            /* its own voice recordings go with it (an appointment recording covers other questions and stays) */
+            try { for (const r of (await loadRecordings(q.id)).filter((x) => x.questionId === q.id)) await deleteRecording(r); }
+            catch (err) { console.warn('recordings not deleted', err && err.code); }
             toast('Question deleted');
             redraw();
           } }, 'Yes, delete it'),
