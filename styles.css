@@ -3093,3 +3093,9 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 #calls-toggle:disabled::after { display: none; }
 .section-head:has(#calls-toggle[aria-expanded="false"]) { margin-bottom: var(--s-6); }
 #calls-body { margin-bottom: var(--s-6); }
+
+/* v567: Edit and Delete on every recipe card */
+.recipe-tools { display: flex; gap: var(--s-2); padding: 0 8px var(--s-2); flex-wrap: wrap; }
+.recipe-tools .btn { min-height: 44px; }
+.recipe-tools .icon { width: 18px; height: 18px; }
+.recipe-tools .recipe-delete { color: var(--danger); }

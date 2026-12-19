@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v567: Edit and Delete on every recipe (19 December 2026)
+Mark: "on the recipes can you add an option to delete or edit a recipe". Both existed behind a small Change link (v532) that was missed. Each card in My recipes now has Edit and Delete buttons (`.recipe-tools`, 44px; hidden for a Supporter or viewer). Delete asks first (`removeRecipe()`, `confirmSheet`, v552's rule), also from the recipe's own sheet ("Delete this recipe", was Remove with no question); the sheet is called Edit recipe. Meals already logged keep their own copy. Guide: the recipes caption names Edit and Delete; retaken. Checked at 390 light and 320 dark, axe clean.
+
 ### v566: Who to contact folds away (19 December 2026)
 Mark: "make the contact list collapsible in More, it takes up too much room". The heading is a toggle like Meds' Not due today (`#calls-toggle`, `.treatday-toggle`, `aria-expanded`, the count in `#calls-count`); the list and its hint sit in `#calls-body`. Closed by default; the choice is kept on the phone (`daybook.contacts.open`, `syncCallsFold()`); with no contacts it stays open with the toggle disabled; Add opens it so the new contact shows. Guide: the contacts topic's first caption says it folds away; retaken. Checked at 390 light and 320 dark, axe clean, no sideways scroll.
 

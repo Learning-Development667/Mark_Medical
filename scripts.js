@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '566';
+const APP_VERSION = '567';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5322,7 +5322,8 @@ const WHATS_NEW = [
     { tag: 'improved', asked: true, text: 'Having a rough morning or evening? The check-in now shows just the one button at the top, so the first question is in view under it.' },
     { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' },
     { tag: 'improved', asked: true, text: 'Carers: the Mood tile on your phone now asks how the person you look after seems to you. It is kept as your view, under your name in the Mood and wellbeing report, and never counted as their own mood. With Crohn\'s or colitis, the flaring button works the same way and says who marked a flare day.' },
-    { tag: 'improved', asked: true, text: 'Who to contact, under More, now folds away behind its heading, with the number of contacts beside it, so More is shorter. Tap the heading to open it; your phone remembers which way you left it.' }
+    { tag: 'improved', asked: true, text: 'Who to contact, under More, now folds away behind its heading, with the number of contacts beside it, so More is shorter. Tap the heading to open it; your phone remembers which way you left it.' },
+    { tag: 'improved', asked: true, text: 'My recipes: every recipe now has Edit and Delete buttons. Delete asks first, and meals you already logged with it stay as they are.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -8188,7 +8189,15 @@ function saveRecipe(id, r, usedSlot, existing) {
     .then(() => true).catch((e) => { console.error(e); toast('Could not save the recipe'); return false; });
 }
 
+/* Delete asks first (v552's rule); meals already logged keep their own copy */
+async function removeRecipe(r, after) {
+  if (!(await confirmSheet('Delete ' + r.name + '?', 'It comes out of My recipes for everyone in the care circle. Meals already logged with it stay as they are.', 'Delete', true))) { openRecipes(); return; }
+  await deleteMeal(r.id);
+  toast(r.name + ' deleted from My recipes. Meals already logged stay.');
+  openRecipes();
+}
 function openRecipes() {
+  const locked = Boolean(state.readOnly || state.viewer);
   const list = h('div', { class: 'recipe-list' });
   const draw = () => {
     const rs = recipes();
@@ -8202,7 +8211,10 @@ function openRecipes() {
             h('span', { class: 'recipe-sub', text: 'Makes ' + plural(Number(r.makes) || 1, 'portion') + ' · ' + plural((r.ings || []).length, 'ingredient') }),
             one && one.any ? h('span', { class: 'recipe-est', text: 'One portion: ' + macroShort(one.totals) }) : null),
           icon('chevron')),
-        h('button', { class: 'btn btn-link btn-small recipe-change', type: 'button', 'aria-label': 'Change ' + r.name, onclick: () => openRecipeEdit(r) }, 'Change'));
+        /* v567 (Mark: "add an option to delete or edit a recipe"): Edit and Delete in plain sight on every card; Change was missed */
+        locked ? null : h('div', { class: 'recipe-tools' },
+          h('button', { class: 'btn btn-secondary btn-small', type: 'button', 'aria-label': 'Edit ' + r.name, onclick: () => openRecipeEdit(r) }, icon('edit'), 'Edit'),
+          h('button', { class: 'btn btn-secondary btn-small recipe-delete', type: 'button', 'aria-label': 'Delete ' + r.name, onclick: () => removeRecipe(r) }, 'Delete')));
     }) : [h('p', { class: 'empty', 'data-art': 'meal', text: 'No recipes yet. Make one here, or tick Save as a recipe when you log a home-made meal with what is in it.' })]));
   };
   draw();
@@ -8309,14 +8321,10 @@ function openRecipeEdit(r) {
     field('Add an ingredient', addIn), hits, ...(scan ? [scan] : []),
     estBox,
     save,
-    ...(isNew ? [] : [h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
-      await deleteMeal(r.id);
-      toast(r.name + ' taken out of My recipes. Meals already logged stay.');
-      openRecipes();
-    } }, 'Remove this recipe')]),
+    ...(isNew ? [] : [h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: () => removeRecipe(r) }, 'Delete this recipe')]),
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: openRecipes }, 'Back to my recipes'));
   drawRows();
-  openSheet(isNew ? 'New recipe' : 'Change recipe', body);
+  openSheet(isNew ? 'New recipe' : 'Edit recipe', body);
   loadFoodTable().then(() => { if (rows.isConnected) { drawRows(); est(); } });
 }
 

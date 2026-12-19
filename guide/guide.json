@@ -111,7 +111,7 @@
     },
     {
      "file": "food-4.webp",
-     "caption": "Tap a recipe, say how many portions, then Save. New recipe adds another, with what goes in it and how many portions it makes.",
+     "caption": "Tap a recipe, say how many portions, then Save. Edit changes what goes in it, Delete takes it out, and New recipe adds another.",
      "tap": {
       "x": 0.5,
       "y": 0.7
