@@ -391,3 +391,15 @@ test("a circle waiting for its patient's agreement takes no new or changed recor
   await assertSucceeds(write(MARK, p('entries/e-new'), { type: 'note', day: '2026-11-11', note: 'Now fine', addedBy: 'Mark' }));
   await assertSucceeds(write(MARK, `households/${A}/days/2026-11-11`, { done: true }));
 });
+
+test('only the patient, or whoever set the circle up, switches the mood words to the team (d3)', async () => {
+  const p = `households/${A}/profile/main`;
+  await assertFails(updateDoc(doc(as(SHELLEY), p), { moodWordsToTeam: true })); // a carer who did not set it up
+  await assertSucceeds(updateDoc(doc(as(SHELLEY), p), { proteinTarget: 90 })); // other settings as before
+  await assertSucceeds(updateDoc(doc(as(MARK), p), { moodWordsToTeam: true }));
+  await assertSucceeds(updateDoc(doc(as(SHELLEY), p), { reportName: 'Mark Brown' })); // the switch left as it is
+  await assertFails(updateDoc(doc(as(SHELLEY), p), { moodWordsToTeam: false }));
+  await assertFails(updateDoc(doc(as(HAYLEY), p), { reportName: 'x' })); // a Supporter changes nothing
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { owner: SHELLEY }, { merge: true }); });
+  await assertSucceeds(updateDoc(doc(as(SHELLEY), p), { moodWordsToTeam: false })); // she set it up
+});

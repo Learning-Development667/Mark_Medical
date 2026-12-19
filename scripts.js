@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '554';
+const APP_VERSION = '555';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2819,7 +2819,7 @@ function syncSettings() {
   const rname = $('settings-report-name');
   if (document.activeElement !== rname) rname.value = (state.profile && state.profile.reportName) || '';
   rname.disabled = Boolean(state.readOnly);
-  const mw = $('settings-mood-words'); mw.checked = moodWordsToTeam(); mw.disabled = Boolean(state.readOnly);
+  const mw = $('settings-mood-words'); mw.checked = moodWordsToTeam(); mw.disabled = true; syncMoodWordsWho();
   syncWeekSetting();
   renderTracksCard();
   /* Today's timeline reads the setting when it draws, so redraw it, and any open report */
@@ -2845,6 +2845,34 @@ function redrawForCountry() {
   if (again) again();
 }
 /* More, Country: the two choices, changed only by the patient or whoever set the circle up (the same people who invite) */
+/* d3 (Mark, 19 December): only the patient may switch on sending their mood words to the team; when the circle has no
+   patient yet, whoever set it up. Everyone else sees who can. The database holds the same line (firestore.rules, profile). */
+let moodWordsSeq = 0;
+async function syncMoodWordsWho() {
+  const box = $('settings-mood-words'), who = $('settings-mood-words-who');
+  if (!box || !who) return;
+  const seq = ++moodWordsSeq;
+  let can = Boolean(state.demo);
+  if (!state.demo && !state.readOnly && !state.viewer && state.household) {
+    const rel = (state.account && state.account.relation) || '';
+    if (rel === 'patient') can = true;
+    else if (rel !== 'carer' && !patientFullName()) can = true; // a member from before relations were recorded, with no patient named
+    else {
+      try {
+        const house = await getDoc(doc(db, 'households', state.household));
+        if (house.exists() && house.data().owner === myUid()) {
+          const ms = (await getDocs(hcol('members'))).docs.map((d) => d.data());
+          can = !ms.some((m) => m.relation === 'patient');
+        }
+      } catch (e) { console.error(e); }
+    }
+  }
+  if (seq !== moodWordsSeq) return;
+  box.disabled = !can;
+  who.hidden = can;
+  if (!can) who.textContent = state.readOnly || state.viewer ? '' : 'Only ' + (patientFullName() ? patientWord() : 'the patient') + ' can change this.';
+  if (!can && (state.readOnly || state.viewer)) who.hidden = true;
+}
 async function syncCountryCard() {
   const radios = [...document.querySelectorAll('input[name="country"]')], who = $('settings-country-who');
   radios.forEach((r) => { r.checked = r.value === country(); r.disabled = true; });

@@ -156,8 +156,18 @@ service cloud.firestore {
       }
 
       match /profile/{profileId} {
+        // d3 (Mark, 19 December 2026): only the patient (or whoever set the circle up) may change whether the patient's
+        // mood words go to the team; any other full member saves every other setting as before
+        function moodWordsSame() {
+          return request.resource.data.get('moodWordsToTeam', false) == (resource == null ? false : resource.data.get('moodWordsToTeam', false));
+        }
+        function mayMoodWords() {
+          return get(memberPath(hid)).data.get('relation', '') != 'carer'
+            || get(/databases/$(database)/documents/households/$(hid)).data.get('owner', '') == request.auth.uid;
+        }
         allow read: if canRead(hid);
-        allow write: if isFamily(hid);
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && (moodWordsSame() || mayMoodWords());
       }
 
       // Treatment plan: one document per calendar day (session, done; mood moved to daymood in v498, one good thing to the check-in in v434)

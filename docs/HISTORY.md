@@ -6,6 +6,10 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v555: only the patient switches on their mood words to the team (d3, 19 December 2026)
+Mark agreed d3 on the decisions page. Settings' **Include what I write about my mood** (`#settings-mood-words`) can be changed only by the patient, or by whoever set the circle up while it has no patient member (`syncMoodWordsWho()`: relation patient; a member from before relations with no patient named; or the owner when no member is the patient). Everyone else sees the tick as it is, greyed, with "Only Sam can change this." (`#settings-mood-words-who`); a Supporter sees no line.
+- **Rules**: `profile/{id}` create and update need `moodWordsToTeam` unchanged unless the writer's relation is not carer or they own the circle (`moodWordsSame()`, `mayMoodWords()`); every other setting saves as before; delete unchanged. The database allows a carer who set the circle up to change it even after the patient joins (rules cannot look for a patient member); the app does not offer it. New break-in test (18 of 18 pass on the emulator). Published with the Publish database rules workflow.
+
 ### v554: Read it back to me (19 December 2026)
 Mark agreed the mock-up (19 December): typed or dictated words can be read out by the phone's own voice (Web Speech `speechSynthesis`; nothing leaves the phone, works offline, no cost).
 - **Under a writing box**: `enhanceTextareas()` adds **Read it back to me** (`.btn-link.readback`) beside Open full screen in every sheet, hidden until the box has words and hidden again when it is emptied (every route that fills a box fires `input`: typing, Tap to speak, drafts put back, the full-screen box).
