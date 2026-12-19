@@ -6,6 +6,15 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v559: the five medicine form changes from the testers (d9, 19 December 2026)
+Mark agreed all five (d9).
+- **Tablets and capsules first** in the NHS list's suggestions (`dmdMatches()` gathers up to 200 matches, then puts names with tablet or capsule first, each group in the list's order; names starting with the typed letters still come before those with it as a later word).
+- **"Usually 2 tablets (16 mg)"** on a medicine's card (`usualDoseLabel()`): only for a dose counted in a form (`doseFormOf`) and not asked each time; anything typed as it is, hospital doses and reducing courses' day doses are unchanged.
+- **Edit** on the open card (`.med-edit`, `openEditMed(m)`), between Prescription collected and Remove, not for Supporters or viewers.
+- **Prescription collected** in place of Collected, on the card and on Today's running-low note.
+- **Times ticked from a photo**: a new medicine with how many times a day and no times (`pf.perDay`, scheduled, not hospital) starts with rows ticked at their usual times: 1 Morning; 2 Morning and Night; 3 Morning, Midday and Night; 4 all four.
+- `openEditMed` is on `window.daybookPreview` for the harness. Checked (`h/d9.cjs`, `h/d9b.cjs`) at 390 light and 320 dark: the suggestions for "ondans", the four buttons at 54 px, Edit opening Edit medicine, Morning 08:00 and Night 22:00 ticked for twice a day, "Usually 2 tablets (16 mg)"; no sideways scroll, no page errors. The Guide's medicine frames are retaken at the end of this batch.
+
 ### v558: a late dose counts for its own time only (d8, 19 December 2026)
 Mark agreed d8 (from the Parkinson's review). With v548's rule a dose counted for every time from an hour before it, so a 07:00 dose taken at 09:10 also counted for 10:00: no 10:00 reminder, and Due now hid it. Now `dosesCover(times, taken)` (the same function in `scripts.js` and `worker/src/index.js`, minutes in, the Set of times done out) takes the day's doses in order and gives each to **one** time: the latest time at or before it not yet logged, else the next time within the hour after it (`LOGGED_BEFORE_MIN`). So 09:10 is the 07:00 dose and 10:00 is still due; with 07:00 skipped, a dose at 10:00 is the 10:00 one (v548's fix kept); a second tap adds nothing; a dose at 06:30 is the 07:00 one. The decision page said "the time it is nearest to", but 09:10 is nearer 10:00, which would not have fixed the example; this rule does (told to Mark). Used by `dueNow()` and the bridge's reminders and nudges (`runHouseholdReminders`). Still to take already counted doses and shows the last times left, so it agrees. Checked with seven cases run against both copies. The bridge deploys on push.
 

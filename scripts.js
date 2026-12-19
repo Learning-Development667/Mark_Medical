@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '558';
+const APP_VERSION = '559';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2606,7 +2606,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, applySeeToReports, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
+  window.daybookPreview = { state, applySeeToReports, openEditMed, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -5310,6 +5310,8 @@ const WHATS_NEW = [
     { tag: 'new', asked: true, text: 'Read it back to me: once a writing box has words, tap it to hear them in the phone\'s own voice, and the check-in review can read all your answers back. Handy for checking what Tap to speak heard. Nothing leaves your phone.' },
     { tag: 'fixed', text: 'Setting up as the patient when your carer has already made your Daybook: tap Did someone send you an invite? and type their code, and you join it instead of making a second, empty one.' },
     { tag: 'fixed', text: 'A dose taken late now counts only for its own time: take the 7:00 dose at 9:10 and the 10:00 reminder still comes, and Due now still shows it.' },
+    { tag: 'improved', asked: true, text: 'Medicines: tablets and capsules come first when you type a name; each card says what a dose usually is, such as "Usually 2 tablets (16 mg)"; an open card has its own Edit button; and the button for a new supply now says Prescription collected.' },
+    { tag: 'improved', asked: true, text: 'A medicine read from a photo of its label starts with its times ticked, from how many times a day the label says (twice a day: Morning and Night). Change or untick any of them.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
@@ -17058,7 +17060,7 @@ function medCard(m, day, section) {
   more.append(h('div', { class: 'med-head' },
     h('div', null,
       m.hospital ? h('span', { class: 'pill pill-hosp med-hosp', text: 'Given in hospital' }) : null,
-      h('div', { class: 'med-dose', text: [taperOn(m, day) ? taperOn(m, day).dose || medDoseLabel(m) : medDoseLabel(m), m.hospital && m.route ? ROUTE_WORDS[m.route] : ''].filter(Boolean).join(' · ') }),
+      h('div', { class: 'med-dose', text: [taperOn(m, day) ? taperOn(m, day).dose || medDoseLabel(m) : usualDoseLabel(m), m.hospital && m.route ? ROUTE_WORDS[m.route] : ''].filter(Boolean).join(' · ') }),
       taperBlock(m, day),
       recentDoseChange(m) && !why ? h('div', { class: 'med-was', text: doseChangeText(recentDoseChange(m)) }) : null,
       m.how ? h('div', { class: 'med-how', text: m.how }) : null,
@@ -17090,7 +17092,8 @@ function medCard(m, day, section) {
   }
   more.append(h('div', { class: 'med-actions' },
     isToday ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => logMedAtTime(m) }, 'Other time') : null,
-    !m.hospital && m.kind !== 'prn' && rxMayChange() ? h('button', { class: 'btn btn-secondary med-collected', type: 'button', 'aria-label': 'Collected a prescription of ' + m.name, onclick: () => openCollected(m) }, 'Collected') : null,
+    !m.hospital && m.kind !== 'prn' && rxMayChange() ? h('button', { class: 'btn btn-secondary med-collected', type: 'button', 'aria-label': 'Prescription collected, for ' + m.name, onclick: () => openCollected(m) }, 'Prescription collected') : null,
+    state.readOnly || state.viewer ? null : h('button', { class: 'btn btn-secondary med-edit', type: 'button', 'aria-label': 'Edit ' + m.name, onclick: () => openEditMed(m) }, 'Edit'), // d9: no need to go through Manage medicines
     h('button', { class: 'btn btn-secondary med-remove', type: 'button', 'aria-label': 'Remove ' + m.name + ' from my medicines', onclick: () => removeMedicine(m) }, 'Remove')));
   more.append(h('div', { class: 'med-side' },
     h('button', { class: 'btn btn-link btn-small med-sidefx', type: 'button', 'aria-label': 'Log a side effect of ' + m.name, onclick: () => logSideEffect({ kind: 'med', id: m.id, name: m.name }) }, 'Log a side effect')));
@@ -17220,7 +17223,7 @@ function renderRxNote() {
       h('p', { class: 'whatsnew-p', text }),
       rxDoseChanged(m) ? h('p', { class: 'whatsnew-p', text: RX_RECOUNT }) : null,
       h('div', { class: 'rxnote-btns' },
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openCollected(m) }, 'Collected'),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openCollected(m) }, 'Prescription collected'),
         h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Close the note about ' + m.name, onclick: async () => {
           try { await saveRx(m, { ...rx, closed: true }); } catch (e) { console.error(e); toast('Could not save. Please try again.'); return; }
           const next = $('day-label'); if (next) next.focus({ preventScroll: true });
@@ -17282,6 +17285,13 @@ function asksEachTime(m) {
 /* What a medicine's card and the Medicine tile say about its dose (v197, Mark: "your showing quantities on the meds, we
    should just be clicking them then being asked the quantity"): a medicine that asks says what one is, "Tablets, 500 mg
    each", never a number of them; the rest show the dose as saved. */
+/* d9 (the medicine testers, 19 December): the card says what one dose usually is, "Usually 2 tablets (16 mg)", for a dose
+   counted in tablets, capsules and the like; anything typed as it is (an injection, a cream) stays as typed */
+function usualDoseLabel(m) {
+  const label = medDoseLabel(m);
+  if (!label || m.hospital || asksEachTime(m) || !doseFormOf(splitDose(m).form)) return label;
+  return 'Usually ' + label;
+}
 function medDoseLabel(m) {
   if (!asksEachTime(m)) return m.dose || '';
   const p = splitDose(m), f = doseFormOf(p.form);
@@ -18341,13 +18351,16 @@ function loadDmd() {
   if (!dmdLoading) dmdLoading = fetch('data/dmd.json').then((r) => (r.ok ? r.json() : { names: [] })).then((d) => (dmdNames = Array.isArray(d.names) ? d.names : [])).catch(() => (dmdNames = []));
   return dmdLoading;
 }
+/* d9 (the medicine testers): tablets and capsules first, since most medicines at home are; each group keeps the list's order */
 function dmdMatches(q, n) {
   const starts = [], words = [];
   for (const nm of dmdNames || []) {
     const l = nm.toLowerCase();
-    if (l.startsWith(q)) { starts.push(nm); if (starts.length >= n) break; } else if (words.length < n && l.includes(' ' + q)) words.push(nm);
+    if (l.startsWith(q)) { starts.push(nm); if (starts.length >= 200) break; } else if (words.length < 200 && l.includes(' ' + q)) words.push(nm);
   }
-  return [...starts, ...words].slice(0, n);
+  const solid = (nm) => (/\b(tablets?|capsules?)\b/i.test(nm) ? 0 : 1);
+  const order = (list) => list.map((nm, i) => [nm, i]).sort((a, b) => solid(a[0]) - solid(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  return [...order(starts), ...order(words)].slice(0, n);
 }
 /* "Apixaban 5mg tablets" into the name (Apixaban), the strength (5 mg) and how it is taken (tablets) */
 function splitDmd(nm) {
@@ -18511,6 +18524,14 @@ function openEditMed(m, prefill) {
       /* v379 (review item 25): five or more times a day (Parkinson's): each in its own row where free, the rest as Another time */
       all.forEach((t) => { const k = slotOfTime(t); if (!saved[k]) saved[k] = t; else extraSaved.push(t); });
     }
+  }
+  /* d9 (the medicine testers): a new medicine read from a photo, or anything filled in, with how many times a day and no
+     times yet, starts with that many rows ticked (once: Morning; twice: Morning and Night; three: and Midday; four: all),
+     each at its usual time, to change or untick */
+  if (isNew && !Object.keys(saved).length && !extraSaved.length && m.kind === 'scheduled' && !m.hospital) {
+    const n = Math.round(Number(pf.perDay) || 0);
+    const pick = { 1: ['morning'], 2: ['morning', 'night'], 3: ['morning', 'midday', 'night'], 4: ['morning', 'midday', 'teatime', 'night'] }[n];
+    if (pick) pick.forEach((k) => { saved[k] = SLOTS.find(([x]) => x === k)[2]; });
   }
   const remind = h('input', { type: 'checkbox' });
   remind.checked = !(m.takenAt && m.takenAt.length && !(m.times && m.times.length));
