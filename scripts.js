@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '570';
+const APP_VERSION = '571';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5296,7 +5296,7 @@ function renderGlanceCard() {
       renderGlanceExtras();
       toast(name + (ev.target.checked ? ' shown at the top of Today' : ' taken off the top of Today'));
     } });
-    return h('label', { class: 'check settings-toggle' }, box, h('span', null, name, ...(key === 'rhr' ? [h('small', { class: 'glance-note', text: 'from Apple Health or Health Connect' })] : []))); // v568: the note under the name, so 320 never runs off the side
+    return h('label', { class: 'check settings-toggle' }, box, h('span', { text: name })); // v571 (Mark: the note looked terrible squeezed beside the name): where it comes from is said once, under At a glance
   }));
 }
 

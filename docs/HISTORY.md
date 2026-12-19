@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v571: Resting heart rate's note in Choose tiles (19 December 2026)
+Mark: "why is the resting heart rate text like that, looks terrible". The note "from Apple Health or Health Connect" sat beside the name in a narrow column (one word a line). It is now said once in the At a glance hint, and the tick is just "Resting heart rate". Checked at 390 and 320, no sideways scroll.
+
 ### v570: d16, the consent gaps closed while a patient's agreement is waiting (19 December 2026)
 Decisions page d16 (Mark: close them all). While `households/{hid}.consent.status` is `waiting`: the profile takes only the set-up's own settings (`setUpOnly()` in the rules: packs, condition, report name, contacts, set-up done, country, week end, food figures, the estimates and Exercise tab switches, mood words, the stretch nudge, the health source), never check-in drafts, a flare plan, limits, symptoms, tracks, IBD details, exercises or food targets; reminders (which name a medicine) wait like every other record; the bridge's `ingestHealth()` brings in nothing from Health Auto Export or the phone apps and says why (`waiting: true`), so it comes with the next send after the patient agrees. The sign-up route from before v448, which recorded no consent, is closed: `/household` without `consent` is refused with "Please update Daybook". Rules tests extended (19 of 19 pass); rules published; the bridge deploys on the push. No screen changed.
 
