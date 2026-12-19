@@ -6,6 +6,13 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v545: three bridge fixes from the security review (19 December 2026)
+The full review's server security reviewer (offline: rules on the emulator, the bridge against a fake Firestore) found these; each was proved before and after:
+- `/member-see` built a member path from the request's uid without `UID_RE`, so a crafted id reached another circle's member record (a limited Supporter could widen their own see-list, a family member switch their own sending back on, by running a circle of their own). Now letters and digits only, else not found.
+- `/explain` bumped the shared daily count (`bridge/global`, 600) before the month check refused, so a circle past its month could use up every circle's day with free refusals. The bump now comes after every refusal.
+- `/usage` treated any member of the operator's circle as the operator; now full members (`family`) only, so a Supporter there sees no feedback and cannot change the access list.
+The rest of the review's findings are in the private review doc, not here (the repository is public).
+
 ### v544: one medicine a photo (19 December 2026)
 Mark: "A photo shouldn't show two medicines. We ask them to do one at a time... it's safer and totally omits getting either confused." The photo hint says "A photo of one medicine at a time"; the bridge's medicine prompt returns `"several": true` (every other field null) when a photo shows more than one different medicine, and `readMedicinePhoto` then fills nothing in: "That photo shows more than one medicine. Please take a photo of one at a time."
 

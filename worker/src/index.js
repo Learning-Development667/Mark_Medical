@@ -2043,8 +2043,10 @@ async function handleMemberSee(request, env) {
   if (!me.hid || me.role !== 'family' || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can change what someone sees.' }, 403);
   const body = (await readJson(request)) || {};
   const uid = clean(body.uid, 128);
+  /* (the security review, 19 December 2026) an id is letters and digits only, so it can never climb out of this circle's members */
+  if (!UID_RE.test(uid)) return json({ error: 'not-found', message: 'That person is not in this care circle.' }, 404);
   const path = hp(me.hid, 'members/' + uid);
-  const mem = uid ? await fs.get(path) : null;
+  const mem = await fs.get(path);
   if (!mem) return json({ error: 'not-found', message: 'That person is not in this care circle.' }, 404);
   const role = f(mem.fields, 'role');
   /* v537: { uid, sendReports } switches sending reports on or off for a family member (never the patient: always on) */
@@ -2287,7 +2289,8 @@ async function handleUsage(request, env) {
   const { who, fs } = a;
   const me = await memberOf(fs, who.uid);
   const opHid = env.BRIDGE_KEY ? await householdForKey(fs, env.BRIDGE_KEY) : null;
-  const isOp = Boolean(me.hid && opHid && me.hid === opHid);
+  /* (the security review, 19 December 2026) a full member of the operator's circle only: a Supporter or viewer there is not the operator */
+  const isOp = Boolean(me.hid && opHid && me.hid === opHid && me.role === 'family');
   /* v461 (Mark: "I don't want to have to add Len to my medical data just so he can see the app usage"): company members read the
      counts on their own page (usage.html) from their own sign-in, by confirmed email on a list the operator keeps
      (bridge/usageAccess), never by joining a circle. The counts only: the feedback and the list itself stay with the operator. */
@@ -2450,8 +2453,6 @@ async function handleExplain(request, env) {
   const allToday = g && f(g.fields, 'explainDay') === day ? Number(f(g.fields, 'explain') || 0) : 0;
   if (allToday >= EXPLAIN_LIMIT_ALL) return json({ error: 'limit', message: 'Daybook Assistant has done all it can for today across every circle. Use Send to my AI app, or try again tomorrow.' }, 429);
   if (used >= (demo ? EXPLAIN_LIMIT_DEMO : EXPLAIN_LIMIT_REAL)) return json({ error: 'limit', message: demo ? 'The demo has used Daybook Assistant for today. Try again tomorrow, or use Send to my AI app.' : 'Your care circle has used Daybook Assistant\'s requests for today (' + EXPLAIN_LIMIT_REAL + ' a day). Use Send to my AI app, or try again tomorrow.' }, 429);
-  /* v466 (review H2): the shared count goes up only once this circle's own limit has passed, so refusals cannot use it up */
-  if (g && f(g.fields, 'explainDay') === day) await fs.bump('bridge/global', { explain: 1 }); else await fs.merge('bridge/global', { explainDay: strVal(day), explain: intVal(1) });
   /* The month's count (v209): kept on the same document across days, reset when the month changes */
   const month = day.slice(0, 7);
   const allFields = (logDoc && logDoc.fields) || {};
@@ -2464,6 +2465,10 @@ async function handleExplain(request, env) {
   const monthKinds = (allFields.month && allFields.month.stringValue === month && allFields.monthKinds && allFields.monthKinds.mapValue) ? { ...(allFields.monthKinds.mapValue.fields || {}) } : {};
   if (!demo) monthKinds[kind] = intVal(Number(monthKinds[kind] && monthKinds[kind].integerValue || 0) + 1);
   if (!demo && !reportKind && monthUsed >= EXPLAIN_LIMIT_MONTH) return json({ error: 'limit', message: 'Your care circle has used this month\'s Daybook Assistant allowance for letters, photos and suggested questions (' + EXPLAIN_LIMIT_MONTH + '). It starts again on the 1st. The summaries on the reports still work, and Send to my AI app is there for the rest.' }, 429);
+  /* v466 (review H2): the shared count goes up only once this circle's own day and month limits have passed, so refusals cannot
+     use it up (the security review of 19 December 2026: it went up before the month check, so a circle past its month could
+     use up every circle's day) */
+  if (g && f(g.fields, 'explainDay') === day) await fs.bump('bridge/global', { explain: 1 }); else await fs.merge('bridge/global', { explainDay: strVal(day), explain: intVal(1) });
   const sameDayAndMonth = (logDoc && logDoc.fields && logDoc.fields.day && logDoc.fields.day.stringValue === day) && (allFields.month && allFields.month.stringValue === month);
   /* (v435) within a day the counts are bumped on the server, so taps at the same moment all count; a new day or month writes the document afresh */
   if (sameDayAndMonth) await fs.bump(hp(hid, 'bridge/explainLog'), { ...(demo ? { demo: 1 } : { real: 1 }), ...(demo || reportKind ? {} : { monthReal: 1 }), ...(demo || !reportKind ? {} : { monthReports: 1 }), ...(demo ? {} : { ['monthKinds.' + kind]: 1 }) }, { updatedAt: { timestampValue: new Date().toISOString() } });
