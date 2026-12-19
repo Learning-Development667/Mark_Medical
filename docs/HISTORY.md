@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v562: days with no food logged are context, not Mention (d14, 19 December 2026)
+Mark agreed d14. Notes for the team marked "No food logged on 4 days" as Mention, so a team could read "did not eat on 4 days" when food simply was not logged. In `summaryRows()` it now reads "Food was not logged on 4 days of the 6 logged (...)" at the Context level (`teal`), Mention only when a protein target is also missed on more than half the days; and it is left out altogether when food is logged on fewer than half the logged days (`rareFood`). Every day logged still goes in the plain-facts line as before. `summaryRows` is on `window.daybookPreview` for the harness. Checked (`h/d14.cjs`): food on every day, the eating fact; 2 of 6 days without, the Context line; 5 of 6 without, nothing; no page errors.
+
 ### v561: For the GP covers the time since the last GP contact (d13, 19 December 2026)
 Mark agreed d13. For the GP (`NR_GP`) used the last appointment of any kind, so on weekly chemo it never covered more than 7 days. Its range is now `'gp'`: from the last GP contact (`lastGpContactDay()`: a call whose who names the GP or a surgery, a report sent to a contact `guessRole()` calls the GP or named so, or a calendar appointment named for the GP, `GP_RE`), and never fewer than 14 days (`GP_MIN_DAYS`); with none, the last 30 days. Words (`nrRangeWords`): "since the last GP contact, 29 Nov", "last 14 days (GP contact 15 Dec)" or "last 30 days (no GP contact logged)". The New report's Which dates step offers it when the spec came with it. Calls and sent reports are read from the recent entries (about 40 days); an older GP contact falls back to 30 days. Checked in the harness (`h/d13.cjs`, Jo's preview): no contact gives 30 days; a GP call 20 days ago gives 29 Nov to 19 Dec; no page errors.
 

@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '561';
+const APP_VERSION = '562';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2606,7 +2606,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, applySeeToReports, openEditMed, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
+  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -5314,6 +5314,7 @@ const WHATS_NEW = [
     { tag: 'improved', asked: true, text: 'A medicine read from a photo of its label starts with its times ticked, from how many times a day the label says (twice a day: Morning and Night). Change or untick any of them.' },
     { tag: 'fixed', text: 'The week\'s pain average is now the same figure on Notes for the team, For the GP and Trends, and says what it is an average of. For the GP\'s highest pain now includes the check-ins\' worst pain of the day.' },
     { tag: 'improved', text: 'For the GP now covers the days since you last saw or spoke to your GP, and never fewer than 14 days. It used to start at any appointment, so on weekly treatment it only ever showed a week.' },
+    { tag: 'fixed', text: 'Notes for the team no longer asks you to mention days with no food logged. It says "Food was not logged on 2 days" as background, and says nothing about it when you only log food now and then.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
@@ -12807,7 +12808,12 @@ function summaryRows(entries, from, to) {
         ? `; against the ${target} g protein limit, ${underDays ? 'over on ' + underDays + ' of ' + plural(targetDays, 'day') : 'within it on every one of ' + plural(targetDays, 'day')}`
         : `; against the ${target} g protein target, ${underDays ? 'under on ' + underDays + ' of ' + plural(targetDays, 'day') : 'met on every one of ' + plural(targetDays, 'day')}`;
     }
-    if (noFood.length) push('amber', 'Eating', `No food logged on ${plural(noFood.length, 'day')} of the ${loggedDays.length} logged (${listDays(noFood)})${est ? '; on the other days ' + est : ''}${targetText}.`, noFood.length === 1 && !underDays ? `no food logged on ${fmtDayShort(noFood[0])}` : null, `No food logged on ${plural(noFood.length, 'day')}${underDays ? `; ${protWord.toLowerCase()} ${proteinIsLimit() ? 'over the limit' : 'under target'} on ${underDays} of ${targetDays} days` : ''}`);
+    /* d14 (Mark, 19 December): a day with no food logged is said as context, not Mention ("did not eat on 4 days" was being
+       read when food simply was not logged), and left out when food is logged on fewer than half the days. A protein
+       target missed on most days still makes it Mention. */
+    const rareFood = (loggedDays.length - noFood.length) * 2 < loggedDays.length;
+    if (noFood.length && rareFood) { /* food is rarely logged at all: nothing said about the days without it */ }
+    else if (noFood.length) push(target && macros && underDays > targetDays / 2 ? 'amber' : 'teal', 'Eating', `Food was not logged on ${plural(noFood.length, 'day')} of the ${loggedDays.length} logged (${listDays(noFood)})${est ? '; on the other days ' + est : ''}${targetText}.`, null, `Food not logged on ${plural(noFood.length, 'day')}${underDays ? `; ${protWord.toLowerCase()} ${proteinIsLimit() ? 'over the limit' : 'under target'} on ${underDays} of ${targetDays} days` : ''}`);
     else if (target && macros) push(underDays > targetDays / 2 ? 'amber' : 'green', 'Eating', `Eating: something every logged day, ${est}${targetText}.`, null, underDays ? `${protWord} ${proteinIsLimit() ? 'over the limit' : 'under target'} on ${underDays} of ${targetDays} days` : `Eating every day, ${protWord.toLowerCase()} ${proteinIsLimit() ? 'within the limit' : 'at the target'}`);
     else if (anyFood) fine.push(`eating (something every logged day${est ? ', ' + est : ''})`);
   }
