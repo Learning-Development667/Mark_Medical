@@ -352,8 +352,9 @@ if (action === 'create') {
   const hs = await fs.list('households');
   let hae = 0, app = 0, none = 0;
   for (const h of hs) {
-    const d = await fs.get(`households/${h.id}/bridge/last`);
-    if (!d) { none++; continue; }
+    const d0 = await fs.get(`households/${h.id}/bridge/last`);
+    if (!d0) { none++; continue; }
+    const d = { fields: d0 };
     const at = d.fields && d.fields.receivedAt && d.fields.receivedAt.timestampValue ? d.fields.receivedAt.timestampValue.slice(0, 10) : 'no date';
     let src = '';
     try { src = (JSON.parse(fieldString(d.fields, 'sample') || '{}').source) || ''; } catch (e) { src = '(cut short)'; }
@@ -362,7 +363,7 @@ if (action === 'create') {
     if (src) app++; else hae++;
     console.log(`   circle ${hidden(h.id)}: last message ${at}, by ${kind}${via ? '; routes: ' + via : ''}`);
   }
-  console.log(`${hs.length} circles: last message by Health Auto Export in ${hae}, by the apps in ${app}, none in ${none}`);
+  console.log(`${hs.length} circles: last message by Health Auto Export in ${hae}, by the apps in ${app}, nothing ever in ${none}`);
 } else if (action === 'members-check') {
   /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
      the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
