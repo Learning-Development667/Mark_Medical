@@ -403,3 +403,15 @@ test('only the patient, or whoever set the circle up, switches the mood words to
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { owner: SHELLEY }, { merge: true }); });
   await assertSucceeds(updateDoc(doc(as(SHELLEY), p), { moodWordsToTeam: false })); // she set it up
 });
+
+test('only the patient, or whoever set the circle up, changes the circle\'s limits (d10)', async () => {
+  const p = `households/${A}/profile/main`;
+  const ox = { limits: { oxygen: { amber: 87, red: 84, who: 'Respiratory nurse', fromTeam: true } } };
+  await assertFails(updateDoc(doc(as(SHELLEY), p), ox)); // a carer who did not set it up
+  await assertSucceeds(updateDoc(doc(as(MARK), p), ox)); // the patient
+  await assertSucceeds(updateDoc(doc(as(SHELLEY), p), { proteinTarget: 80 })); // her other settings still save, the limits untouched
+  await assertFails(updateDoc(doc(as(SHELLEY), p), { limits: {} }));
+  await assertFails(updateDoc(doc(as(HAYLEY), p), ox)); // a Supporter changes nothing
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { owner: SHELLEY }, { merge: true }); });
+  await assertSucceeds(updateDoc(doc(as(SHELLEY), p), { limits: {} })); // she set it up
+});

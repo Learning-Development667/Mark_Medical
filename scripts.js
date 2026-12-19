@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '568';
+const APP_VERSION = '569';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2881,6 +2881,84 @@ function redrawForCountry() {
 /* d3 (Mark, 19 December): only the patient may switch on sending their mood words to the team; when the circle has no
    patient yet, whoever set it up. Everyone else sees who can. The database holds the same line (firestore.rules, profile). */
 let moodWordsSeq = 0;
+/* Whether this sign-in may change a setting that is the patient's to decide (d3, d10): the patient; a member from before
+   relations were recorded with no patient named; or whoever set the circle up while it has no patient. The rules agree. */
+async function maySetPatientSettings() {
+  if (state.demo) return true;
+  if (state.readOnly || state.viewer || !state.household) return false;
+  const rel = (state.account && state.account.relation) || '';
+  if (rel === 'patient') return true;
+  if (rel !== 'carer' && !patientFullName()) return true;
+  try {
+    const house = await getDoc(doc(db, 'households', state.household));
+    if (house.exists() && house.data().owner === myUid()) {
+      const ms = (await getDocs(hcol('members'))).docs.map((d) => d.data());
+      return !ms.some((m) => m.relation === 'patient');
+    }
+  } catch (e) { console.error(e); }
+  return false;
+}
+/* ---- Your limits, the page (v569, d10, Mark agreed the mock-up on 19 December 2026). Oxygen first: two figures, who gave
+   them and the tick that they came from the team (needed to save; Daybook never suggests a figure), kept in
+   profile/main.limits.oxygen with who saved them and when. The rest of the app already reads them through lim(). ---- */
+let limitsSeq = 0;
+function limitsSub() {
+  const o = state.profile && state.profile.limits && state.profile.limits.oxygen;
+  return limOwn('oxygen') ? 'Oxygen: your team\u2019s figures' + (o && o.who ? ', from ' + o.who : '') + '. The rest: Daybook\u2019s general figures' : 'Daybook\u2019s general figures. Put in your team\u2019s own';
+}
+async function syncLimitsCard() {
+  const G = LIMIT_GUIDE.oxygen, o = (state.profile && state.profile.limits && state.profile.limits.oxygen) || {};
+  $('lim-ox-guide').textContent = 'Daybook\u2019s general figures: amber at ' + G.amber + '% or under, red at ' + G.red + '% or under.';
+  const own = limOwn('oxygen');
+  $('lim-ox-amber').value = own && o.amber ? String(o.amber) : '';
+  $('lim-ox-red').value = own && o.red ? String(o.red) : '';
+  $('lim-ox-who').value = own ? (o.who || '') : '';
+  $('lim-ox-team').checked = Boolean(own && o.fromTeam);
+  const saved = $('lim-ox-saved');
+  saved.hidden = !own;
+  if (own) saved.textContent = 'In use: amber at ' + lim().oxygen.amber + '% or under, red at ' + lim().oxygen.red + '% or under' + (o.by ? '. Saved by ' + o.by + (o.at ? ', ' + fmtDayShort(String(o.at).slice(0, 10)) : '') : '') + '.';
+  $('lim-ox-reset').hidden = !own;
+  const seq = ++limitsSeq, can = await maySetPatientSettings();
+  if (seq !== limitsSeq) return;
+  ['lim-ox-amber', 'lim-ox-red', 'lim-ox-who', 'lim-ox-team', 'lim-ox-save', 'lim-ox-reset'].forEach((id) => { $(id).disabled = !can; });
+  $('lim-ox-save').hidden = !can;
+  if (!can) $('lim-ox-reset').hidden = true;
+  const who = $('lim-who');
+  who.hidden = can;
+  who.textContent = can ? '' : 'Only ' + (patientFullName() ? patientWord() : 'the patient') + ', or whoever set the circle up, can change these.';
+}
+async function saveOxygenLimits(oxygen, said) {
+  const limits = { ...((state.profile && state.profile.limits) || {}) };
+  if (oxygen) limits.oxygen = oxygen; else delete limits.oxygen;
+  /* a merge write: oxygen's own fields replace the old ones, and going back deletes the field itself (a {} would merge nothing) */
+  let ok = true;
+  if (state.demo) state.profile = { ...state.profile, limits };
+  else {
+    try { await setDoc(hdoc('profile', 'main'), { limits: { oxygen: oxygen || deleteField() } }, { merge: true }); }
+    catch (e) { console.error(e); toast('Could not save the limits'); ok = false; }
+  }
+  if (ok) toast(said);
+  if (ok && !state.demo) state.profile = { ...(state.profile || {}), limits };
+  if (ok) { syncLimitsCard(); $('more-limits-sub').textContent = limitsSub(); renderToday(); }
+}
+$('lim-ox-save').addEventListener('click', () => {
+  ['lim-ox-amber', 'lim-ox-red', 'lim-ox-who', 'lim-ox-team'].forEach((id) => markMissing($(id), false));
+  const fail = (el, why, label) => { markMissing(el, true, label); toast(label === CHECK ? why : 'Missing information. ' + why); el.focus(); };
+  const a = readNum($('lim-ox-amber')), r = readNum($('lim-ox-red'));
+  if (a.empty) return fail($('lim-ox-amber'), 'Put in the amber figure.');
+  if (a.value == null || a.value < 50 || a.value > 99) return fail($('lim-ox-amber'), 'The amber figure is a percentage between 50 and 99.', CHECK);
+  if (r.empty) return fail($('lim-ox-red'), 'Put in the red figure.');
+  if (r.value == null || r.value < 50 || r.value > 99) return fail($('lim-ox-red'), 'The red figure is a percentage between 50 and 99.', CHECK);
+  if (r.value >= a.value) return fail($('lim-ox-red'), 'Red is lower than amber: oxygen goes red as it falls further.', CHECK);
+  const who = $('lim-ox-who').value.trim();
+  if (!who) return fail($('lim-ox-who'), 'Say who gave these figures.');
+  if (!$('lim-ox-team').checked) return fail($('lim-ox-team'), 'Tick that these came from your healthcare team. Daybook only keeps the team\u2019s own figures.');
+  saveOxygenLimits({ amber: a.value, red: r.value, who: who.slice(0, 120), fromTeam: true, by: state.name || '', at: new Date().toISOString() }, 'Oxygen limits saved, for everyone in this care circle');
+});
+$('lim-ox-reset').addEventListener('click', async () => {
+  if (!(await confirmSheet('Go back to Daybook\u2019s general figures?', 'Oxygen goes back to amber at 93% or under and red at 90% or under, for everyone in this care circle. Readings already logged are kept.', 'Go back', false))) return;
+  saveOxygenLimits(null, 'Back to Daybook\u2019s general figures for oxygen');
+});
 async function syncMoodWordsWho() {
   const box = $('settings-mood-words'), who = $('settings-mood-words-who');
   if (!box || !who) return;
@@ -5348,7 +5426,8 @@ const WHATS_NEW = [
     { tag: 'improved', asked: true, text: 'My recipes: every recipe now has Edit and Delete buttons. Delete asks first, and meals you already logged with it stay as they are.' },
     { tag: 'improved', asked: true, text: 'Bigger names: the quick-add tiles on Today and the report names are now the same size as the rest of the text, and the labels on the figures at the top of Today are larger too.' },
     { tag: 'improved', asked: true, text: 'The figures at the top of Today (temperature, drinks, medicines and the others you choose) are now all the same height.' },
-    { tag: 'new', asked: true, text: 'Exercise not part of the routine? Untick Show the Exercise tab in Choose tiles and the tab goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.' }
+    { tag: 'new', asked: true, text: 'Exercise not part of the routine? Untick Show the Exercise tab in Choose tiles and the tab goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.' },
+    { tag: 'new', asked: true, text: 'Your limits, under More: put in the oxygen figures your healthcare team gave you, with who gave them, and Daybook shows oxygen amber or red by those instead of its general figures. Useful with COPD, where a usual reading is lower. Only the patient, or whoever set the circle up, can change them.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -8366,7 +8445,7 @@ if ($('settings-track-add')) $('settings-track-add').addEventListener('click', (
    (#view-settings shows one data-group at a time) and Back returns to the tab it was opened from. The ids and the
    listeners of every setting are unchanged, so nothing that worked before works differently. */
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SETTINGS_GROUP_TITLES = { country: 'Country', look: 'Light or dark', packs: 'What Daybook is for', tiles: 'Choose tiles', tracks: 'Things I track', food: 'Food targets', reports: 'Report details', reminders: 'Reminders', circle: 'Your care circle', records: 'Your records', health: 'Apple Health', about: 'Privacy, terms and version' };
+const SETTINGS_GROUP_TITLES = { limits: 'Your limits', country: 'Country', look: 'Light or dark', packs: 'What Daybook is for', tiles: 'Choose tiles', tracks: 'Things I track', food: 'Food targets', reports: 'Report details', reminders: 'Reminders', circle: 'Your care circle', records: 'Your records', health: 'Apple Health', about: 'Privacy, terms and version' };
 /* Light or dark (v413, Chris, a tester): Match my phone (the default), Always light or Always dark, kept on this phone
    (daybook.look). styles.css answers to :root[data-theme] as well as the phone's setting, so a choice gives exactly the
    same screens as the phone's own light or dark. */
@@ -8439,10 +8518,11 @@ function openSettingsGroup(name, returnTab) {
   if (name === 'health') syncHealthCard();
   if (name === 'reminders') syncReminders();
   if (name === 'country') syncCountryCard();
+  if (name === 'limits') syncLimitsCard();
 }
 $('more-delete').addEventListener('click', async (ev) => { const b = ev.currentTarget; b.disabled = true; try { openDeleteSheet(deleteIsWhole(await circleOwner())); } finally { b.disabled = false; } });
 $('settings-back').addEventListener('click', () => { showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); }); // after showTab's own scrolls to the top (up to 80ms)
-[['more-packs', 'packs'], ['more-country', 'country'], ['more-look', 'look'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
+[['more-packs', 'packs'], ['more-limits', 'limits'], ['more-country', 'country'], ['more-look', 'look'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
   .forEach(([id, group]) => $(id).addEventListener('click', () => openSettingsGroup(group, 'more')));
 $('today-tiles').addEventListener('click', () => openSettingsGroup('tiles', 'today'));
 $('today-tracks-change').addEventListener('click', () => openSettingsGroup('tracks', 'today'));
@@ -8455,6 +8535,8 @@ function renderMoreRows() {
   const p = state.profile || {};
   const on = packs();
   const names = PACKS.filter((k) => on[k.key]).map((k) => k.key === 'general' && p.condition ? p.condition : k.name);
+  $('more-limits-sub').textContent = limitsSub();
+  $('more-limits').hidden = Boolean(state.viewer);
   $('more-packs-sub').textContent = names.length ? names.join(', ') + (setupDone() ? '' : '. Set-up not finished yet') : 'Not set yet';
   const demo = state.demo || state.demoLive;
   $('more-reminders-sub').textContent = demo ? 'Not available in the demo' : state.pushEnabled ? 'On this phone' + ($('settings-private').checked ? ', medicine names kept off the lock screen' : '') : 'Off on this phone';
