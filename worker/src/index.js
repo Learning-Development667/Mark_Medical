@@ -1532,6 +1532,33 @@ async function deleteSignIn(sa, uid) {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: uid }) });
   if (!r.ok) throw new Error('accounts:delete ' + r.status + ' ' + (await r.text()).slice(0, 300));
 }
+/* v548 (the set-up review): the other circles a sign-in is in, and whether it runs each. Deleting a sign-in that runs
+   another circle would leave that circle with nobody who can run, download or delete it, so both deletes refuse and name it. */
+async function otherCircles(fs, uid, exceptHid) {
+  const out = [];
+  for (const hid of circleList(await fs.get('users/' + uid))) {
+    if (hid === exceptHid) continue;
+    const mem = await fs.get(hp(hid, 'members/' + uid));
+    if (!mem) continue;
+    const c = await circleOf(fs, hid);
+    const me = { relation: f(mem.fields, 'relation') || '', role: f(mem.fields, 'role') || '' };
+    out.push({ hid, runs: Boolean(c.house) && runsCircle(c, uid, me), name: c.patientName || '' });
+  }
+  return out;
+}
+function runsOtherRefusal(others) {
+  const run = others.filter((o) => o.runs);
+  if (!run.length) return null;
+  const names = run.map((o) => (o.name ? o.name + "'s" : 'another') + ' care circle');
+  return json({ error: 'runs-other-circle', message: 'You also run ' + names.join(' and ') + '. Switch to ' + (run.length > 1 ? 'each' : 'it') + ' and hand it to someone else, or delete it, first.' }, 409);
+}
+async function leaveOtherCircles(fs, uid, others) {
+  for (const o of others) {
+    if (o.runs) continue;
+    await fs.remove(hp(o.hid, 'members/' + uid));
+    for (const sub of await fs.list(hp(o.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
+  }
+}
 async function handleCircleDelete(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   if (a.demo) return json({ error: 'demo', message: 'The demo is wiped every night by itself.' }, 403);
@@ -1546,6 +1573,7 @@ async function handleCircleDelete(request, env) {
     if (!me.hid || !me.role) return json({ error: 'unauthorised', message: 'This sign-in is not in a care circle.' }, 403);
     const circle = await circleOf(fs, me.hid);
     if (!circle.house || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can delete the whole circle. You can leave it and delete your own sign-in instead.' }, 403);
+    { const refuse = runsOtherRefusal(await otherCircles(fs, who.uid, me.hid)); if (refuse) return refuse; }
     if (env.BRIDGE_KEY && await householdForKey(fs, env.BRIDGE_KEY) === me.hid) return json({ error: 'operator', message: "This is the operator's own circle, so it cannot be deleted from the app. Mark 1 Apps Ltd can do it on request." }, 403);
     hid = me.hid;
     await fs.set(markPath, { household: strVal(hid), startedAt: nowTs() });
@@ -1573,7 +1601,9 @@ async function handleCircleDelete(request, env) {
     deleted += names.length;
   }
   if (!done) return json({ ok: true, done: false, deleted });
-  await fs.deleteMany([fs.docName('households/' + hid), fs.docName('bridge/verify-' + who.uid), fs.docName(markPath)]);
+  /* v548: the sign-in goes, so it leaves any other circle it is in (it runs none: refused above) */
+  await leaveOtherCircles(fs, who.uid, await otherCircles(fs, who.uid, hid));
+  await fs.deleteMany([fs.docName('households/' + hid), fs.docName('bridge/verify-' + who.uid), fs.docName(markPath), fs.docName('users/' + who.uid)]);
   try { await deleteSignIn(sa, who.uid); }
   catch (e) { console.error('circle-delete: sign-in', e && e.message); return json({ ok: true, done: true, deleted, signIn: false }); }
   return json({ ok: true, done: true, deleted, signIn: true });
@@ -1588,24 +1618,16 @@ async function handleAccountDelete(request, env) {
   const body = await readJson(request);
   if (!body || body.confirm !== 'DELETE') return json({ error: 'bad-request', message: 'Type DELETE to confirm.' }, 400);
   const me = await memberOf(fs, who.uid);
+  const others = await otherCircles(fs, who.uid, me.hid);
+  { const refuse = runsOtherRefusal(others); if (refuse) return refuse; }
   if (me.hid && me.role) {
     const circle = await circleOf(fs, me.hid);
     if (circle.house && runsCircle(circle, who.uid, me)) return json({ error: 'runs-circle', message: 'You run this care circle. Hand it to someone else in Settings first, or delete the whole circle.' }, 409);
     await fs.remove(hp(me.hid, 'members/' + who.uid));
     for (const sub of await fs.list(hp(me.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === who.uid) await fs.remove(sub.path);
   }
-  /* v467: a sign-in in several circles leaves the others too (the circle in use was checked above; one it runs elsewhere is
-     left to its other members, who can hand it over or delete it) */
-  const urecDel = await fs.get('users/' + who.uid);
-  for (const hid of circleList(urecDel)) {
-    if (hid === me.hid) continue;
-    const c = await circleOf(fs, hid);
-    const mem = await fs.get(hp(hid, 'members/' + who.uid));
-    if (!mem) continue;
-    if (c.house && c.owner === who.uid) continue;
-    await fs.remove(hp(hid, 'members/' + who.uid));
-    for (const sub of await fs.list(hp(hid, 'pushSubs'))) if (f(sub.fields, 'uid') === who.uid) await fs.remove(sub.path);
-  }
+  /* v467: a sign-in in several circles leaves the others too; since v548 one that runs another circle is refused above */
+  await leaveOtherCircles(fs, who.uid, others);
   await fs.deleteMany([fs.docName('users/' + who.uid), fs.docName('bridge/verify-' + who.uid)]);
   try { await deleteSignIn(sa, who.uid); }
   catch (e) { console.error('account-delete: sign-in', e && e.message); return json({ ok: true, signIn: false }); }

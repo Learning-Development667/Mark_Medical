@@ -1218,7 +1218,7 @@ body.is-med-dragging { overflow: hidden; }
   .diary-day { break-inside: avoid; }
 }
 .check { display: flex; align-items: center; gap: var(--s-3); min-height: var(--tap); font-weight: 600; margin-bottom: var(--s-2); }
-.check input { width: 26px; height: 26px; accent-color: var(--teal); }
+.check input { width: 26px; height: 26px; flex: none; accent-color: var(--teal); }
 
 /* ---------- Toast ---------- */
 .toast {

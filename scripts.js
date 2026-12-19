@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '547';
+const APP_VERSION = '548';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -1360,6 +1360,7 @@ $('signup-form').addEventListener('submit', async (ev) => {
     else await bridgeCall('/household', { name, ...who, ...betaPayload('signup-beta', 'signup-heard') });
     state.pendingInvite = null; state.pendingBeta = null;
     state.setupPending = joining ? 'phone' : 'full';
+    if (!joining) markSetupWaiting();
     $('signup').hidden = true;
     $('signup-password').value = '';
     await enterApp(cred.user);
@@ -1401,6 +1402,7 @@ function showNoHousehold(user, message) {
   $('nohousehold-who').textContent = (user && user.email ? user.email + ' is signed in, but' : 'This sign-in is') + ' not in a care circle yet. Set up your own, or paste the invite code someone sent you.';
   if (!$('nohousehold-name').value) $('nohousehold-name').value = (user && user.displayName) || $('signup-name').value || '';
   $('nohousehold-code').value = state.pendingInvite || $('signup-code').value || '';
+  $('nohousehold-code').dispatchEvent(new Event('input')); // v548: the button and the agreement tick follow a code filled in for them
   if (!$('nohousehold-beta').value) $('nohousehold-beta').value = $('signup-beta').value || state.pendingBeta || '';
   if (!$('nohousehold-heard').value) $('nohousehold-heard').value = $('signup-heard').value || '';
   $('nohousehold-beta-field').hidden = true; $('nohousehold-heard-field').hidden = true; // v477, v478: no Beta code, no "who told you"
@@ -1421,6 +1423,7 @@ $('nohousehold-form').addEventListener('submit', async (ev) => {
     else await bridgeCall('/household', { name, ...who, ...betaPayload('nohousehold-beta', 'nohousehold-heard') });
     state.pendingInvite = null; state.pendingBeta = null;
     state.setupPending = code ? 'phone' : 'full';
+    if (!code) markSetupWaiting();
     $('nohousehold').hidden = true;
     await enterApp(auth.currentUser);
   } catch (e) { err.textContent = e.message; err.hidden = false; }
@@ -1469,7 +1472,7 @@ function sourcesPage() {
   const part = (title, lines, links) => [h('h3', { text: title }), ...lines.map((t) => h('p', { text: t })), h('ul', { class: 'source-list' }, ...links)];
   const c = (v) => fmtTemp(v);
   return [
-    h('p', { text: 'Daybook colours a reading amber or red, and adds a word such as raised or high, using a few fixed figures for adults. These are where they come from. They are general figures, not advice about you: if your healthcare team gives you their own, you can use theirs instead, and Daybook never tells anyone or says what a reading means.' }),
+    h('p', { text: 'Daybook colours a reading amber or red, and adds a word such as raised or high, using a few fixed figures for adults. These are where they come from. They are general figures, not advice about you: if your healthcare team has given you different figures, go by theirs. Daybook never tells anyone or says what a reading means.' }),
     ...part('Temperature', ['High: ' + c(G.temp.red) + ' or above. Raised: ' + c(G.temp.amber) + ' or above. Low: under ' + c(G.temp.low) + '.'],
       [src('NHS: High temperature (fever) in adults', 'https://www.nhs.uk/symptoms/fever-in-adults/'),
        src('UK Oncology Nursing Society (UKONS): Triage Tool, version 3', 'https://www.ukons.org/site/assets/files/1224/ukons_triage_tool_poster_a3_v3_final.pdf')]),
@@ -1730,7 +1733,7 @@ async function enterApp(user) {
         if (await saveProfilePatch({ packs })) { chosen = packs; state.profile = { ...(state.profile || {}), packs }; syncSettings(); }
       }
       setTimeout(() => openSetup(kind, { packs: chosen }), 700);
-    }
+    } else if (!state.readOnly && !state.viewer) setTimeout(resumeSetup, 3000);
   } else if (!state.demo) {
     stopData();
     state.user = null;
@@ -1958,6 +1961,7 @@ async function forgetThisPhonesReminders() {
 async function signOutAndForget(waitMs = 0) {
   await Promise.race([forgetThisPhonesReminders(), new Promise((r) => setTimeout(r, 4000))]);
   try { await signOut(auth); } catch (e) { /* the sign-in is already gone */ }
+  try { localStorage.removeItem(SETUP_KEY); } catch (e) { /* private window */ }
   forgetPhoneData();
   try { await terminate(mainDb); await clearIndexedDbPersistence(mainDb); } catch (e) { console.warn('Could not clear the offline copy', e); }
   setTimeout(() => location.reload(), waitMs);
@@ -2556,6 +2560,7 @@ function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
   window.daybookPreview = { state, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
+  state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
   const fixture = state.previewPack === 'ibd' ? buildIbdFixture() : state.previewPack === 'general' ? buildGeneralFixture() : buildDemoFixture();
   const seed = state.previewPack === 'ibd' ? IBD_MEDICINES : state.previewPack === 'general' ? GENERAL_MEDICINES : DEMO_MEDICINES;
@@ -3077,6 +3082,22 @@ function sameCallAt(calls, c, advice = false) {
 }
 function contactRolePh() { return packOn('cancer') ? 'e.g. Oncology nurse specialist' : packOn('ibd') ? 'e.g. IBD nurse specialist' : 'e.g. specialist nurse'; }
 function filledOnly(o) { return Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '')); }
+/* v548 (the set-up review): a new circle's set-up comes back on the next opening until What Daybook is for has been
+   saved, so closing it early (or the reload after Add a care circle) no longer leaves a circle on the cancer default.
+   One mark on this phone: 'new' until the circle is known, then its id; gone once its packs are saved. */
+const SETUP_KEY = 'daybookSetupWaiting';
+function markSetupWaiting() { try { localStorage.setItem(SETUP_KEY, 'new'); } catch (e) { /* private window */ } }
+function resumeSetup() {
+  let v = null;
+  try { v = localStorage.getItem(SETUP_KEY); } catch (e) { return; }
+  if (!v || !state.household || state.demo) return;
+  if (v === 'new') { v = state.household; try { localStorage.setItem(SETUP_KEY, v); } catch (e) { /* ignore */ } }
+  if (v !== state.household || !state.profileLoaded) return;
+  const pk = state.profile && state.profile.packs;
+  if (pk && typeof pk === 'object' && Object.values(pk).some(Boolean)) { try { localStorage.removeItem(SETUP_KEY); } catch (e) { /* ignore */ } return; }
+  if (state.readOnly || state.viewer || !$('sheet').hidden) return; // never over another sheet; the next opening asks again
+  openSetup('full');
+}
 function openSetup(kind, opts = {}) {
   const full = kind !== 'phone';
   const p = state.profile || {};
@@ -3243,7 +3264,7 @@ function openSetup(kind, opts = {}) {
     const list = active(); if (i >= list.length) { finish(); return; }
     const st = list[i], n = list.length;
     const wrap = h('div', { class: 'wiz-step' + (dir < 0 ? ' is-back' : '') });
-    const bar = h('div', { class: 'progress-bar' }, h('span', { style: `width:${Math.round((i + 1) / n * 100)}%` }));
+    const bar = h('div', { class: 'progress-bar' }, h('div', { style: `width:${Math.round((i + 1) / n * 100)}%` }));
     wrap.append(h('div', { class: 'wiz-progress' }, h('span', { text: `Step ${i + 1} of ${n}` }), bar));
     wrap.append(h('p', { class: 'wiz-q', text: st.title }));
     if (st.hint) wrap.append(h('p', { class: 'wiz-hint', text: st.hint }));
@@ -3758,7 +3779,7 @@ function demoCircle() {
     const patient = state.patientName || 'Sam';
     state.demoMembers = [
       { uid: 'demo-patient', name: patient, role: 'family', relation: 'patient' },
-      { uid: 'demo-carer', name: 'Alex', role: 'family', relation: 'carer' },
+      { uid: 'demo-carer', name: state.previewPack === 'general' ? 'Kim' : 'Alex', role: 'family', relation: 'carer' },
       { uid: 'demo-friend', name: 'Jamie', role: 'readonly', relation: '', see: SEE_KEYS.filter((k) => k !== 'wellbeing') }
     ];
     state.demoInvites = [];
@@ -4706,13 +4727,18 @@ function dueNow(now = new Date()) {
   const day = todayStr(), mins = now.getHours() * 60 + now.getMinutes(), out = [];
   activeScheduled(day).filter((m) => !m.hospital).forEach((m) => {
     const times = (Array.isArray(m.takenAt) && m.takenAt.length ? m.takenAt : Array.isArray(m.times) ? m.times : []).slice().sort();
-    const got = countMedOnDay(m.id, day);
+    /* v548 (the Parkinson's review): the bridge's rule, so Due now and the reminders agree. A time is done when a dose
+       was logged from an hour before it onwards; counting doses by their place in the day offered a dose already taken
+       when an earlier one had been skipped. */
+    const src = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
+    const taken = src.filter((e) => e.type === 'med' && e.medId === m.id && e.day === day)
+      .map((e) => { const d = e.at && typeof e.at.toDate === 'function' ? e.at.toDate() : e.at ? new Date(e.at) : null; return d && !isNaN(d) ? d.getHours() * 60 + d.getMinutes() : null; }).filter((x) => x != null);
     let due = null;
-    times.forEach((t, i) => {
+    times.forEach((t) => {
       const [hh, mm] = String(t).split(':').map(Number);
       const at = hh * 60 + mm;
       if (!(at <= mins && mins - at <= DUE_WINDOW_MIN)) return;
-      if (got < i + 1) due = t; // the dose for this time is not logged yet
+      if (!taken.some((x) => x >= at - 60)) due = t; // the dose for this time is not logged yet
     });
     if (due) out.push({ m, at: due });
   });
@@ -5175,6 +5201,9 @@ const WHATS_NEW = [
   { id: '2026-12-19', items: [
     { tag: 'fixed', text: 'Reading a medicine from a photo: anything typed before is no longer put back over what was read, Cancel now really stops it, and a figure the label did not give is marked Check this. Photograph one medicine at a time: a photo showing more than one asks again.' },
     { tag: 'fixed', text: 'Adding a medicine: a number that cannot be read, such as "two" or "4 a day", now stops the save and marks the box, and Other time no longer takes a time still to come.' },
+    { tag: 'fixed', text: 'Due now on Today no longer offers a dose you have already logged when an earlier one that day was skipped, and a quick second tap on Log now is not counted as a second dose.' },
+    { tag: 'fixed', text: 'In the evening check-in, a number for one of your own things that cannot be read, such as "about 6", now marks the box instead of being dropped.' },
+    { tag: 'fixed', text: 'A new care circle\'s set-up comes back next time if it was closed before saying what Daybook is for.' },
     { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' }
   ] },
   { id: '2026-12-18', items: [
@@ -13970,6 +13999,7 @@ function openCheckin(slot, initialDay) {
         };
         /* v483: a thing logged on its tile that day is shown as logged, not asked again (change it on the timeline) */
         const tiled = (t) => [...(state.recentEntries || []), ...(state.dayEntries || [])].filter((e, i, a) => e.type === 'track' && e.trackId === t.id && e.day === day && a.findIndex((x) => x.id === e.id) === i);
+        const numBoxes = [];
         const rows = ownTracks().map((t) => {
           const logged = tiled(t);
           if (logged.length) {
@@ -13978,7 +14008,9 @@ function openCheckin(slot, initialDay) {
           }
           if (t.kind === 'number') {
             const box = h('input', { class: 'input own-num', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': t.name + (t.unit ? ', in ' + t.unit : ''), value: cur[t.id] != null ? fmtQtyNumber(Number(cur[t.id])) : '', placeholder: 'Skip' });
-            box.addEventListener('input', () => { const n = parseFloat(String(box.value).replace(',', '.')); cur[t.id] = box.value.trim() === '' || isNaN(n) ? null : n; });
+            /* v548: read like every number box (readNum); a value it cannot read stops Next and marks the box */
+            box.addEventListener('input', () => { cur[t.id] = readNum(box).value; });
+            numBoxes.push([box, t]);
             return h('div', { class: 'taps-row' }, h('p', { class: 'taps-label', text: t.name }), h('div', { class: 'own-numrow' }, box, t.unit ? h('span', { class: 'unit', text: t.unit }) : null));
           }
           /* v485 (Mark: "always sliding scale", never a row of number buttons) */
@@ -13986,6 +14018,10 @@ function openCheckin(slot, initialDay) {
           return h('div', { class: 'taps-row' }, h('p', { class: 'taps-label', text: t.name + '?' }), chipRow(t.name, [[true, 'Yes'], [false, 'No']], t.id));
         });
         wrap.append(h('p', { class: 'wiz-hint', text: 'The things you chose to track. An untouched slider is skipped; tap Yes or No again to clear it.' }), ...rows);
+        wrap._answer = () => {
+          for (const [box, t] of numBoxes) { const r = readNum(box); if (!r.empty && r.value == null) { missing(box, 'Type ' + t.name + ' as a number, such as 6' + (t.unit ? ' (in ' + t.unit + ')' : '') + '.', CHECK); return false; } }
+          return true;
+        };
         getVal = () => {
           const out = {};
           ownTracks().forEach((t) => { if (cur[t.id] != null && !tiled(t).length) out[t.id] = { name: t.name, kind: t.kind, unit: t.unit || '', v: cur[t.id] }; });
@@ -15222,7 +15258,9 @@ const PURPOSE_CLASSES = [
 ];
 function medClass(m) {
   const name = String((m && m.name) || '');
-  for (const [label, re] of MED_CLASSES) if (re.test(name)) return label;
+  /* v548: the Crohn's label only in a circle with the Crohn's pack on (adalimumab, azathioprine and the like are also
+     for arthritis and more); otherwise the person's own words decide */
+  for (const [label, re] of MED_CLASSES) if (re.test(name) && (label !== "Crohn's or colitis" || packOn('ibd'))) return label;
   if (PAIN_MED_RE.test(name)) return 'Pain relief'; // defined further down the file, so read here, not in the table
   const purpose = String((m && m.purpose) || '');
   for (const [label, re] of PURPOSE_CLASSES) if (re.test(purpose)) return label;
@@ -17103,7 +17141,13 @@ function useChips(m, initial) {
   draw();
   return { el: h('div', { class: 'field' }, h('span', { class: 'fieldlabel', text: 'What was it for?' }), row), value, onChange: (fn) => { changed = fn; } };
 }
+/* v548 (the Parkinson's review): a second tap within a few seconds, a tremor or a slow phone, is not a second dose */
+const logNowAt = {};
 async function logMed(m, at, note, doseText, forUse) {
+  if (!at && forUse === undefined && !doseText) {
+    if (Date.now() - (logNowAt[m.id] || 0) < 5000) return;
+    logNowAt[m.id] = Date.now();
+  }
   if (forUse === undefined && isDualUse(m)) { forUse = await askUseFor(m); if (!forUse) return; }
   let waterGiven = null;
   if (!doseText && takenInWater(m)) { const r = await askWaterDose(m); if (!r) return; doseText = r.dose; waterGiven = r.ml; }
@@ -17502,7 +17546,7 @@ function openSetUpCircle() {
     if (!theirs.check()) return;
     try {
       await bridgeCall('/household', { name: state.name, relation: 'carer', forName, consent: theirs.value(), another: true, ...(usOffered() ? { country: where.value() } : {}) });
-      closeSheet({ force: true }); toast(forName + '\'s care circle is set up. Switching to it now.'); setTimeout(() => location.reload(), 700);
+      markSetupWaiting(); closeSheet({ force: true }); toast(forName + '\'s care circle is set up. Switching to it now.'); setTimeout(() => location.reload(), 700);
     } catch (e) { toast(e.message || 'Could not set it up'); }
   }));
   openSheet('Set one up for someone you look after', h('div', null, field('Their first name (the circle is theirs)', forIn), where.el, theirs.el, go));

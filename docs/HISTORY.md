@@ -6,6 +6,19 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v548: fixes from the set-up and long-term condition reviews (19 December 2026)
+- **Due now** (`dueNow`) uses the bridge's rule: a time is done once a dose was logged from an hour before it onwards (the bridge's `LOGGED_BEFORE_MIN`). Counting doses by their place in the day offered the 10:00 dose again at 10:20 when 07:00 had been skipped and 10:00 logged. Still open for Mark: a late dose (07:00 taken at 09:10) also counts for 10:00 in both, by design (a missed reminder is safer than a double dose), noted in the review doc.
+- **Log now** (`logMed`, `logNowAt`): a second immediate log of the same medicine within 5 seconds is ignored (a tremor or a slow phone).
+- **Own things in the evening check-in**: a number box is read with `readNum()`; one it cannot read stops Next and marks the box Check this (`wrap._answer`). It used `parseFloat` and dropped "about 6".
+- **Medicine labels** (`medClass`): the Crohn's or colitis label from a medicine's name (adalimumab, azathioprine and so on) only when the Crohn's pack is on; otherwise the person's own words decide (rheumatoid arthritis).
+- **The set-up comes back** (`resumeSetup`, `markSetupWaiting`, `SETUP_KEY` in localStorage): a circle made on this phone (sign-up, the no-circle screen, Add a care circle) opens its set-up on later openings until What Daybook is for is saved; cleared on sign out. Before, closing it early left the cancer default for good, and Add a care circle's reload skipped it.
+- **Invite code filled in for you** on the no-circle screen: the input event is fired, so the button says Join with this invite and the patient's agreement tick hides.
+- **Set-up progress bar** fills (a `div`, as the CSS expects, not a `span`).
+- **Tick boxes** keep their size when the label wraps (`.check input { flex: none }`).
+- **Previews**: Jo's and Robin's show their own care circle (`state.patientName` per pack), and Robin's carer is Kim.
+- **Where our figures come from**: no longer says a circle can use its team's own figures (the Your limits page is not built yet); says to go by the team's figures.
+- **Bridge, deleting**: `/account-delete` and `/circle-delete` refuse when the sign-in also runs another circle, naming it (`otherCircles`, `runsOtherRefusal`, 409 `runs-other-circle`), so no circle is left with nobody to run or delete it. `/circle-delete` now also leaves the other circles the sign-in is a member of and deletes its `users/{uid}` record (`leaveOtherCircles`).
+
 ### v547: fixes from the app security review (19 December 2026)
 - Deleting a question now deletes its own voice recordings and their parts too (`questionCard`, `loadRecordings` then `deleteRecording` for those whose `questionId` is the question; an appointment recording that marks answers to several questions stays).
 - Privacy, Reminders: the line said every reminder is encrypted so the push service cannot read it. True for a browser's Web Push, not for the iPhone and Android apps, which go through Firebase Cloud Messaging (and Apple's push service on an iPhone). Reworded; dated 19 December 2026 and copied to the website's privacy.html.
