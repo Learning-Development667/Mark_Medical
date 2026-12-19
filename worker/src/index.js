@@ -90,6 +90,7 @@ export default {
       }
       return withCors(request, json({ error: 'Not found' }, 404));
     } catch (e) {
+      if (e && e.circleMismatch) return withCors(request, json({ error: 'other-circle', message: 'This sign-in was switched to another care circle on another device. Close Daybook and open it again, then try once more.' }, 409));
       console.error('bridge', e && e.message);
       /* (v291) the detail stays in the log: it can name household ids and Google's own error text */
       return withCors(request, json({ error: 'server', message: 'Daybook\'s bridge hit a problem. Try again in a minute.' }, 500));
@@ -1084,6 +1085,10 @@ async function whoIs(request, env) {
   catch (e) { return { error: json({ error: 'unauthorised', message: 'Could not check who you are. Sign out and in again.' }, 401) }; }
   const demo = !!env.DEMO_PROJECT_ID && who.project === env.DEMO_PROJECT_ID && who.project !== sa.project_id;
   const fs = await firestore(env);
+  /* v548 (the roles review): the app names the circle on its screen; when another device has switched this sign-in to a
+     different circle since, memberOf() refuses rather than act (invite, remove, delete) on a circle nobody is looking at */
+  const onScreen = request.headers.get('X-Daybook-Circle') || '';
+  fs.onScreen = /^[A-Za-z0-9_-]{6,40}$/.test(onScreen) ? onScreen : null;
   return { who, demo, fs, sa };
 }
 async function readJson(request) { try { return await request.json(); } catch (e) { return null; } }
@@ -1133,6 +1138,7 @@ async function memberOf(fs, uid) {
   const rec = await fs.get('users/' + uid);
   const hid = rec && f(rec.fields, 'household');
   if (!hid) return { hid: null };
+  if (fs.onScreen && fs.onScreen !== hid) { const err = new Error('circle switched'); err.circleMismatch = true; throw err; }
   const mem = await fs.get(hp(hid, 'members/' + uid));
   return { hid, role: mem ? f(mem.fields, 'role') : null, name: mem ? f(mem.fields, 'name') : null, relation: mem ? (f(mem.fields, 'relation') || '') : '', sendReports: mem ? f(mem.fields, 'sendReports') !== false : false };
 }
@@ -1869,6 +1875,7 @@ async function handleCreateHousehold(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   if (a.demo) return json({ error: 'demo', message: 'The demo has one shared household.' }, 403);
   const { who, fs } = a;
+  fs.onScreen = null; // v548: switching, joining or making a circle is not about the circle on screen
   const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
   const name = clean(body.name, 40);
   if (!name) return json({ error: 'bad-request', message: 'A first name is needed.' }, 400);
@@ -2091,6 +2098,7 @@ async function handleJoin(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   if (a.demo) return json({ error: 'demo', message: 'Invites are not available in the demo.' }, 403);
   const { who, fs } = a;
+  fs.onScreen = null; // v548: switching, joining or making a circle is not about the circle on screen
   const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
   const code = clean(body.code, 40);
   const current = await memberOf(fs, who.uid);
@@ -2130,6 +2138,7 @@ async function handleCircles(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   if (a.demo) return json({ error: 'demo', message: 'Not available in the demo.' }, 403);
   const { who, fs } = a;
+  fs.onScreen = null; // v548: switching, joining or making a circle is not about the circle on screen
   const body = (await readJson(request)) || {};
   const rec = await fs.get('users/' + who.uid);
   const list = circleList(rec);
@@ -2619,7 +2628,7 @@ function withCors(request, res) {
   const origin = request.headers.get('Origin');
   if (origin && ALLOWED_ORIGINS.includes(origin)) {
     res.headers.set('Access-Control-Allow-Origin', origin);
-    res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Care-Log-Key');
+    res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Care-Log-Key, X-Daybook-Circle');
     res.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   }
   return res;

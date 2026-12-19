@@ -6,6 +6,10 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v549: the bridge acts only on the circle on screen (19 December 2026)
+- From the roles review (M7): every circle action in the bridge works on `users/{uid}.household`, the circle last switched to on any device. Switching to another circle on an iPad, then inviting someone (or deleting) from a phone still open on the first circle, would have acted on the other one. `whoIs()` now reads an `X-Daybook-Circle` header (the circle the app is showing) into `fs.onScreen`; `memberOf()` throws when it differs, and the handler answers 409 `other-circle` ("switched to another care circle on another device. Close Daybook and open it again"). `/circles`, `/household` and `/join` clear it (they are not about the circle on screen). No header (an older app) means no check. CORS allows the header. The app starts sending it in the next version, once this bridge is deployed.
+- Sheets opened on the sign-in, sign-up and no-circle screens make those screens inert too (the set-up review's M9: Tab left the sheet).
+
 ### v548: fixes from the set-up and long-term condition reviews (19 December 2026)
 - **Due now** (`dueNow`) uses the bridge's rule: a time is done once a dose was logged from an hour before it onwards (the bridge's `LOGGED_BEFORE_MIN`). Counting doses by their place in the day offered the 10:00 dose again at 10:20 when 07:00 had been skipped and 10:00 logged. Still open for Mark: a late dose (07:00 taken at 09:10) also counts for 10:00 in both, by design (a missed reminder is safer than a double dose), noted in the review doc.
 - **Log now** (`logMed`, `logNowAt`): a second immediate log of the same medicine within 5 seconds is ignored (a tremor or a slow phone).

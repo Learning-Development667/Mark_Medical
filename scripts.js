@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '548';
+const APP_VERSION = '549';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -471,7 +471,7 @@ function openSheet(title, body, onClose) {
      Mark on an iPad: the check-in opened half way down at the rough morning's note box, with the keyboard up). Only a
      computer with a mouse or trackpad and a real keyboard starts in the first field. */
   state.sheetOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
-  for (const el of document.querySelectorAll('.skip-link, .topbar, #main, #tabs')) el.inert = true;
+  for (const el of document.querySelectorAll('.skip-link, .topbar, #main, #tabs, #signin, #signup, #nohousehold')) el.inert = true; // v548: the sign-in screens too
   const first = b.querySelector('input:not([type=hidden]), textarea');
   if (first && first.type !== 'file' && !body.dataset.focusTitle && window.matchMedia('(min-width: 700px) and (hover: hover) and (pointer: fine)').matches) first.focus({ preventScroll: true });
   else $('sheet-title').focus({ preventScroll: true });
@@ -492,7 +492,7 @@ function closeSheet(opts) {
   $('sheet').hidden = true;
   $('sheet-body').replaceChildren();
   document.body.style.overflow = '';
-  for (const el of document.querySelectorAll('.skip-link, .topbar, #main, #tabs')) el.inert = false;
+  for (const el of document.querySelectorAll('.skip-link, .topbar, #main, #tabs, #signin, #signup, #nohousehold')) el.inert = false;
   const back = state.sheetOpener; state.sheetOpener = null;
   if (back && document.contains(back) && typeof back.focus === 'function') back.focus({ preventScroll: true });
 }
