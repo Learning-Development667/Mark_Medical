@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '549';
+const APP_VERSION = '550';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -17386,7 +17386,7 @@ async function bridgeCall(path, payload, fallbackMessage, opts = {}) {
   const idToken = await user.getIdToken();
   const raw = typeof opts.raw === 'string';
   let r;
-  try { r = await fetch(BRIDGE.url.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': raw ? 'text/plain;charset=UTF-8' : 'application/json', Authorization: 'Bearer ' + idToken }, body: raw ? JSON.stringify(payload || {}) + '\n' + opts.raw : JSON.stringify(payload || {}) }); }
+  try { r = await fetch(BRIDGE.url.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': raw ? 'text/plain;charset=UTF-8' : 'application/json', Authorization: 'Bearer ' + idToken, ...(state.household && !state.demo ? { 'X-Daybook-Circle': state.household } : {}) }, body: raw ? JSON.stringify(payload || {}) + '\n' + opts.raw : JSON.stringify(payload || {}) }); }
   catch (e) { throw new Error(opts.offline || 'No connection to Daybook. Check the signal and try again.'); }
   let data = null;
   try { data = await r.json(); } catch (e) { data = null; }
