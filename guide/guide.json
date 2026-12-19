@@ -590,7 +590,7 @@
      "caption": "The week ends on Sunday unless you change it under Report details, at the top of Reports. With treatment on the calendar, one tap makes it end on your treatment day.",
      "tap": {
       "x": 0.5,
-      "y": 0.715
+      "y": 0.714
      }
     }
    ]
@@ -770,7 +770,7 @@
      "caption": "The Treatment tab: your flare plan, flare days shaded on the calendar, injections or infusions with the next one due, and any steroid course.",
      "tap": {
       "x": 0.5,
-      "y": 0.284
+      "y": 0.274
      }
     },
     {
