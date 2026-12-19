@@ -6,6 +6,13 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v551: fixes from the Crohn's and colitis review (19 December 2026)
+- **No usual number set**: Notes for the team gave the bowel count under "Within the app's limits" and the Crohn's report's Bowels a day tile was green, even at 10 watery a day. With no usual, the count is now a plain fact (`push('teal', 'Bowels', ...)` in `summaryRows`) and the tile has no colour.
+- **6 or more stools with blood** (Truelove and Witts, patient side): counted every stool on a day when any had blood. Now counts the stools that each had blood, in `summaryRows` and the Crohn's report (`twDays`).
+- **Up in the night** in the morning check-in (`nightBowelsBefore`): counted the whole of the day before, so the night before last too. Now the evening before (from noon) and before noon today, as its comment said.
+- The Crohn's report's PDF is called "Daybook Crohns and colitis {date}.pdf". The Edit buttons in Manage medicines and on My meals name what they edit for screen readers.
+- Still open (in the private review doc): a long flare plan running off page 1, the squashed Drinks chart on the Food diary, injections set up only as a medicine missing from the Crohn's report, the IBD levels missing from Where our figures come from.
+
 ### v550: the app names the circle on screen to the bridge (19 December 2026)
 - `bridgeCall()` sends `X-Daybook-Circle: state.household` (not in a preview), now that v549's bridge is deployed and allows the header. See v549.
 

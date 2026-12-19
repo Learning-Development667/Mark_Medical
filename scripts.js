@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '550';
+const APP_VERSION = '551';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5203,6 +5203,7 @@ const WHATS_NEW = [
     { tag: 'fixed', text: 'Adding a medicine: a number that cannot be read, such as "two" or "4 a day", now stops the save and marks the box, and Other time no longer takes a time still to come.' },
     { tag: 'fixed', text: 'Due now on Today no longer offers a dose you have already logged when an earlier one that day was skipped, and a quick second tap on Log now is not counted as a second dose.' },
     { tag: 'fixed', text: 'In the evening check-in, a number for one of your own things that cannot be read, such as "about 6", now marks the box instead of being dropped.' },
+    { tag: 'fixed', text: 'Crohn\'s and colitis: with no usual number a day set, the reports give the count as a plain fact instead of calling it within limits, and "6 or more stools with blood" now counts only the stools that had blood.' },
     { tag: 'fixed', text: 'A new care circle\'s set-up comes back next time if it was closed before saying what Daybook is for.' },
     { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' }
   ] },
@@ -8752,7 +8753,7 @@ function openManageMeals() {
   const list = h('div', { class: 'medlist' });
   sortedMeals().filter((m) => !m.recipe).forEach((m) => list.append(h('div', { class: 'medrow' },
     h('span', { class: 'medrow-name' }, m.name, m.parts ? h('small', { class: 'medrow-sub', text: m.parts }) : null),
-    h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: () => openEditMeal(m) }, 'Edit')
+    h('button', { class: 'btn btn-secondary btn-small', type: 'button', 'aria-label': 'Edit ' + (m.name || 'this'), onclick: () => openEditMeal(m) }, 'Edit')
   )));
   if (!state.meals.some((m) => !m.recipe)) list.append(h('p', { class: 'empty', 'data-art': 'meal', text: 'No saved meals yet. Meals you log are remembered and appear here.' }));
   const body = h('div', null,
@@ -12751,7 +12752,10 @@ function summaryRows(entries, from, to) {
     const noneDays = new Set(bowels.filter((e) => e.none).map((e) => e.day).filter((d) => !real.some((r) => r.day === d)));
     let run = 0, longest = 0, runEnd = null;
     for (let d = from; d <= to; d = addDays(d, 1)) { if (noneDays.has(d)) { run++; if (run > longest) { longest = run; runEnd = d; } } else run = 0; }
-    const twDays = stoma ? [] : logged.filter((d) => perDay[d] >= 6 && bloodBy[d]);
+    /* v548 (the Crohn's review): six or more stools that each had blood, not six stools with blood in any one of them */
+    const bloodyPerDay = {};
+    real.forEach((e) => { if (bloodGradeOf(e)) bloodyPerDay[e.day] = (bloodyPerDay[e.day] || 0) + 1; });
+    const twDays = stoma ? [] : logged.filter((d) => (bloodyPerDay[d] || 0) >= 6);
     const signs = (d) => {
       const t = Math.max(0, ...(byDay[d] || []).filter((e) => e.type === 'temp').map((e) => Number(e.value) || 0));
       const p = Math.max(0, ...(byDay[d] || []).filter((e) => e.type === 'vitals').map((e) => Number(e.heartRate) || 0));
@@ -12778,7 +12782,9 @@ function summaryRows(entries, from, to) {
       : above || bloodDays.length || rushDays.length || accidents || nightDays.length || wateryDays.length >= 2 || longest >= 2 ? 'amber' : 'green';
     const colourTxt = stoolColourCounts(real); // a fact only, never part of the level
     if (colourTxt) { parts.push(colourTxt); shortParts.push(colourTxt); }
-    if (level === 'green') fine.push(`bowels (${logged.length ? 'about ' + one(avg(logged.map((d) => perDay[d]))) + ' a day' : 'none logged'}${usual ? ', usual ' + usual : ''}${colourTxt ? ', ' + colourTxt : ''})`);
+    /* v548 (the Crohn's review): with no usual number set there is nothing to compare a count with, so it is a plain fact, never "within limits" */
+    if (level === 'green' && !usual && logged.length) push('teal', 'Bowels', 'Bowels: ' + parts.join('; ') + '.', null, 'Bowels: ' + shortParts.join(', '));
+    else if (level === 'green') fine.push(`bowels (${logged.length ? 'about ' + one(avg(logged.map((d) => perDay[d]))) + ' a day' : 'none logged'}${usual ? ', usual ' + usual : ''}${colourTxt ? ', ' + colourTxt : ''})`);
     else push(level, 'Bowels', 'Bowels: ' + parts.join('; ') + '.', null, 'Bowels: ' + shortParts.join(', '));
   } else if (bowels.length) {
     const real = bowels.filter((e) => !e.none);
@@ -13811,7 +13817,7 @@ function nightBowelsBefore(day) {
     if (e.type !== 'bowel' || e.none || !e.night || seen.has(e.id)) return false;
     seen.add(e.id);
     const d = entryDate(e);
-    return e.day === prev || (e.day === day && d && d.getHours() < 12);
+    return (e.day === prev && d && d.getHours() >= 12) || (e.day === day && d && d.getHours() < 12); // v548: the evening before only, not the night before that
   }).length;
 }
 function openCheckin(slot, initialDay) {
@@ -16177,7 +16183,7 @@ async function renderIbdReport() {
   if (!loaded) return;
   const entries = loaded.filter((e) => e.day <= to);
   const qs = sortQuestions(questionsAll.filter((q) => !q.answered && isGastroQ(q)));
-  state.ibdPdf = { from, to, entries, results, questions: qs.map((q) => ({ id: q.id, team: 'gastro', teamLabel: 'Gastro', text: q.note, who: q.addedBy || 'unknown', day: q.day })), filename: `Daybook crohns colitis ${to}.pdf`, title: "Crohn's and colitis" };
+  state.ibdPdf = { from, to, entries, results, questions: qs.map((q) => ({ id: q.id, team: 'gastro', teamLabel: 'Gastro', text: q.note, who: q.addedBy || 'unknown', day: q.day })), filename: `Daybook Crohns and colitis ${to}.pdf`, title: "Crohn's and colitis" };
   loadPatientName();
   $('ibd-questions-section').hidden = !qs.length;
   $('ibd-questions').replaceChildren(...state.ibdPdf.questions.map((q) => questionCard(q, renderIbdReport)));
@@ -16224,7 +16230,7 @@ function buildIbdReport(n) {
   const mean = counts.length ? avg(counts) : null;
   const most = counts.length ? Math.max(...counts) : 0, mostDay = logged.find((d) => byDay[d].length === most);
   const above = usual && most >= usual + 3;
-  const twDays = stoma ? [] : logged.filter((d) => byDay[d].length >= 6 && bloodOf(d));
+  const twDays = stoma ? [] : logged.filter((d) => byDay[d].filter((e) => bloodGradeOf(e) > 0).length >= 6); // v548: six stools that each had blood
   const bloodWord = (g) => ['none', 'streaks', 'mixed in', 'mostly blood'][g] || '';
   /* flare days and calls */
   const flareDays = days.filter(isFlareDay);
@@ -16263,7 +16269,7 @@ function buildIbdReport(n) {
   /* Bowels a day is an average coloured by the average (v275); blood, urgency and flare days are counts and stay counts (v276, Mark) */
   const tiles = [
     /* v384 (review): logged on under half the days, the average says so and is not coloured green */
-    logged.length ? { k: what + ' a day', v: one(mean), unit: usual ? 'average, usual ' + usual : 'average', tone: usual && mean >= usual + 3 ? 'amber' : logged.length * 2 < days.length ? '' : 'green', n: logged.length * 2 < days.length ? `Logged on ${logged.length} of ${days.length} days; the average is of those.` : `Average of the ${plural(logged.length, 'day')} logged.` }
+    logged.length ? { k: what + ' a day', v: one(mean), unit: usual ? 'average, usual ' + usual : 'average', tone: usual && mean >= usual + 3 ? 'amber' : !usual || logged.length * 2 < days.length ? '' : 'green', n: logged.length * 2 < days.length ? `Logged on ${logged.length} of ${days.length} days; the average is of those.` : `Average of the ${plural(logged.length, 'day')} logged.` }
       : { k: what + ' a day', v: 'None', unit: '', tone: '', n: 'No bowel movements logged in this period.' },
     logged.length ? { k: 'Blood', v: String(bloodDays.length), unit: 'of ' + plural(logged.length, 'day'), tone: worstBlood >= 3 || blackDays.length ? 'red' : bloodDays.length ? 'amber' : 'green',
       n: bloodDays.length ? `Worst ${bloodWord(worstBlood)}, on ${bloodDays.slice(0, 3).map(rDay).join(', ')}${bloodDays.length > 3 ? ' and ' + (bloodDays.length - 3) + ' more' : ''}.${blackDays.length ? ' Black or tarry on ' + plural(blackDays.length, 'day') + '.' : ''}` : 'No blood logged.' + (twDays.length ? '' : '') }
@@ -18025,7 +18031,7 @@ function openManageMeds() {
       return h('div', { class: 'medrow' + (m.active === false ? ' is-inactive' : ''), 'data-med': m.id },
         h('span', { class: 'medrow-name' }, h('span', { class: 'medrow-title', text: m.name }), h('small', { class: 'medrow-sub medrow-class', text: cls || 'Other' })),
         h('span', { class: 'pill ' + (medStatus(m).text === 'Course complete' ? 'pill-green' : m.active === false ? 'pill-muted' : m.kind === 'prn' ? 'pill-amber' : 'pill-teal'), text: medStatus(m).text === 'Course complete' ? 'Course complete' : m.active === false ? 'Stopped' : m.kind === 'prn' ? 'When needed' : 'Scheduled' }),
-        h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: () => openEditMed(m) }, 'Edit'));
+        h('button', { class: 'btn btn-secondary btn-small', type: 'button', 'aria-label': 'Edit ' + m.name, onclick: () => openEditMed(m) }, 'Edit'));
     }));
   };
   sortSel.addEventListener('change', () => { try { localStorage.setItem('daybook.meds.sort', sortSel.value); } catch (e) { /* this time only */ } draw(); });
