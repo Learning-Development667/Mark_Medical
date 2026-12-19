@@ -6,6 +6,13 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v552: fixes from the cancer and accessibility reviews (19 December 2026)
+- **Food diary, 7 days**: the Drinks chart on page 1 was squeezed to a sliver when the week was full. `shrinkFood` now first moves it (`F.drinksLater`) into page 2's chart grid as an ordinary card; 14 and 30 days keep it on page 1 (`.drinkscard` min-height 52mm).
+- **Words**: the prescription line says "lasts" for a count in days; "Mostly type" only when one type is more than half; calendar hints say "No side effects logged for this day"; the Pain sheet's toasts say Pain saved or updated.
+- **Delete this entry** asks first (`confirmSheet`), since it is gone for the whole circle. **Collected** is hidden for an as-needed medicine (no count to run down).
+- **Accessibility review**: `#timeline` lost `aria-live` (it read the whole timeline at every change); chosen buttons carry `aria-pressed` everywhere (`presets()`, the per portion and per 100 g pair, portion sizes, the check-in's day, the quick numbers, every report range, the static range buttons in `index.html`); a sheet opened from a sheet keeps the first opener, so closing returns focus to the page (`openSheet`, `alreadyOpen`); each check-in step focuses its question (`.wiz-q`, as set-up does); an untouched slider reads "Not answered yet" (`sliderBlock`, `sayUnset`); `offerDraft` waits while a sheet is open; report text uses ink shades (`--teal-ink`, `--red-ink`, `--green-ink`), never the fills.
+- The rest of the reviews' findings, and the decisions they need, are kept privately for the next review; nothing about them goes in this public repository.
+
 ### v551: fixes from the Crohn's and colitis review (19 December 2026)
 - **No usual number set**: Notes for the team gave the bowel count under "Within the app's limits" and the Crohn's report's Bowels a day tile was green, even at 10 watery a day. With no usual, the count is now a plain fact (`push('teal', 'Bowels', ...)` in `summaryRows`) and the tile has no colour.
 - **6 or more stools with blood** (Truelove and Witts, patient side): counted every stool on a day when any had blood. Now counts the stools that each had blood, in `summaryRows` and the Crohn's report (`twDays`).

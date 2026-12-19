@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '551';
+const APP_VERSION = '552';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -458,6 +458,7 @@ function openSheet(title, body, onClose) {
   state.sheetSeq = (state.sheetSeq || 0) + 1;
   $('sheet-title').textContent = title;
   const b = $('sheet-body');
+  const alreadyOpen = !$('sheet').hidden;
   b.replaceChildren(body);
   $('sheet').hidden = false;
   document.body.style.overflow = 'hidden';
@@ -470,7 +471,9 @@ function openSheet(title, body, onClose) {
      title rather than the first field, so the keyboard does not pop up uninvited and the sheet opens at its top (v538,
      Mark on an iPad: the check-in opened half way down at the rough morning's note box, with the keyboard up). Only a
      computer with a mouse or trackpad and a real keyboard starts in the first field. */
-  state.sheetOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  /* v552 (the accessibility review): one sheet opening from another (Edit inside a list, a confirm) keeps the first opener,
+     so closing goes back to the button on the page rather than to an element of a sheet that has gone. */
+  if (!(alreadyOpen && state.sheetOpener && document.contains(state.sheetOpener))) state.sheetOpener = document.activeElement && document.activeElement !== document.body && !$('sheet').contains(document.activeElement) ? document.activeElement : null;
   for (const el of document.querySelectorAll('.skip-link, .topbar, #main, #tabs, #signin, #signup, #nohousehold')) el.inert = true; // v548: the sign-in screens too
   const first = b.querySelector('input:not([type=hidden]), textarea');
   if (first && first.type !== 'file' && !body.dataset.focusTitle && window.matchMedia('(min-width: 700px) and (hover: hover) and (pointer: fine)').matches) first.focus({ preventScroll: true });
@@ -816,6 +819,8 @@ function offerDraft(tries = 0) {
      Today says "Unfinished, kept as you left it" for as long as it is kept. Other kept words are offered once per save, as before. */
   const d = list.find((x) => /^checkin:/.test(x.reopen) ? (!offeredEver(x.reopen) && Date.now() - x.at < CHECKIN_OFFER_MS) : !offeredBefore(x.reopen, x.at));
   if (!d) return;
+  /* v552 (the accessibility review): not while a sheet is open (the check-in itself, often): the offer waits until it closes */
+  if (!$('sheet').hidden) { if (tries < 80) setTimeout(() => offerDraft(tries + 1), 4000); return; }
   markOffered(d.reopen, d.at);
   const what = d.reopen === 'note' ? 'note' : d.reopen === 'question' ? 'question for the team' : d.reopen === 'vitals' ? 'vitals' : /^checkin:/.test(d.reopen) ? (d.title || 'check-in').toLowerCase() : 'words';
   const were = d.reopen === 'vitals' ? 'were' : 'was';
@@ -4988,6 +4993,7 @@ function entryOptions(e) {
     } }, e.answered ? 'Reopen this question' : 'Mark as answered') : null,
     e.type === 'checkin' && !ownsCheckin(e) ? null : h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
       closeSheet();
+      if (!await confirmSheet('Delete this entry?', 'It is deleted for everyone in the care circle and cannot be brought back.', 'Delete it', true)) return; // v552: no Undo here, so it asks first
       await deleteEntry(e.id);
       toast('Entry deleted');
       if (!$('view-food').hidden) renderFoodDiary();
@@ -5199,6 +5205,10 @@ const WHATS_NEW = [
   /* tag (v411, Mark): new, improved or fixed, shown as a label and grouped in that order; the newest batch is also the
      release notes for TestFlight and Google Play (tools/release_notes.mjs) */
   { id: '2026-12-19', items: [
+    { tag: 'improved', text: 'Delete this entry now asks first, since it is deleted for everyone in the care circle.' },
+    { tag: 'improved', text: 'For anyone using VoiceOver or TalkBack: each check-in question is read out as you move on, chosen answers say they are chosen, and a slider not yet moved says Not answered yet.' },
+    { tag: 'fixed', text: 'Food diary report for a week: the drinks chart now sits on page 2 with the other charts, at a size you can read.' },
+    { tag: 'fixed', text: 'Coloured words on the reports are a shade darker, so they are easier to read when printed.' },
     { tag: 'fixed', text: 'Reading a medicine from a photo: anything typed before is no longer put back over what was read, Cancel now really stops it, and a figure the label did not give is marked Check this. Photograph one medicine at a time: a photo showing more than one asks again.' },
     { tag: 'fixed', text: 'Adding a medicine: a number that cannot be read, such as "two" or "4 a day", now stops the save and marks the box, and Other time no longer takes a time still to come.' },
     { tag: 'fixed', text: 'Due now on Today no longer offers a dose you have already logged when an earlier one that day was skipped, and a quick second tap on Log now is not counted as a second dose.' },
@@ -6463,7 +6473,7 @@ function openAdd(type, editEntry, preset) {
         h('button', { class: 'preset', type: 'button', text: 'Per portion' }),
         h('button', { class: 'preset', type: 'button', text: 'Per 100 g' })
       ];
-      const markPer = () => { perBtns[0].classList.toggle('is-active', ov.per !== '100g'); perBtns[1].classList.toggle('is-active', ov.per === '100g'); grams.parentElement.hidden = ov.per !== '100g'; };
+      const markPer = () => { perBtns[0].classList.toggle('is-active', ov.per !== '100g'); perBtns[1].classList.toggle('is-active', ov.per === '100g'); perBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.classList.contains('is-active')))); grams.parentElement.hidden = ov.per !== '100g'; };
       perBtns[0].addEventListener('click', () => { ov.per = 'portion'; markPer(); refreshTotals(); });
       perBtns[1].addEventListener('click', () => { ov.per = '100g'; markPer(); refreshTotals(); });
       const grams = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', placeholder: '0', value: ov.grams != null ? String(ov.grams) : '' });
@@ -6545,7 +6555,7 @@ function openAdd(type, editEntry, preset) {
       } else if (known && macroOn) {
         row.append(
           h('div', { class: 'presets' }, ...['S', 'M', 'L'].map((size) => h('button', {
-            class: 'preset' + (portion.size === size ? ' is-active' : ''), type: 'button',
+            class: 'preset' + (portion.size === size ? ' is-active' : ''), type: 'button', 'aria-pressed': String(portion.size === size),
             onclick: () => { portion.size = size; rebuild(); }
           }, `${PORTION_SIZE_NAME[size]} ${portionGrams(c.food, size, scale)} g`))),
           h('p', { class: 'hint', text: group.label + (scale < 1 ? `, scaled for "${amount.value.toLowerCase()}"` : '') })
@@ -7434,7 +7444,7 @@ function openAdd(type, editEntry, preset) {
           else if (op.id) await updateEntry(op.id, { ...op.data, at, ...(dateIn ? { day: saveDay } : {}) });
           else if (op.data) await addEntry({ ...op.data, note: op.data.note || '', at });
         }
-        toast(titles[type] + ' updated');
+        toast((type === 'pain' ? 'Pain' : titles[type]) + ' updated');
       } catch (e) { console.error(e); toast('Could not save'); }
       return;
     }
@@ -7443,7 +7453,7 @@ function openAdd(type, editEntry, preset) {
       try {
         await updateEntry(editId, { ...list[0], at, ...(dateIn ? { day: saveDay } : {}) });
         if (list[0].type === 'food') syncFoodDrink(editId, list[0].note, Number(list[0].drinkMl) || 0, at);
-        toast(titles[type] + ' updated');
+        toast((type === 'pain' ? 'Pain' : titles[type]) + ' updated');
       }
       catch (e) { console.error(e); toast('Could not save'); }
       if (!$('view-food').hidden) renderFoodDiary();
@@ -7478,7 +7488,7 @@ function openAdd(type, editEntry, preset) {
     if (type === 'food' || list[0].type === 'food') toast(`Saved: ${list[0].note} at ${fmtTime(at)}${whenSaved}.${Number(list[0].drinkMl) > 0 ? ' ' + fmtVol(list[0].drinkMl) + ' added to drinks.' : ''} It is on the timeline.`);
     else {
       const what = type === 'vitals' ? ': ' + savedVitalsText(list) : '';
-      toast(titles[type] + ' saved' + whenSaved + what, { label: 'Undo', onClick: () => { ids.forEach((id) => deleteEntry(id)); restore.forEach((f) => f()); } });
+      toast((type === 'pain' ? 'Pain' : titles[type]) + ' saved' + whenSaved + what, { label: 'Undo', onClick: () => { ids.forEach((id) => deleteEntry(id)); restore.forEach((f) => f()); } });
     }
     if (!$('view-food').hidden) renderFoodDiary();
     if (type === 'food') promptMealMeds(at);
@@ -7805,8 +7815,8 @@ function stepper(initial, min, step, label, onChange, unit) {
 function presets(values, input, initial) {
   const wrap = h('div', { class: 'presets' });
   const items = values.map((v) => (typeof v === 'object' ? v : { value: v, label: v }));
-  const buttons = items.map((it) => h('button', { class: 'preset' + (it.value === initial ? ' is-active' : ''), type: 'button', text: it.label, dataset: { value: it.value } }));
-  const mark = (value) => buttons.forEach((b) => b.classList.toggle('is-active', b.dataset.value === value));
+  const buttons = items.map((it) => h('button', { class: 'preset' + (it.value === initial ? ' is-active' : ''), type: 'button', text: it.label, 'aria-pressed': String(it.value === initial), dataset: { value: it.value } }));
+  const mark = (value) => buttons.forEach((b) => { const on = b.dataset.value === value; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
   buttons.forEach((b) => b.addEventListener('click', () => { input.value = b.dataset.value; mark(b.dataset.value); }));
   input.addEventListener('input', () => mark(input.value));
   wrap.append(...buttons);
@@ -8854,7 +8864,7 @@ function wireReportRange(kind, render) {
   fromEl.addEventListener('change', apply);
   toEl.addEventListener('change', apply);
   view.querySelectorAll('.seg').forEach((b) => b.addEventListener('click', () => {
-    view.querySelectorAll('.seg').forEach((x) => x.classList.toggle('is-active', x === b));
+    view.querySelectorAll('.seg').forEach((x) => { x.classList.toggle('is-active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     if (b.dataset.range === 'custom') {
       state[kind + 'RangeMode'] = 'custom';
       /* To defaults to today and From to 14 days earlier, unless a range was picked earlier this session */
@@ -11251,7 +11261,8 @@ function twoPageCharts(entries, days) {
     const common = Object.entries(typeCount).sort((a, b) => b[1] - a[1])[0];
     const most = Math.max(...per.map((l) => l.length));
     const bTop = Math.max(4, Math.ceil(most / 2) * 2);
-    const statBits = [common ? 'Mostly type ' + common[0] : plural(bowels.length, 'movement')];
+    const typesSeen = Object.values(typeCount).reduce((a, n) => a + n, 0);
+    const statBits = [common && common[1] * 2 > typesSeen ? 'Mostly type ' + common[0] : plural(bowels.length, 'movement')]; // v552: "Mostly" only when one type is over half
     if (looseDays) statBits.push('loose on ' + plural(looseDays, 'day'));
     if (bloodDays.length) statBits.push('blood on ' + plural(bloodDays.length, 'day'));
     { const c = stoolColourCounts(bowels); if (c) statBits.push(c); } // v414: facts only, never the chart's tone
@@ -13753,8 +13764,10 @@ function sliderBlock(q, current, onChange) {
     [...key.children].forEach((c, i) => c.classList.toggle('is-on', Boolean(b) && PAIN_BANDS[i] === b));
     if (b) range.setAttribute('aria-valuetext', range.value + ', ' + painBandWord(range.value, nrsNoun(q)).toLowerCase()); else range.removeAttribute('aria-valuetext');
   };
-  showBand();
-  const answer = () => { touched = true; num.textContent = range.value; num.classList.remove('is-unset'); showBand(); if (onChange) onChange(); };
+  /* v552 (the accessibility review): a slider not yet moved sits at 5 but is not an answer of 5, so it is read as not answered */
+  const sayUnset = () => { if (touched) { if (!q.nrs) range.removeAttribute('aria-valuetext'); } else range.setAttribute('aria-valuetext', 'Not answered yet'); };
+  showBand(); sayUnset();
+  const answer = () => { touched = true; num.textContent = range.value; num.classList.remove('is-unset'); showBand(); sayUnset(); if (onChange) onChange(); };
   range.addEventListener('input', answer);
   /* a tap on the thumb where it already sits (5 on a fresh slider) fires no input, so it never counted (v376) */
   range.addEventListener('click', () => { if (!touched) answer(); });
@@ -13922,7 +13935,7 @@ function openCheckin(slot, initialDay) {
         const options = [[today, 'Today'], [addDays(today, -1), 'Yesterday']];
         if (day !== today && day !== addDays(today, -1)) options.unshift([day, fmtDayShort(day)]);
         wrap.append(h('div', { class: 'wiz-day' }, ...options.map(([d, label]) =>
-          h('button', { class: 'preset' + (d === day ? ' is-active' : ''), type: 'button', onclick: () => { if (d !== day) { day = d; load(); render(); } } }, label))));
+          h('button', { class: 'preset' + (d === day ? ' is-active' : ''), type: 'button', 'aria-pressed': String(d === day), onclick: () => { if (d !== day) { day = d; load(); render(); } } }, label))));
         /* v377 (review item 16): a carer opening the patient's own check-in is told what it means before answering */
         if (!existing && (slot === 'morning' || slot === 'evening') && isCarerUser()) {
           const n = patientFullName() ? patientWord() : '';
@@ -14170,9 +14183,15 @@ function openCheckin(slot, initialDay) {
     }
     if (step < qs.length) { wrap.addEventListener('input', keepSoon); wrap.addEventListener('change', keepSoon); }
     else capture = null;
+    const moved = body.isConnected && $('sheet').contains(document.activeElement); // v552: Next and Back took focus with them
     body.replaceChildren(wrap);
     const panel = document.querySelector('.sheet-panel');
     if (panel) panel.scrollTop = 0;
+    /* v552 (the accessibility review): each new step puts focus on its question, as set-up does, so a screen reader
+       reads the next question rather than going quiet at the top of the sheet. The first step leaves focus to openSheet. */
+    if (moved || (body.isConnected && document.activeElement === document.body)) {
+      const qEl = wrap.querySelector('.wiz-q'); if (qEl) { qEl.setAttribute('tabindex', '-1'); qEl.focus({ preventScroll: true }); }
+    }
   }
   render();
   body.dataset.draft = slot + ':' + day;
@@ -16842,7 +16861,7 @@ function medCard(m, day, section) {
   }
   more.append(h('div', { class: 'med-actions' },
     isToday ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => logMedAtTime(m) }, 'Other time') : null,
-    !m.hospital && rxMayChange() ? h('button', { class: 'btn btn-secondary med-collected', type: 'button', 'aria-label': 'Collected a prescription of ' + m.name, onclick: () => openCollected(m) }, 'Collected') : null,
+    !m.hospital && m.kind !== 'prn' && rxMayChange() ? h('button', { class: 'btn btn-secondary med-collected', type: 'button', 'aria-label': 'Collected a prescription of ' + m.name, onclick: () => openCollected(m) }, 'Collected') : null,
     h('button', { class: 'btn btn-secondary med-remove', type: 'button', 'aria-label': 'Remove ' + m.name + ' from my medicines', onclick: () => removeMedicine(m) }, 'Remove')));
   more.append(h('div', { class: 'med-side' },
     h('button', { class: 'btn btn-link btn-small med-sidefx', type: 'button', 'aria-label': 'Log a side effect of ' + m.name, onclick: () => logSideEffect({ kind: 'med', id: m.id, name: m.name }) }, 'Log a side effect')));
@@ -16966,7 +16985,7 @@ function renderRxNote() {
     const title = left > 0 ? m.name + ': about ' + left + (left === 1 ? ' day' : ' days') + ' left' : m.name + ': may have run out';
     const what = rx.qty ? fmtQtyNumber(rx.qty) + (rx.unit ? ' ' + rx.unit : '') : '';
     const they = rx.qty ? 'they' : 'it', last = rxDay(addDays(rxRunsOut(rx), -1));
-    const text = (rx.qty ? what + ' collected ' : 'Collected ') + rxDay(rx.on) + '. By Daybook\'s count ' + they + (left > 0 ? ' last to about ' + last : ' ran out after about ' + last) + '. You might want to order more.';
+    const text = (rx.qty ? what + ' collected ' : 'Collected ') + rxDay(rx.on) + '. By Daybook\'s count ' + they + (left > 0 ? (rx.qty ? ' last' : ' lasts') + ' to about ' + last : ' ran out after about ' + last) + '. You might want to order more.';
     return h('section', { class: 'whatsnew rxnote', 'aria-labelledby': id },
       h('h2', { class: 'whatsnew-title', id, text: title }),
       h('p', { class: 'whatsnew-p', text }),
@@ -17051,7 +17070,7 @@ function askCountNow(m) {
     const sync = () => {
       st.unitEl.textContent = st.value() > 1 || form.key === 'ml' ? form.many : form.one;
       line.textContent = 'Logged as ' + doseNow() + '.';
-      quick.querySelectorAll('.preset').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.n) === st.value()));
+      quick.querySelectorAll('.preset').forEach((b) => { const on = Number(b.dataset.n) === st.value(); b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
       go.textContent = 'Log ' + doseNow();
     };
     const st = stepper(parts.count || 1, 0.5, form.key === 'ml' ? 2.5 : 1, form.key === 'ml' ? 'How many ml this time' : 'How many this time', () => sync(), 'each');
@@ -17095,7 +17114,7 @@ function askWaterDose(m) {
     const sync = () => {
       st.unitEl.textContent = st.value() > 1 ? form.many : form.one;
       if (!typed && per > 0) water.value = String(Math.round(per * st.value()));
-      quick.querySelectorAll('.preset').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.n) === st.value()));
+      quick.querySelectorAll('.preset').forEach((b) => { const on = Number(b.dataset.n) === st.value(); b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
       const ml = parseInt(water.value, 10) || 0;
       go.textContent = 'Log ' + words(st.value()) + (ml > 0 ? ' with ' + ml + ' ml water' : '');
     };
@@ -18572,7 +18591,7 @@ function openEditMed(m, prefill) {
 
 document.querySelectorAll('#view-vitals .seg[data-range]').forEach((b) => b.addEventListener('click', () => {
   state.trendRange = parseInt(b.dataset.range, 10);
-  b.closest('.segmented').querySelectorAll('.seg[data-range]').forEach((x) => x.classList.toggle('is-active', x === b)); // v489: also when the buttons are in a chart's sheet
+  b.closest('.segmented').querySelectorAll('.seg[data-range]').forEach((x) => { x.classList.toggle('is-active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); // v489: also when the buttons are in a chart's sheet
   renderVitals();
 }));
 
@@ -20855,7 +20874,7 @@ function daySideEffects(key) {
     });
     box.replaceChildren(h('p', { class: 'day-fx-title', text: title }),
       rows.length ? h('ul', { class: 'day-fx-list' }, ...rows)
-        : h('p', { class: 'hint', text: ses ? (isRepeat(ses.type) ? 'Nothing logged for this day. The evening check-in asks about side effects on the three days after an injection or infusion.' : 'Nothing logged for this day. The morning and evening check-ins ask about side effects on the three days after a session.') : 'Nothing logged for this day.' }));
+        : h('p', { class: 'hint', text: ses ? (isRepeat(ses.type) ? 'No side effects logged for this day. The evening check-in asks about them on the three days after an injection or infusion.' : 'No side effects logged for this day. The morning and evening check-ins ask about them on the three days after a session.') : 'Nothing logged for this day.' }));
   })();
   return box;
 }

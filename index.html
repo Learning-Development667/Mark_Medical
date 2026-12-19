@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=551">
+  <link rel="stylesheet" href="styles.css?v=552">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -389,7 +389,7 @@
         </div>
 
         <h2 class="section-title">Timeline</h2>
-        <ul id="timeline" class="timeline" aria-live="polite"></ul>
+        <ul id="timeline" class="timeline"></ul>
         <p id="timeline-empty" class="empty" data-art="day" hidden>Nothing logged yet for this day.</p>
       </section>
 
@@ -506,9 +506,9 @@
         <div id="trends-overview"></div>
         <div id="trends-charts" hidden>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="7">1 week</button>
-          <button class="seg" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="30">30 days</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="7">1 week</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="30">30 days</button>
         </div>
         <div class="card chart-card">
           <h2 class="section-title">Temperature</h2>
@@ -715,10 +715,10 @@
         </div>
         <p id="food-sub" class="muted"></p>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="7">1 week</button>
-          <button class="seg" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="30">1 month</button>
-          <button class="seg" type="button" data-range="custom">Custom</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="7">1 week</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="30">1 month</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="custom">Custom</button>
         </div>
         <div id="food-custom" class="field-row custom-range" hidden>
           <label class="field"><span>From</span><input id="food-custom-from" type="date"></label>
@@ -757,10 +757,10 @@
         </div>
         <p id="mood-sub" class="muted"></p>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="7">1 week</button>
-          <button class="seg" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="30">1 month</button>
-          <button class="seg" type="button" data-range="custom">Custom</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="7">1 week</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="30">1 month</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="custom">Custom</button>
         </div>
         <div id="mood-custom" class="field-row custom-range" hidden>
           <label class="field"><span>From</span><input id="mood-custom-from" type="date"></label>
@@ -813,10 +813,10 @@
         </div>
         <p id="pain-sub" class="muted"></p>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="7">1 week</button>
-          <button class="seg" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="30">1 month</button>
-          <button class="seg" type="button" data-range="custom">Custom</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="7">1 week</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="30">1 month</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="custom">Custom</button>
         </div>
         <div id="pain-custom" class="field-row custom-range" hidden>
           <label class="field"><span>From</span><input id="pain-custom-from" type="date"></label>
@@ -866,10 +866,10 @@
         </div>
         <p id="exrep-sub" class="muted"></p>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="28">4 weeks</button>
-          <button class="seg" type="button" data-range="42">6 weeks</button>
-          <button class="seg" type="button" data-range="custom">Custom</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="28">4 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="42">6 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="custom">Custom</button>
         </div>
         <div id="exrep-custom" class="field-row custom-range" hidden>
           <label class="field"><span>From</span><input id="exrep-custom-from" type="date"></label>
@@ -904,10 +904,10 @@
         </div>
         <p id="ibd-sub" class="muted"></p>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="7">1 week</button>
-          <button class="seg" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="30">1 month</button>
-          <button class="seg" type="button" data-range="custom">Custom</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="7">1 week</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="30">1 month</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="custom">Custom</button>
         </div>
         <div id="ibd-custom" class="field-row custom-range" hidden>
           <label class="field"><span>From</span><input id="ibd-custom-from" type="date"></label>
@@ -947,10 +947,10 @@
         </div>
         <p id="notes-sub" class="muted"></p>
         <div class="segmented" role="group" aria-label="Range">
-          <button class="seg is-active" type="button" data-range="7">1 week</button>
-          <button class="seg" type="button" data-range="14">2 weeks</button>
-          <button class="seg" type="button" data-range="30">1 month</button>
-          <button class="seg" type="button" data-range="custom">Custom</button>
+          <button class="seg is-active" type="button" aria-pressed="true" data-range="7">1 week</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="14">2 weeks</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="30">1 month</button>
+          <button class="seg" type="button" aria-pressed="false" data-range="custom">Custom</button>
         </div>
         <div id="notes-custom" class="field-row custom-range" hidden>
           <label class="field"><span>From</span><input id="notes-custom-from" type="date"></label>
@@ -1526,6 +1526,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=551"></script>
+  <script type="module" src="scripts.js?v=552"></script>
 </body>
 </html>

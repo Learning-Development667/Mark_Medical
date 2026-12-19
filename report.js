@@ -17,6 +17,7 @@ const CSS = `
 :root{
   --ink:#17263A; --slate:#5B6B7C; --mist:#EEF3F6; --line:#D5DEE5;
   --teal:#1E7F86; --teal-soft:#DDEEEF;
+  --teal-ink:#18727A; --red-ink:#B0372E; --green-ink:#2D7354; /* v552: text in these colours uses the ink shade, never the fill (WCAG 1.4.3) */
   --amber:#E0A030; --amber-soft:#FBF0D9;
   --red:#C8453B; --red-soft:#F8E1DE;
   --green:#3F8F6B; --green-soft:#E1F1E9;
@@ -42,7 +43,7 @@ html.capture .page{margin:0;box-shadow:none}
 .masthead h1{font-size:21pt;line-height:1.05}
 .titlerow{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:3mm;row-gap:.6mm}
 .madeby{font-size:8.6pt;color:var(--slate);white-space:nowrap}
-.madeby b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:10.5pt;color:var(--teal)}
+.madeby b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:10.5pt;color:var(--teal-ink)}
 .masthead .sub{color:var(--slate);font-size:8.6pt;margin-top:1.5mm}
 .who{text-align:right;font-size:8pt;color:var(--slate);line-height:1.5;flex:none}
 .who strong{display:block;color:var(--ink);font-size:11pt;font-family:Fraunces,Georgia,serif;font-weight:600}
@@ -84,7 +85,7 @@ h2.sec small{font-family:Inter,sans-serif;font-weight:400;font-size:7.6pt;color:
 .q .no{flex:none;min-width:6.4mm;height:6.4mm;padding:0 1mm;border-radius:3.2mm;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:600;font-size:8pt;margin-top:.2mm}
 .q h3{font-family:Inter,sans-serif;font-size:8.7pt;font-weight:600;letter-spacing:0;line-height:1.35}
 .q .by{font-size:7pt;color:var(--slate);margin-top:.6mm}
-.q .team{display:inline-block;font-size:6.6pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--teal);background:var(--teal-soft);border-radius:1.4mm;padding:.3mm 1.6mm;margin-bottom:.8mm}
+.q .team{display:inline-block;font-size:6.6pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--teal-ink);background:var(--teal-soft);border-radius:1.4mm;padding:.3mm 1.6mm;margin-bottom:.8mm}
 .q .lines{flex:1;margin-top:1.2mm;position:relative;overflow:hidden}
 .q .lines i{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--line)}
 .q.extra{background:var(--teal-soft);border-color:transparent}
@@ -97,9 +98,9 @@ h2.sec small{font-family:Inter,sans-serif;font-weight:400;font-size:7.6pt;color:
 .c .h{display:flex;justify-content:space-between;align-items:baseline;gap:2mm}
 .c h3{font-family:Inter,sans-serif;font-size:8pt;font-weight:600;letter-spacing:0}
 .c .stat{font-size:7.2pt;font-weight:600;padding:.3mm 1.8mm;border-radius:10mm;background:var(--mist);color:var(--ink);white-space:nowrap}
-.c .stat.red{background:var(--red-soft);color:var(--red)}
+.c .stat.red{background:var(--red-soft);color:var(--red-ink)}
 .c .stat.amber{background:var(--amber-soft);color:#8A5E10}
-.c .stat.green{background:var(--green-soft);color:var(--green)}
+.c .stat.green{background:var(--green-soft);color:var(--green-ink)}
 .c svg{display:block;width:100%;height:auto;margin-top:.6mm}
 .key{grid-column:1/-1;background:var(--mist);border-color:transparent;font-size:7pt;line-height:1.4;color:var(--slate);display:flex;flex-wrap:wrap;align-items:center;column-gap:5mm;row-gap:.6mm;padding:1.8mm 3.4mm}
 .key.half{grid-column:auto;align-content:center}
@@ -117,20 +118,20 @@ h2.sec small{font-family:Inter,sans-serif;font-weight:400;font-size:7.6pt;color:
 .week .theme{font-size:7.6pt;font-weight:500;margin-bottom:1.8mm;padding-bottom:1.6mm;border-bottom:1px solid var(--line)}
 .week ul{list-style:none;display:flex;flex-direction:column;gap:1mm}
 .week li{display:grid;grid-template-columns:11.5mm 1fr;gap:1.6mm;font-size:7.5pt;line-height:1.33}
-.week li time{font-weight:600;color:var(--teal)}
-.week li.alert time{color:var(--red)}
+.week li time{font-weight:600;color:var(--teal-ink)}
+.week li.alert time{color:var(--red-ink)}
 .week li.alert:not(:has(.ent)){background:var(--red-soft);margin:0 -1.6mm;padding:.8mm 1.6mm;border-radius:1mm}
 .week .ent{display:flex;flex-direction:column;gap:.7mm;min-width:0}
 .week .lg{background:var(--red-soft);border-left:2px solid var(--red);padding:.5mm 1.4mm;border-radius:0 1mm 1mm 0;font-weight:500}
 .week .lg b,.week .wr b{font-size:6.4pt;text-transform:uppercase;letter-spacing:.06em;margin-right:1.2mm}
-.week .lg b{color:var(--red)}
+.week .lg b{color:var(--red-ink)}
 .week .wr b{display:block;color:var(--slate);font-weight:600}
 .week .wr b i{text-transform:none;letter-spacing:0;font-style:normal;font-weight:400}
 .week .ai{font-size:6.6pt;color:var(--slate);margin-top:auto;padding-top:1.4mm}
 .week .none{color:var(--slate)}
 .foot{display:flex;justify-content:space-between;font-size:6.6pt;color:var(--slate);border-top:1px solid var(--line);padding-top:1.6mm;margin-top:auto;align-items:baseline;gap:4mm}
 .foot .made{white-space:nowrap}
-.foot .made b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:7.6pt;color:var(--teal)}
+.foot .made b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:7.6pt;color:var(--teal-ink)}
 .qwrap.nat{flex:none}
 .qgrid.nat{flex:none;grid-auto-rows:auto}
 .weeks.nat{display:flex;flex-direction:column;flex:none;gap:3mm}
@@ -609,7 +610,7 @@ export async function fitReport(frame, R, opts = {}) {
 const FOOD_CSS = `
 body.food .banner{display:flex;gap:4mm;align-items:center;background:var(--teal-soft);border-left:1.6mm solid var(--teal);border-radius:0 2mm 2mm 0;padding:2.4mm 4mm}
 body.food .banner b{font-family:Fraunces,Georgia,serif;font-size:10.5pt;display:block;margin-bottom:.4mm}
-body.food .banner .when{flex:none;font-weight:600;color:var(--teal);font-size:8pt;width:19mm;line-height:1.25}
+body.food .banner .when{flex:none;font-weight:600;color:var(--teal-ink);font-size:8pt;width:19mm;line-height:1.25}
 body.food .tile{padding:2.6mm 3.2mm 2.4mm;min-height:21mm}
 body.food .tile .v{font-size:18pt}
 body.food .tile .v em{margin-left:.8mm}
@@ -621,6 +622,7 @@ body.food .tile .v em{margin-left:.8mm}
 .two{flex:1;display:grid;grid-template-columns:1.2fr 1fr;gap:3mm;min-height:0}
 .col{display:flex;flex-direction:column;gap:3mm;min-height:0}
 .grow{flex:1;display:flex;flex-direction:column;min-height:0}
+.drinkscard{min-height:52mm} /* v552: never squeezed flat (the cancer and Crohn's reviews) */
 .matrix{display:grid;grid-template-columns:19mm 1fr 10mm;column-gap:1.4mm;row-gap:.9mm;align-items:center}
 .matrix .lab{font-size:7.3pt;white-space:nowrap}
 .matrix .cnt{font-size:7pt;color:var(--slate);text-align:right;white-space:nowrap}
@@ -630,7 +632,7 @@ body.food .tile .v em{margin-left:.8mm}
 .matrix .cells i.warn{background:var(--amber)}
 .matrix .days{font-size:5.4pt;color:var(--slate);text-align:center;line-height:1}
 .matrix .grp{grid-column:1/-1;font-size:7pt;font-weight:600;color:#8A5E10;margin-top:1mm}
-.matrix .grp.good{color:var(--teal)}
+.matrix .grp.good{color:var(--teal-ink)}
 .note{font-size:6.8pt;color:var(--slate);line-height:1.4;margin-top:2mm}
 .pts{background:var(--mist);border-radius:2.4mm;padding:2.8mm 3.4mm}
 .pts h3{font-size:10.5pt;margin-bottom:1.8mm}
@@ -662,7 +664,7 @@ body.food .week .theme{font-size:8.2pt}
 .chip{border-radius:1.4mm;padding:1.6mm .4mm;text-align:center;font-size:6pt;line-height:1.25;background:#fff;color:var(--slate);border:1px solid transparent}
 .chip b{display:block;font-size:8pt;color:var(--ink);font-weight:600}
 .chip.met{background:var(--green-soft)}
-.chip.met b{color:var(--green)}
+.chip.met b{color:var(--green-ink)}
 .chip.near{background:var(--teal-soft)}
 .chip.na{background:var(--mist);border:1px solid var(--line)}
 .chip.part{background:#fff;border:1px dashed var(--slate)}
@@ -856,7 +858,7 @@ ${bar}
   <div class="two">
     <div class="col">
       <div class="card" data-sec="Food groups"><div class="cardhead"><h3>Food groups, day by day</h3><span>${esc(G.span)}</span></div>${grid ? `<div class="matrix">${grid}</div>` : '<p class="note">No foods matched the food table in this period.</p>'}<div class="note">Tags follow UK food label rules per 100 g of each food, not portion sizes. A protein tag means a protein food was eaten, not that the target was met.</div></div>
-      <div class="card grow" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>Amber: 4 L or over</span></div>${drinks}</div>
+      ${F.drinksLater ? '' : `<div class="card grow drinkscard" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>Amber: 4 L or over</span></div>${drinks}</div>`}
     </div>
     <div class="col">
       <div class="pts" data-sec="Points to discuss"><h3>Points to discuss</h3><ul>${F.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${extraPn ? `<p class="more">${esc(extraPn === 1 ? 'One more point' : extraPn + ' more points')} on page 3.</p>` : ''}</div>
@@ -868,7 +870,7 @@ ${bar}
 </section>
 <section class="page" id="page2">
   <div class="runner"><h2>${F.weeksPage3 ? 'Trends' : 'Trends and weekly summary'}</h2><span>${esc(F.patient)} · ${esc(F.period)}</span></div>
-  <div class="cgrid" data-sec="Charts">${charts}${key}</div>
+  <div class="cgrid" data-sec="Charts">${F.drinksLater ? `<div class="card" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>Amber: 4 L or over</span></div>${drinks}</div>` : ''}${charts}${key}</div>
   ${F.weeksPage3 ? '' : `<div class="wwrap" data-sec="Week by week">
     <h2 class="sec" style="margin-bottom:2.2mm">Week by week <small>Weeks match Notes for the team. Chips show protein in grams each day.</small></h2>
     <div class="weeks">${weeks}</div>
@@ -886,6 +888,8 @@ export function foodChartSvg(kind, D, o) {
 /* One step of making room for the Food diary; nothing is cut (v236): the weeks move to the pages after the
    second, then the dietitian questions and the points to discuss that page 1 cannot hold go there too */
 export function shrinkFood(F, over) {
+  /* v552: the Drinks chart keeps its height; when page 1 cannot hold it beside the food groups it moves to the top of page 2 */
+  if (!F.drinksLater && over.includes('Drinks chart')) { F.drinksLater = true; F.tailPages = null; return true; }
   if (!F.weeksPage3 && F.weeks.some((w) => over.includes(w.title) || over.includes('Week by week') || over.includes('Page 2'))) { F.weeksPage3 = true; F.tailPages = null; return true; }
   if (over.some((s) => /Points|Questions|Page 1|Food groups|Drinks|Dietitian/.test(s))) {
     if (F.questions && F.questions.length) { F.extraQ = F.extraQ || []; F.extraQ.unshift(F.questions.pop()); F.tailPages = null; return true; }
@@ -1142,7 +1146,7 @@ const MOOD_CSS = `
 .tiles.mood .tile.has-avg .v{font-size:10pt}
 .tiles.mood .tile .avg{font-family:Fraunces,Georgia,serif;font-size:17pt;line-height:1;margin:.4mm 0 .8mm}
 .tiles.mood .tile .avg em{font-style:normal;font-size:7pt;font-family:Inter,sans-serif;font-weight:500;color:var(--slate);margin-left:.8mm}
-.tiles.mood .tile.red .avg{color:var(--red)}
+.tiles.mood .tile.red .avg{color:var(--red-ink)}
 .tiles.mood .tile.amber .avg{color:#8A5E10}
 .tiles.mood .tile.green .avg{color:#2D7354}
 .c.wide{margin-top:1mm}
@@ -1349,13 +1353,13 @@ const PAIN_CSS = `
 .rhead{font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);background:var(--mist);padding:1.4mm 2mm;border-bottom:1.3px solid var(--ink);font-weight:600}
 .rrow{padding:1.6mm 2mm;border-bottom:1px solid var(--line);font-size:7.7pt;line-height:1.35}
 .rrow .sm{display:block;color:var(--slate);font-size:7pt}
-.rrow .pill{display:inline-block;font-size:6.4pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:1.4mm;padding:.2mm 1.4mm;margin-bottom:.5mm;background:var(--teal-soft);color:var(--teal)}
+.rrow .pill{display:inline-block;font-size:6.4pt;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:1.4mm;padding:.2mm 1.4mm;margin-bottom:.5mm;background:var(--teal-soft);color:var(--teal-ink)}
 .rrow .pill.prn{background:var(--amber-soft);color:#8A5E10}
 .words{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:1.2mm 5mm}
 .words li{display:grid;grid-template-columns:30mm 1fr;gap:2mm;font-size:7.7pt;line-height:1.36;padding:1.2mm 0;border-bottom:1px solid var(--line)}
-.words li time{font-weight:600;color:var(--teal);font-size:7.1pt;line-height:1.3}
+.words li time{font-weight:600;color:var(--teal-ink);font-size:7.1pt;line-height:1.3}
 .words li time b{display:block;color:var(--slate);font-weight:500}
-.words li.bad time{color:var(--red)}
+.words li.bad time{color:var(--red-ink)}
 .wkhead,.wkrow{display:grid;grid-template-columns:24mm 24mm 22mm 22mm 1fr 24mm;gap:2mm;align-items:start}
 .wkhead{font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);background:var(--mist);padding:1.6mm 2mm;border-bottom:1.3px solid var(--ink);font-weight:600}
 .wkrow{padding:1.8mm 2mm;border-bottom:1px solid var(--line);font-size:7.9pt;line-height:1.35}
@@ -1481,7 +1485,7 @@ const IBD_CSS = `
 .strip.ibd{grid-template-columns:1fr 1fr;margin-top:1mm}
 .strip.ibd.three{grid-template-columns:1.1fr 1fr 1fr}
 .strip.ibd>div{font-size:7.4pt;line-height:1.4}
-.strip.ibd .pre{display:block;font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:var(--teal);font-weight:600;margin-bottom:.6mm}
+.strip.ibd .pre{display:block;font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:var(--teal-ink);font-weight:600;margin-bottom:.6mm}
 .wbody{flex:1;display:flex;flex-direction:column;gap:3.6mm;min-height:0}
 .brief{display:grid;grid-template-columns:1fr 1fr;gap:2.2mm 5mm;font-size:8.3pt;line-height:1.42}
 .brief p b{font-weight:600}
@@ -1494,7 +1498,7 @@ const IBD_CSS = `
 .loglist{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:1.2mm 5mm}
 .loglist.one{grid-template-columns:1fr}
 .loglist li{display:grid;grid-template-columns:30mm 1fr;gap:2mm;font-size:7.7pt;line-height:1.36;padding:1.2mm 0;border-bottom:1px solid var(--line)}
-.loglist li time{font-weight:600;color:var(--teal);font-size:7.1pt;line-height:1.3}
+.loglist li time{font-weight:600;color:var(--teal-ink);font-size:7.1pt;line-height:1.3}
 .wq{display:grid;grid-template-columns:1fr 1fr;gap:2.6mm}
 .mnotes{background:var(--teal-soft);border-radius:2.4mm;padding:3mm 3.6mm;display:flex;flex-direction:column;flex:1;min-height:30mm}
 .mnotes h3{font-family:Inter,sans-serif;font-size:8.6pt;font-weight:600;letter-spacing:0}
@@ -1600,10 +1604,10 @@ const EX_CSS = `
 .cgrid.ex{margin-top:0}
 .cnote{font-size:7pt;color:var(--slate)}
 .wrow{display:grid;grid-template-columns:26mm 60mm 1fr;gap:2mm;padding:1.2mm 2mm;border-bottom:1px solid var(--line);font-size:7.8pt}
-.wrow .w{font-weight:600;color:var(--teal);font-size:7.2pt}
+.wrow .w{font-weight:600;color:var(--teal-ink);font-size:7.2pt}
 .nrow{padding:1.6mm 2mm;border-bottom:1px solid var(--line);font-size:7.9pt;line-height:1.4}
 .nrow .lg{color:var(--slate);font-size:7.2pt}
-.nrow .lg b{color:var(--teal);font-weight:600}
+.nrow .lg b{color:var(--teal-ink);font-weight:600}
 .nrow .wr{margin-top:.5mm}
 .nrow .wr b{font-weight:600;font-size:7pt;color:#C2703D;margin-right:1.4mm}
 .nnone{font-size:7.8pt;color:var(--slate)}
