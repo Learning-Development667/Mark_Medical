@@ -1921,10 +1921,12 @@ async function handleInvite(request, env) {
   const circle = await circleOf(fs, me.hid);
   if (!runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can invite someone.' }, 403);
   const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
-  const role = ROLES.includes(body.role) ? body.role : 'readonly';
+  const relation = relationOf(body.relation);
+  /* (the roles review, 19 December 2026) the patient always joins as a full member: invited as a Supporter they could not log,
+     agree to consent or run their own circle, and nothing in the app could put it right */
+  const role = relation === 'patient' ? 'family' : ROLES.includes(body.role) ? body.role : 'readonly';
   const see = role === 'readonly' ? cleanSee(body.see) : null;
   const name = clean(body.name, 40);
-  const relation = relationOf(body.relation);
   if (relation === 'patient' && circle.patientUid) return json({ error: 'bad-request', message: 'This circle already has its patient.' }, 400);
   const code = randomCode();
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400000).toISOString();
@@ -2085,7 +2087,7 @@ async function handleJoin(request, env) {
   if (body.consent && f(inv.fields, 'relation') === 'patient' && (joinCons.agreed !== true || !consentWords(joinCons))) return json({ error: 'consent', message: 'Please tick the box to agree to Daybook keeping your health information.' }, 400);
   const got = await fs.mergeIf(hp(inv.hid, 'invites/' + code), { used: { booleanValue: true }, usedBy: strVal(who.uid), usedAt: nowTs() }, inv.updateTime);
   if (!got) return json({ error: 'invite', message: 'That invite link has already been used.' }, 400);
-  const invRole = f(inv.fields, 'role') || 'readonly';
+  const invRole = f(inv.fields, 'relation') === 'patient' ? 'family' : f(inv.fields, 'role') || 'readonly'; // an invite made before v546 too
   const invSee = invRole === 'readonly' ? cleanSee(seeOfFields(inv.fields)) : null;
   await fs.set(hp(inv.hid, 'members/' + who.uid), { name: strVal(name), role: strVal(invRole), relation: strVal(f(inv.fields, 'relation') || ''), addedBy: strVal(f(inv.fields, 'createdBy') || 'invite'), addedAt: nowTs(), ...(invRole === 'family' && f(inv.fields, 'relation') !== 'patient' ? { sendReports: { booleanValue: false } } : {}), ...(invSee ? seeFieldsOf(invSee) : {}) });
   await tellInviter(env, fs, inv.hid, f(inv.fields, 'createdBy'), name, invRole).catch((e) => console.error('join: tell', e && e.message));

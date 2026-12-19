@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v546: the patient always joins as a full member (19 December 2026)
+From the roles review: the invite sheet's role and relation are separate choices, so a patient could be invited as a Supporter, and once joined could not log, agree to consent or run the circle, with no way to put it right in the app. `/invite` now makes a patient's invite `family` whatever was chosen, and `/join` does the same for an invite made before this.
+
 ### v545: three bridge fixes from the security review (19 December 2026)
 The full review's server security reviewer (offline: rules on the emulator, the bridge against a fake Firestore) found these; each was proved before and after:
 - `/member-see` built a member path from the request's uid without `UID_RE`, so a crafted id reached another circle's member record (a limited Supporter could widen their own see-list, a family member switch their own sending back on, by running a circle of their own). Now letters and digits only, else not found.
