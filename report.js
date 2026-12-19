@@ -1238,7 +1238,8 @@ export function moodReportHtml(W) {
   const dots = (d) => `<span class="dots">${[1, 2, 3, 4].map((k) => `<i class="${k <= d.n ? (d.warm ? 'on warm' : 'on') : ''}"></i>`).join('')}</span>`;
   const list = (l) => `<ul>${l.map((x) => `<li>${x.head ? `<b>${esc(x.head)}.</b> ` : ''}${esc(x.text)}</li>`).join('')}</ul>`;
   const pages = W.pages.map((idx, p) => {
-    let html = '', open = null;
+    let html = '', open = null, openC = 0;
+    const CL = (c) => (W.carers || [W.carer])[c || 0];
     const close = () => { if (open) { html += '</div>'; open = null; } };
     idx.forEach((i) => {
       const it = W.items[i];
@@ -1251,19 +1252,19 @@ export function moodReportHtml(W) {
         html += `<div class="mnotes" data-i="${i}"><h3>Notes from the session</h3><div class="lines">${l}</div></div>`;
         return;
       }
-      if (it.t === 'sec' || (it.t === 'wk' && open !== 'weeks') || (it.t === 'q' && open !== 'q') || (it.t === 'cd' && open !== 'carer') || (it.t === 'cw' && open !== 'carerwk') || (it.t === 'mo' && open !== 'moments')) {
+      if (it.t === 'sec' || (it.t === 'wk' && open !== 'weeks') || (it.t === 'q' && open !== 'q') || (it.t === 'cd' && (open !== 'carer' || openC !== (it.c || 0))) || (it.t === 'cw' && open !== 'carerwk') || (it.t === 'mo' && open !== 'moments')) {
         close();
         const which = it.t === 'sec' ? it.s : it.t === 'wk' ? 'weeks' : it.t === 'cd' ? 'carer' : it.t === 'cw' ? 'carerwk' : it.t === 'mo' ? 'moments' : 'q';
         const cont = it.t !== 'sec';
-        const title = which === 'weeks' ? 'Week by week' : which === 'carer' ? esc(W.carer.title) : which === 'carerwk' ? esc(W.carerWk.title) : which === 'moments' ? 'The highs and lows, in ' + esc(W.patient) + "'s words" : 'Questions';
+        const title = which === 'weeks' ? 'Week by week' : which === 'carer' ? esc(CL(it.c).title) : which === 'carerwk' ? esc(W.carerWk.title) : which === 'moments' ? 'The highs and lows, in ' + esc(W.patient) + "'s words" : 'Questions';
         const C = W.cols || { taps: true, checks: true };
         const note = which === 'carer' || which === 'carerwk' ? '' : which === 'moments' ? (W.momentsLeft ? 'The five lowest and five highest moods with words beside them. ' + W.momentsLeft + ' more ' + (W.momentsLeft === 1 ? 'is' : 'are') + ' on the Mood screen in Daybook.' : 'Every mood of 4 or under, or 8 or over, with the words written beside it.') : which === 'weeks' ? (C.taps ? 'The evening taps (how much, out of four: not at all to a lot) and sleep' : 'Mood, low days and sleep') + (C.checks ? ', and the weekly check in ' + esc(W.patient) + "'s words." : ', week by week.') : 'Labelled Wellbeing in the app. Space under each to write the reply.';
         html += `<div class="wsec"><h2 class="sec"${cont ? '' : ` data-i="${i}"`}>${title}${cont ? ', continued' : ` <small>${note}</small>`}</h2>`;
-        if (which === 'carer' && !cont) html += `<p class="cnote">${esc((W.carer.summary + ' ' + W.carer.note).trim())}</p>`;
+        if (which === 'carer' && !cont) html += `<p class="cnote">${esc((CL(it.c).summary + ' ' + CL(it.c).note).trim())}</p>`;
         if (which === 'carerwk' && !cont) html += `<p class="cnote">${esc(W.carerWk.note)}</p>`;
         if (which === 'weeks') html += `<div class="wkhead" style="grid-template-columns:${wkCols(C)}"><span>Week</span>${C.taps ? '<span>Felt low</span><span>Worried or on edge</span><span>Enjoyed something</span>' : '<span>Mood</span><span>Low days</span>'}<span>Sleep</span>${C.checks ? '<span>The week in a sentence</span>' : ''}</div>`;
         if (which === 'q') html += '<div class="wq">';
-        open = which;
+        open = which; openC = it.c || 0;
         if (it.t === 'sec') return;
       }
       if (it.t === 'mo') {
@@ -1277,7 +1278,7 @@ export function moodReportHtml(W) {
         return;
       }
       if (it.t === 'cd') {
-        const d = W.carer.days[it.r];
+        const d = CL(it.c).days[it.r];
         html += `<div class="crow" data-i="${i}"><time>${esc(d.when)}</time><span>${d.moods ? `<b>${esc(d.moods)}</b>` : ''}${d.texts.map((t) => `<span class="ctext">${esc(t)}</span>`).join('')}</span></div>`;
         return;
       }

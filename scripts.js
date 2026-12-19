@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '564';
+const APP_VERSION = '565';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2606,7 +2606,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, flareSteroidLines, flareSummaryLines };
+  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, fittedMoodReport, buildMoodReport, flareSteroidLines, flareSummaryLines };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -11700,8 +11700,11 @@ function whenWords(day, today) {
    how they see the patient's mood at the patient's own two times, with a box for what they noticed, and it goes into the
    report as its own little area). Kept apart from the patient's figures; the patient's own score at the same time sits beside
    each one for comparison. Every observation is given whole. Null when the carer added nothing in the period. */
-function carerLog(entries, from, to) {
-  const rows = entries.filter((e) => ((e.type === 'checkin' && isCarerDaySlot(e.slot) && (e.mood != null || String(e.noticed || '').trim())) || (isCarerMood(e) && e.value != null)) && e.day >= from && e.day <= to);
+/* d2 (v564, Mark: "if there are multiple carers they are separated by names"): `who` keeps one carer's rows only */
+function carerNames(entries, from, to) { return [...new Set(carerLogRows(entries, from, to).map((e) => e.addedBy || 'the carer'))]; }
+function carerLogRows(entries, from, to) { return entries.filter((e) => ((e.type === 'checkin' && isCarerDaySlot(e.slot) && (e.mood != null || String(e.noticed || '').trim())) || (isCarerMood(e) && e.value != null)) && e.day >= from && e.day <= to); }
+function carerLog(entries, from, to, only) {
+  const rows = carerLogRows(entries, from, to).filter((e) => only == null || (e.addedBy || 'the carer') === only);
   if (!rows.length) return null;
   const pw = patientWord(), own = pw === 'them' ? 'their own' : pw + "'s own";
   const names = [...new Set(rows.map((e) => e.addedBy || 'the carer'))];
@@ -11709,6 +11712,7 @@ function carerLog(entries, from, to) {
   const byDay = {};
   rows.forEach((e) => { (byDay[e.day] = byDay[e.day] || []).push(e); });
   const mine = [], theirs = [];
+  let bracket = false;
   const days = Object.keys(byDay).sort().map((day) => {
     const list = byDay[day].slice().sort((a, b) => entryDate(a) - entryDate(b));
     const moods = [], texts = [];
@@ -11728,7 +11732,7 @@ function carerLog(entries, from, to) {
         const pm = patientMood(day, e.slot === 'carermorning' ? 'morning' : 'evening');
         moods.push(`${w}${by} ${e.mood}/10` + (pm != null ? ` (${own} ${pm})` : ''));
         mine.push({ day, v: Number(e.mood) });
-        if (pm != null) theirs.push(pm);
+        if (pm != null) { theirs.push(pm); bracket = true; }
       }
       const t = String(e.noticed || '').trim();
       if (t) texts.push(`${w}${by}: ${t}`);
@@ -11747,7 +11751,7 @@ function carerLog(entries, from, to) {
     title: `As ${who} saw it`,
     range: rRange(days[0].day, days[days.length - 1].day),
     summary: bits.join(' '),
-    note: `Scores and words are the carer's own, kept apart from the patient's. The patient's own score for the same time is in brackets.`,
+    note: `Scores and words are the carer's own, kept apart from the patient's.` + (bracket ? ` The patient's own score for the same time is in brackets.` : ''),
     days
   };
 }
@@ -15692,12 +15696,16 @@ async function renderMoodReport() {
     h('p', { class: 'wk-sub', text: 'From the ' + x.from + '.' }))));
   $('mood-carer-section').hidden = !W.carer;
   if (W.carer) {
-    $('mood-carer-title').textContent = W.carer.title;
-    $('mood-carer-hint').textContent = (W.carer.summary + ' ' + W.carer.note).trim();
-    $('mood-carer').replaceChildren(...W.carer.days.map((d) => h('div', { class: 'card wkcard carer-card' },
+    /* one part per carer, each under its own name (d2, v564) */
+    const cs = W.carers || [W.carer];
+    const cards = (cl) => cl.days.map((d) => h('div', { class: 'card wkcard carer-card' },
       h('div', { class: 'wk-head' }, h('span', { text: fmtDayLong(d.day) })),
       d.moods ? h('p', { class: 'wk-sub', text: d.moods }) : null,
-      ...d.texts.map((t) => h('p', { class: 'wk-sentence', text: t })))));
+      ...d.texts.map((t) => h('p', { class: 'wk-sentence', text: t }))));
+    $('mood-carer-title').textContent = cs[0].title;
+    $('mood-carer-hint').textContent = (cs[0].summary + ' ' + cs[0].note).trim();
+    $('mood-carer').replaceChildren(...cards(cs[0]), ...cs.slice(1).flatMap((cl) => [h('h2', { class: 'section-title', text: cl.title }),
+      h('p', { class: 'hint', text: (cl.summary + ' ' + cl.note).trim() }), ...cards(cl)]));
   }
   $('mood-carerwk-section').hidden = !W.carerWk;
   if (W.carerWk) {
@@ -15952,8 +15960,9 @@ function buildMoodReport(n) {
   if (quotes.length) items.push({ t: 'quotes' });
   if (reportMoments.length) { items.push({ t: 'sec', s: 'moments' }); reportMoments.forEach((_, r) => items.push({ t: 'mo', r })); }
   if (helped.length || hardest.length) items.push({ t: 'two' });
-  const carer = carerLog(entries, from, to);
-  if (carer) { items.push({ t: 'sec', s: 'carer' }); carer.days.forEach((_, r) => items.push({ t: 'cd', r })); }
+  const carers = carerNames(entries, from, to).map((who) => carerLog(entries, from, to, who)).filter(Boolean);
+  const carer = carers[0] || null;
+  carers.forEach((cl, c) => { items.push({ t: 'sec', s: 'carer', c }); cl.days.forEach((_, r) => items.push({ t: 'cd', r, c })); });
   /* the carer's weekly check in full (v531, Mark: Shelley's end of week comments), after the weeks; the one line under each
      week then goes, so nothing is said twice */
   const carerWk = carerWeekLog(entries, from, to);
@@ -15965,7 +15974,7 @@ function buildMoodReport(n) {
   const period = rPeriod(from, to);
   /* the table shows what was logged: the taps' columns only when some evening has them, the sentence only with a weekly check (v157) */
   const cols = { taps: taps.length > 0, checks: wkChecks.length > 0 || (carerChecks.length > 0 && !carerWk) };
-  return { patient, period, prepared: rDayYear(todayStr()), tiles, chart, days: dayLabels, daysFull, brief, briefNote, quotes, quotesNote, helped, hardest, carer, carerWk, moments: reportMoments, momentsAll: moments, momentsLeft, weeks, cols, questions, items, pages: [], docTitle: `Mood and wellbeing, ${patient}, ${period}` };
+  return { patient, period, prepared: rDayYear(todayStr()), tiles, chart, days: dayLabels, daysFull, brief, briefNote, quotes, quotesNote, helped, hardest, carer, carers, carerWk, moments: reportMoments, momentsAll: moments, momentsLeft, weeks, cols, questions, items, pages: [], docTitle: `Mood and wellbeing, ${patient}, ${period}` };
 }
 function fittedMoodReport() {
   return memoFit('mood', async () => {
