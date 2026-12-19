@@ -6,6 +6,10 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v575: Which way Apple Health arrives (d18, 19 December 2026)
+- d18 asked whether Health Auto Export (the keyed `/health` inbox) is still used, before giving the operator tools a key of their own. `ingestHealth()` now keeps the date each route last brought something in (`bridge/last.via`: `health-auto-export`, `apple-health-app`, `health-connect`). Household admin `health-source-check` shows, per circle (masked), the last message's date and route, from `via` and from the last sample (the apps add a `source`; Health Auto Export does not).
+- v574's `viewers-check` found 0 viewers in 34 circles, so nothing was moved (d6 needs no change).
+
 ### v574: Old viewers to limited Supporters (d6, 19 December 2026)
 - Household admin gained `viewers-check` (counts, masked ids) and `viewers-move`: each member with the old `viewer` role becomes a Supporter (`readonly`) who sees medicines, treatment and readings, the same fields a new limited invite gets (`see`, `seeTypes`, `seeCols`). Viewers had no More tab, so could not sign out, delete their account or read Privacy (Apple 5.1.1(v)).
 

@@ -345,6 +345,24 @@ if (action === 'create') {
     }
   }
   console.log(`${hs.length} circles checked: ${n} viewer${n === 1 ? '' : 's'} in ${circles} circle${circles === 1 ? '' : 's'}${apply ? ', all moved' : ''}`);
+} else if (action === 'health-source-check') {
+  /* (v575, d18) is Health Auto Export (the /health inbox, keyed) still used anywhere? The last raw message each circle sent
+     says which way it came: the apps add a `source`; Health Auto Export does not. Since v575 the bridge also stamps each
+     route's last date on bridge/last (`via`). Masked ids, dates and the route only. */
+  const hs = await fs.list('households');
+  let hae = 0, app = 0, none = 0;
+  for (const h of hs) {
+    const d = await fs.get(`households/${h.id}/bridge/last`);
+    if (!d) { none++; continue; }
+    const at = d.fields && d.fields.receivedAt && d.fields.receivedAt.timestampValue ? d.fields.receivedAt.timestampValue.slice(0, 10) : 'no date';
+    let src = '';
+    try { src = (JSON.parse(fieldString(d.fields, 'sample') || '{}').source) || ''; } catch (e) { src = '(cut short)'; }
+    const via = d.fields && d.fields.via && d.fields.via.mapValue ? Object.entries(d.fields.via.mapValue.fields || {}).map(([k, v]) => k + ' ' + String(v.timestampValue || '').slice(0, 10)).join(', ') : '';
+    const kind = src ? 'the app (' + src + ')' : 'Health Auto Export';
+    if (src) app++; else hae++;
+    console.log(`   circle ${hidden(h.id)}: last message ${at}, by ${kind}${via ? '; routes: ' + via : ''}`);
+  }
+  console.log(`${hs.length} circles: last message by Health Auto Export in ${hae}, by the apps in ${app}, none in ${none}`);
 } else if (action === 'members-check') {
   /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
      the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
@@ -371,6 +389,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, viewers-check, viewers-move, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, health-source-check, viewers-check, viewers-move, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }

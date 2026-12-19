@@ -170,7 +170,10 @@ async function ingestHealth(fs, hid, body, sourceTag) {
   const cons = house && house.fields && house.fields.consent && house.fields.consent.mapValue ? house.fields.consent.mapValue.fields : null;
   if (cons && f(cons, 'status') === 'waiting') return { ok: false, waiting: true, message: 'Nothing was brought in: the patient has not agreed to Daybook keeping their health information yet.' };
   /* Keep the last raw payload (trimmed) so the exact shape can be checked after the first real send */
-  await fs.set(hp(hid, 'bridge/last'), { receivedAt: nowTs(), sample: strVal(JSON.stringify(body).slice(0, 20000)) });
+  /* (v575, d18) the date each route last brought something in is kept beside it, so a route nobody uses can be switched off */
+  const lastDoc = await fs.get(hp(hid, 'bridge/last'));
+  const via = (lastDoc && lastDoc.fields && lastDoc.fields.via && lastDoc.fields.via.mapValue && lastDoc.fields.via.mapValue.fields) || {};
+  await fs.set(hp(hid, 'bridge/last'), { receivedAt: nowTs(), sample: strVal(JSON.stringify(body).slice(0, 20000)), via: { mapValue: { fields: Object.assign({}, via, { [sourceTag]: nowTs() }) } } });
 
   const metrics = (body.data && Array.isArray(body.data.metrics)) ? body.data.metrics : [];
   const result = { steps: 0, sleep: 0, nutrition: 0, workouts: 0, weight: 0, pulse: 0, skipped: [] };

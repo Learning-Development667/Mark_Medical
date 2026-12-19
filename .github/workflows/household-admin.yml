@@ -30,6 +30,7 @@ on:
           - dose-use
           - authority-checked
           - members-check
+          - health-source-check
           - viewers-check
           - viewers-move
           - checkin-parts-check
