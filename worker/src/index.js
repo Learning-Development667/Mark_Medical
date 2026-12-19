@@ -29,6 +29,7 @@ export default {
       if (url.pathname === '/feedback' && request.method === 'POST') return withCors(request, await handleFeedback(request, env));
       if (url.pathname === '/feedback-info' && request.method === 'POST') return withCors(request, await handleFeedbackInfo(request, env));
       if (url.pathname === '/food' && request.method === 'POST') return withCors(request, await handleFood(request, env));
+      if (url.pathname === '/closer' && request.method === 'POST') return withCors(request, await handleCloser(request, env));
       if (url.pathname === '/circle-delete' && request.method === 'POST') return withCors(request, await handleCircleDelete(request, env));
       if (url.pathname === '/account-delete' && request.method === 'POST') return withCors(request, await handleAccountDelete(request, env));
       if (url.pathname === '/ai-consent' && request.method === 'POST') return withCors(request, await handleAiConsent(request, env));
@@ -1197,6 +1198,37 @@ async function circleOf(fs, hid) {
     patientName: (patient && f(patient.fields, 'name')) || (house && (f(house.fields, 'patientName') || f(house.fields, 'name'))) || '' };
 }
 const runsCircle = (circle, uid, me) => circle.owner === uid || (me.relation === 'patient' && me.role === 'family'); // (v435) a read-only or viewer sign-in marked patient does not run it
+/* v573 (d5, d25, Mark agreed the mock-up on 19 December 2026): once the patient has joined, only the patient, or the one person
+   the patient chose (households/{hid}.closer: a full member's uid, or 'me' for nobody), can delete the whole circle. Not
+   chosen means whoever set it up (the owner). A chosen person who has left counts as not chosen. With 'me', support closes
+   it on request after emailing the patient and waiting 30 days. */
+function closerOf(circle) {
+  const c = circle.house ? f(circle.house.fields, 'closer') || '' : '';
+  if (c === 'me') return '';
+  const m = c && circle.members.find((x) => x.path.split('/').pop() === c);
+  return m && f(m.fields, 'role') === 'family' ? c : circle.owner;
+}
+const patientJoined = (circle) => { const p = circle.patientUid && circle.members.find((x) => x.path.split('/').pop() === circle.patientUid); return !!(p && f(p.fields, 'role') === 'family'); };
+const mayCloseCircle = (circle, uid, me) => (patientJoined(circle)
+  ? uid === circle.patientUid || (me.role === 'family' && uid === closerOf(circle))
+  : runsCircle(circle, uid, me));
+/* POST /closer { closer: uid | 'me' | '' } (v573): the patient chooses who may close their circle */
+async function handleCloser(request, env) {
+  const a = await whoIs(request, env); if (a.error) return a.error;
+  if (a.demo) return json({ error: 'demo', message: 'Not available in the demo.' }, 403);
+  const { who, fs } = a;
+  const me = await memberOf(fs, who.uid);
+  if (!me.hid || me.relation !== 'patient' || me.role !== 'family') return json({ error: 'unauthorised', message: 'Only the patient can choose this.' }, 403);
+  const body = (await readJson(request)) || {};
+  const pick = clean(body.closer, 60);
+  const circle = await circleOf(fs, me.hid);
+  if (pick && pick !== 'me') {
+    const m = circle.members.find((x) => x.path.split('/').pop() === pick);
+    if (!UID_RE.test(pick) || !m || f(m.fields, 'role') !== 'family' || pick === who.uid) return json({ error: 'bad-request', message: 'Choose someone who is a full member of your circle.' }, 400);
+  }
+  await fs.merge('households/' + me.hid, { closer: strVal(pick || ''), closerChangedAt: nowTs() });
+  return json({ ok: true, closer: pick || '' });
+}
 
 /* Beta codes (since v152): while BETA_CODES_REQUIRED is set in wrangler.toml, a new household needs a code from
    betaCodes/{CODE} { label, active, uses, createdAt, lastUsedAt } (made with the Household admin workflow,
@@ -1596,7 +1628,7 @@ async function handleCircleDelete(request, env) {
     const me = await memberOf(fs, who.uid);
     if (!me.hid || !me.role) return json({ error: 'unauthorised', message: 'This sign-in is not in a care circle.' }, 403);
     const circle = await circleOf(fs, me.hid);
-    if (!circle.house || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can delete the whole circle. You can leave it and delete your own sign-in instead.' }, 403);
+    if (!circle.house || !mayCloseCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: (patientJoined(circle) ? 'Only ' + (circle.patientName || 'the patient') + ', or the person they chose, can delete the whole circle.' : 'Only the patient, or whoever set the circle up, can delete the whole circle.') + ' You can leave it and delete your own sign-in instead.' }, 403);
     { const refuse = runsOtherRefusal(await otherCircles(fs, who.uid, me.hid)); if (refuse) return refuse; }
     if (env.BRIDGE_KEY && await householdForKey(fs, env.BRIDGE_KEY) === me.hid) return json({ error: 'operator', message: "This is the operator's own circle, so it cannot be deleted from the app. Mark 1 Apps Ltd can do it on request." }, 403);
     hid = me.hid;
@@ -1646,7 +1678,10 @@ async function handleAccountDelete(request, env) {
   { const refuse = runsOtherRefusal(others); if (refuse) return refuse; }
   if (me.hid && me.role) {
     const circle = await circleOf(fs, me.hid);
-    if (circle.house && runsCircle(circle, who.uid, me)) return json({ error: 'runs-circle', message: 'You run this care circle. Hand it to someone else in Settings first, or delete the whole circle.' }, 409);
+    /* v573: the owner who may not close the circle hands it to the patient on leaving */
+    if (circle.house && circle.owner === who.uid && who.uid !== circle.patientUid && patientJoined(circle) && !mayCloseCircle(circle, who.uid, me)) {
+      await fs.merge('households/' + me.hid, { owner: strVal(circle.patientUid), ownerChangedAt: nowTs(), ownerChangedBy: strVal(who.uid) });
+    } else if (circle.house && runsCircle(circle, who.uid, me)) return json({ error: 'runs-circle', message: 'You run this care circle. Hand it to someone else in Settings first, or delete the whole circle.' }, 409);
     await fs.remove(hp(me.hid, 'members/' + who.uid));
     for (const sub of await fs.list(hp(me.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === who.uid) await fs.remove(sub.path);
   }

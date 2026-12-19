@@ -6,6 +6,13 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v573: Who may close the circle (d5 and d25, 19 December 2026)
+- Mark agreed the mock-up ("Build as mocked"). Once the patient has joined, only the patient, or the one person the patient chose, can delete the whole circle. The choice is `households/{hid}.closer` (a full member's uid, or `'me'` for nobody), written only by the bridge's new `/closer` (patient only). Not chosen, or a chosen person who has left: whoever set the circle up (`owner`). Before the patient joins, unchanged (`runsCircle`).
+- Bridge: `closerOf()`, `patientJoined()`, `mayCloseCircle()`; `/circle-delete` uses it. `/account-delete`: an owner who may not close the circle hands it to the patient on leaving, instead of being refused.
+- App: `closeInfo()`, `closerUid()`, `deleteIsWhole(info)`, `syncCloserCard(info)`; the card `#settings-closer` ("If something happens to you") on the patient's Your records, radio list of full members plus Only me. A carer's Delete card adds "Only Sam, or the person Sam chose, can delete the whole circle."
+- With Only me, support closes a circle by hand: email the patient's sign-in address, wait 30 days, then delete it with the Household admin workflow. Privacy's "How long" paragraph says so (copied to the website).
+- Checked: the rule's seven cases in node; the card at 390 light and 320 dark, rows 48px, axe clean, no sideways scroll.
+
 ### v572: Daybook Assistant agreed for the care circle (d17, 19 December 2026)
 - Mark chose "Use these words" on the decisions page (d17). `AI_CONSENT_VERSION` is 2 in the app and the bridge: everyone who agreed under version 1 is asked once more.
 - The patient's Allow is also kept on the circle (`households/{hid}.aiConsent`: by, at, version, words, how), written only by the bridge (`handleAiConsent`, `aiAgreesForCircle()`): the patient, or the carer whose recorded legal authority is the circle's consent (`consent.status` 'authority', `consent.by`). Stop Daybook Assistant from either of them clears the circle's record too.

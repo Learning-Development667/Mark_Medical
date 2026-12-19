@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '572';
+const APP_VERSION = '573';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2627,7 +2627,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, fittedMoodReport, buildMoodReport, flareSteroidLines, flareSummaryLines, askAiConsent };
+  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, fittedMoodReport, buildMoodReport, flareSteroidLines, flareSummaryLines, askAiConsent, syncCloserCard, deleteIsWhole };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -3688,9 +3688,51 @@ function consentWordsFor(c) {
 /* Whether deleting your account also deletes the circle (v540, Apple 5.1.1(v)): you run it and are not a Supporter. Decided by the
    role, never by state.readOnly: a circle waiting for its patient's agreement is read only for everyone, and the bridge refuses a
    plain account delete from whoever runs the circle, so until v540 its owner was offered a delete that could not work. */
-function deleteIsWhole(owner) { return runsCircle(owner) && !(state.account && state.account.role === 'readonly'); }
-async function circleOwner() {
-  try { const house = await getDoc(doc(db, 'households', state.household)); return house.exists() ? house.data().owner : ''; } catch (e) { return ''; }
+/* v573 (d5, d25): once the patient has joined, only the patient, or the one person they chose (households/{hid}.closer, set
+   through the bridge's /closer; not chosen means whoever set the circle up; 'me' means nobody), can delete the whole circle.
+   The bridge enforces it; this only picks the right words and button. */
+async function closeInfo() {
+  const out = { owner: '', closer: '', patient: null, family: [] };
+  try { const house = await getDoc(doc(db, 'households', state.household)); if (house.exists()) { out.owner = house.data().owner || ''; out.closer = house.data().closer || ''; } } catch (e) { /* the owner alone */ }
+  try {
+    const ms = (await getDocs(hcol('members'))).docs.map((d) => Object.assign({ uid: d.id }, d.data()));
+    out.family = ms.filter((m) => m.role === 'family');
+    out.patient = out.family.find((m) => m.relation === 'patient') || null;
+  } catch (e) { /* a Supporter reads only their own record */ }
+  if (!out.patient && state.account && state.account.relation === 'patient' && state.account.role === 'family' && state.user) out.patient = { uid: state.user.uid };
+  return out;
+}
+function closerUid(info) {
+  if (info.closer === 'me') return '';
+  return info.closer && info.family.some((m) => m.uid === info.closer) ? info.closer : info.owner;
+}
+function deleteIsWhole(info) {
+  if (state.account && state.account.role === 'readonly') return false;
+  const me = state.user ? state.user.uid : '';
+  if (!info.patient) return runsCircle(info.owner);
+  return !!me && (me === info.patient.uid || me === closerUid(info));
+}
+/* the patient's own card: who may close their records */
+function syncCloserCard(info) {
+  const card = $('settings-closer');
+  if (!card) return;
+  const me = state.user ? state.user.uid : '';
+  const isPatient = !!(state.account && state.account.relation === 'patient' && state.account.role === 'family');
+  card.hidden = !isPatient;
+  if (!isPatient) return;
+  const others = info.family.filter((m) => m.uid !== me);
+  const pick = info.closer === 'me' ? 'me' : closerUid(info) === me ? 'me' : closerUid(info);
+  const opts = others.map((m) => ({ v: m.uid, label: (m.name || 'Someone') + (m.uid === info.owner ? ' (set the circle up)' : '') })).concat([{ v: 'me', label: 'Only me' }]);
+  const list = $('settings-closer-list');
+  list.replaceChildren(...opts.map((o) => {
+    const inp = h('input', { type: 'radio', name: 'closer', value: o.v });
+    inp.checked = o.v === pick;
+    inp.addEventListener('change', async () => {
+      try { await bridgeCall('/closer', { closer: o.v }, 'Daybook could not save that just now. Try again in a moment.'); toast('Saved.'); }
+      catch (e) { toast(e.message); syncRecordsCard(); }
+    });
+    return h('label', { class: 'check settings-toggle' }, inp, h('span', { text: o.label }));
+  }));
 }
 async function syncRecordsCard() {
   const card = $('settings-records');
@@ -3706,8 +3748,9 @@ async function syncRecordsCard() {
   if (state.consent) $('settings-consent-text').textContent = consentWordsFor(state.consent);
   if (!BRIDGE) return;
   syncAiCard();
-  const owner = await circleOwner();
-  const whole = deleteIsWhole(owner);
+  const info = await closeInfo();
+  syncCloserCard(info);
+  const whole = deleteIsWhole(info);
   $('more-delete-sub').textContent = whole ? 'Deletes your sign-in and this care circle, for good' : 'Deletes your sign-in for good';
   if (!state.patientName) {
     try { const pt = (await getDocs(hcol('members'))).docs.map((d) => d.data()).find((m) => m.relation === 'patient'); if (pt && pt.name) state.patientName = pt.name; } catch (e) { /* "the patient" will do */ }
@@ -3717,7 +3760,7 @@ async function syncRecordsCard() {
     h('h3', { class: 'records-danger-h', text: 'Delete my account' }),
     h('p', { class: 'hint', text: whole
       ? 'Erases every record in this circle, for good, and deletes your sign-in. Anyone else in the circle is taken out but keeps their own sign-in. Download the records first if you want a copy.'
-      : 'Deletes your own sign-in and takes you out of ' + (name ? name + "'s circle" : 'this circle') + '. What you logged stays in ' + (name ? name + "'s" : "the patient's") + ' records, because they are theirs.' }),
+      : 'Deletes your own sign-in and takes you out of ' + (name ? name + "'s circle" : 'this circle') + '. What you logged stays in ' + (name ? name + "'s" : "the patient's") + ' records, because they are theirs.' + (info.patient && state.account && state.account.role === 'family' ? ' Only ' + (name || 'the patient') + ', or the person ' + (name || 'they') + ' chose, can delete the whole circle.' : '') }),
     h('button', { class: 'btn btn-danger btn-block', type: 'button', id: 'settings-delete-open', onclick: () => openDeleteSheet(whole) }, 'Delete my account'));
 }
 /* v540: the Daybook Assistant permission, shown and taken back here (asked for the first time a button would send anything) */
@@ -5433,7 +5476,8 @@ const WHATS_NEW = [
     { tag: 'improved', asked: true, text: 'The figures at the top of Today (temperature, drinks, medicines and the others you choose) are now all the same height.' },
     { tag: 'new', asked: true, text: 'Exercise not part of the routine? Untick Show the Exercise tab in Choose tiles and the tab goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.' },
     { tag: 'new', asked: true, text: 'Your limits, under More: put in the oxygen figures your healthcare team gave you, with who gave them, and Daybook shows oxygen amber or red by those instead of its general figures. Useful with COPD, where a usual reading is lower. Only the patient, or whoever set the circle up, can change them.' },
-    { tag: 'improved', text: 'Daybook Assistant now asks the patient once for the whole care circle. Carers can use it once the patient has allowed it, and the patient can stop it for everyone under More, Your records.' }
+    { tag: 'improved', text: 'Daybook Assistant now asks the patient once for the whole care circle. Carers can use it once the patient has allowed it, and the patient can stop it for everyone under More, Your records.' },
+    { tag: 'new', text: 'If something happens to you, under More, Your records: the patient chooses who may close their care circle and delete their records. Nobody else can.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -8526,7 +8570,7 @@ function openSettingsGroup(name, returnTab) {
   if (name === 'country') syncCountryCard();
   if (name === 'limits') syncLimitsCard();
 }
-$('more-delete').addEventListener('click', async (ev) => { const b = ev.currentTarget; b.disabled = true; try { openDeleteSheet(deleteIsWhole(await circleOwner())); } finally { b.disabled = false; } });
+$('more-delete').addEventListener('click', async (ev) => { const b = ev.currentTarget; b.disabled = true; try { openDeleteSheet(deleteIsWhole(await closeInfo())); } finally { b.disabled = false; } });
 $('settings-back').addEventListener('click', () => { showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); }); // after showTab's own scrolls to the top (up to 80ms)
 [['more-packs', 'packs'], ['more-limits', 'limits'], ['more-country', 'country'], ['more-look', 'look'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
   .forEach(([id, group]) => $(id).addEventListener('click', () => openSettingsGroup(group, 'more')));
