@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v574: Old viewers to limited Supporters (d6, 19 December 2026)
+- Household admin gained `viewers-check` (counts, masked ids) and `viewers-move`: each member with the old `viewer` role becomes a Supporter (`readonly`) who sees medicines, treatment and readings, the same fields a new limited invite gets (`see`, `seeTypes`, `seeCols`). Viewers had no More tab, so could not sign out, delete their account or read Privacy (Apple 5.1.1(v)).
+
 ### v573: Who may close the circle (d5 and d25, 19 December 2026)
 - Mark agreed the mock-up ("Build as mocked"). Once the patient has joined, only the patient, or the one person the patient chose, can delete the whole circle. The choice is `households/{hid}.closer` (a full member's uid, or `'me'` for nobody), written only by the bridge's new `/closer` (patient only). Not chosen, or a chosen person who has left: whoever set the circle up (`owner`). Before the patient joins, unchanged (`runsCircle`).
 - Bridge: `closerOf()`, `patientJoined()`, `mayCloseCircle()`; `/circle-delete` uses it. `/account-delete`: an owner who may not close the circle hands it to the patient on leaving, instead of being refused.

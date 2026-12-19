@@ -324,6 +324,27 @@ if (action === 'create') {
     if (apply) await fs.merge('households/' + h.id, { betaCircle: { booleanValue: true }, betaCircleAt: ts() });
   }
   console.log(`${hs.length} circles: ${had} already stamped as Beta circles, ${add} ${apply ? 'stamped now' : 'would be stamped'}, ${late} made after the launch and left alone`);
+} else if (action === 'viewers-check' || action === 'viewers-move') {
+  /* (v574, d6, Mark agreed 19 December 2026) the old "viewer" role has no More tab, so a viewer cannot sign out, delete
+     their account or read Privacy (Apple 5.1.1(v)). viewers-move makes each one a Supporter who sees medicines, treatment
+     and readings, which is what a new limited invite makes (the bridge's seeFieldsOf). Counts and masked ids only. */
+  const apply = action === 'viewers-move';
+  const arr = (list) => ({ arrayValue: { values: list.map((v) => str(v)) } });
+  const fields = { role: str('readonly'), see: arr(['medicines', 'treatment', 'readings']),
+    seeTypes: arr(['med', 'temp', 'vitals', 'weight', 'sleep', 'nap', 'exercise']), seeCols: arr(['medicines', 'days', 'exercise']) };
+  const hs = await fs.list('households');
+  let n = 0, circles = 0;
+  for (const h of hs) {
+    const vs = (await fs.list(`households/${h.id}/members`)).filter((m) => fieldString(m.fields, 'role') === 'viewer');
+    if (!vs.length) continue;
+    circles++;
+    for (const m of vs) {
+      n++;
+      console.log(`   circle ${hidden(h.id)}: viewer ${hidden(m.id)} ${apply ? 'is now a Supporter (medicines, treatment, readings)' : 'would become a Supporter'}`);
+      if (apply) await fs.merge(`households/${h.id}/members/${m.id}`, fields);
+    }
+  }
+  console.log(`${hs.length} circles checked: ${n} viewer${n === 1 ? '' : 's'} in ${circles} circle${circles === 1 ? '' : 's'}${apply ? ', all moved' : ''}`);
 } else if (action === 'members-check') {
   /* (2 December 2026) how each member of one circle got in and when: added by this tool (workflow), the sign-up that made
      the circle, or an invite or a request link (the inviter's masked id). Ids masked, no names. */
@@ -350,6 +371,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, viewers-check, viewers-move, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }
