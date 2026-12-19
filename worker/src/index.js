@@ -2451,19 +2451,53 @@ async function handleRemoveMember(request, env) {
    answer is kept on the person's own record (users/{uid}.aiConsent: when, the words' version, the words, how), like the
    health consent. { allow: false } takes it back. New words need a new version. The app asks again when the version it
    carries is newer than the one kept. */
-const AI_CONSENT_VERSION = 1;
-const AI_CONSENT_WORDS = 'Daybook Assistant is AI from Anthropic, a company in the United States. When I use a Daybook Assistant button, what I chose to send (my notes, scores, or a photo or PDF of a letter, plan, label or results) goes through Daybook\'s server to Anthropic, which does not use it to train its AI. Daybook\'s server keeps no copy. I allow this.';
+const AI_CONSENT_VERSION = 2;
+const AI_CONSENT_WORDS_V1 = 'Daybook Assistant is AI from Anthropic, a company in the United States. When I use a Daybook Assistant button, what I chose to send (my notes, scores, or a photo or PDF of a letter, plan, label or results) goes through Daybook\'s server to Anthropic, which does not use it to train its AI. Daybook\'s server keeps no copy. I allow this.';
+/* v572 (d17): the words name the circle. The patient's answer (or the answer of a carer whose legal authority is recorded
+   on the circle) is also kept on the circle (households/{hid}.aiConsent), and the bridge only answers a circle that has it;
+   everyone who uses the Assistant still agrees for themselves too. Version 1 (my notes, my choice) is asked again once. */
+const AI_CONSENT_WORDS = 'Allow Daybook Assistant? Daybook Assistant is AI from Anthropic, a company in the United States. When it is used, what that button sends goes through Daybook\'s server to Anthropic to be read. Only what a button sends, and only when it is tapped. Anthropic does not use it to train its AI. Daybook\'s server keeps no copy. This is your agreement for your care circle: the people you invite can then use it for your records too. Daybook works fully without it. You can take this back under More, Your records. I allow this.';
+/* Who may agree for the whole circle: the patient themselves, or the carer whose legal authority is the circle's consent */
+async function aiAgreesForCircle(fs, hid, uid) {
+  const me = await fs.get(hp(hid, 'members/' + uid));
+  if (me && f(me.fields, 'relation') === 'patient' && f(me.fields, 'role') === 'family') return true;
+  const house = await fs.get('households/' + hid);
+  const c = house && house.fields && house.fields.consent && house.fields.consent.mapValue && house.fields.consent.mapValue.fields;
+  return !!(c && f(c, 'status') === 'authority' && f(c, 'by') === uid && me && f(me.fields, 'role') === 'family');
+}
+async function circleAiState(fs, hid) {
+  const house = await fs.get('households/' + hid);
+  const c = house && house.fields && house.fields.aiConsent && house.fields.aiConsent.mapValue && house.fields.aiConsent.mapValue.fields;
+  return c && Number(f(c, 'version') || 0) >= AI_CONSENT_VERSION;
+}
 async function handleAiConsent(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   const { who, fs } = a;
   const body = (await readJson(request)) || {};
-  if (a.demo) return json({ ok: true, allowed: body.allow === true, demo: true }); // the shared demo's guest sign-in is public: nothing kept
+  if (a.demo) return json({ ok: true, allowed: body.allow === true, circle: body.allow === true, demo: true }); // the shared demo's guest sign-in is public: nothing kept
   const path = 'users/' + who.uid;
-  if (body.allow === false) { await fs.mergePaths(path, {}, ['aiConsent']); return json({ ok: true, allowed: false }); }
+  const rec = await fs.get(path);
+  const hid = rec && f(rec.fields, 'household');
+  const forCircle = hid ? await aiAgreesForCircle(fs, hid, who.uid) : false;
+  if (body.allow === false) {
+    await fs.mergePaths(path, {}, ['aiConsent']);
+    if (forCircle) await fs.mergePaths('households/' + hid, {}, ['aiConsent']); // the patient taking it back stops it for the circle
+    return json({ ok: true, allowed: false, circle: forCircle ? false : (hid ? !!(await circleAiState(fs, hid)) : false) });
+  }
+  /* the phone apps already in the stores (v552) still carry version 1 and its words: kept on the person's record only, never the circle's */
+  if (body.allow === true && Number(body.version) === 1) {
+    const at1 = new Date().toISOString();
+    await fs.mergePaths(path, { aiConsent: { mapValue: { fields: { at: { timestampValue: at1 }, version: { integerValue: '1' }, words: strVal(AI_CONSENT_WORDS_V1), how: strVal(clean(body.how, 20) || 'app') } } } }, ['aiConsent']);
+    return json({ ok: true, allowed: true, at: at1, version: 1 });
+  }
   if (body.allow !== true || Number(body.version) !== AI_CONSENT_VERSION) return json({ error: 'bad-request', message: 'Update Daybook, then try again.' }, 400);
   const at = new Date().toISOString();
-  await fs.mergePaths(path, { aiConsent: { mapValue: { fields: { at: { timestampValue: at }, version: { integerValue: String(AI_CONSENT_VERSION) }, words: strVal(AI_CONSENT_WORDS), how: strVal(clean(body.how, 20) || 'app') } } } }, ['aiConsent']);
-  return json({ ok: true, allowed: true, at, version: AI_CONSENT_VERSION });
+  const how = strVal(clean(body.how, 20) || 'app');
+  const rec2 = { at: { timestampValue: at }, version: { integerValue: String(AI_CONSENT_VERSION) }, words: strVal(AI_CONSENT_WORDS), how };
+  await fs.mergePaths(path, { aiConsent: { mapValue: { fields: rec2 } } }, ['aiConsent']);
+  if (forCircle) await fs.mergePaths('households/' + hid, { aiConsent: { mapValue: { fields: Object.assign({ by: strVal(who.uid) }, rec2) } } }, ['aiConsent']);
+  const circle = forCircle || (hid ? !!(await circleAiState(fs, hid)) : false);
+  return json({ ok: true, allowed: true, circle, at, version: AI_CONSENT_VERSION });
 }
 async function handleExplain(request, env) {
   if (!env.ANTHROPIC_API_KEY) return json({ error: 'not-set-up', message: 'Daybook Assistant is not switched on yet. Use Send to my AI app for now.' }, 503);
@@ -2477,9 +2511,9 @@ async function handleExplain(request, env) {
   catch (e) { return json({ error: 'unauthorised', message: 'Could not check who you are. Sign out and in again.' }, 401); }
   const demo = !!env.DEMO_PROJECT_ID && who.project === env.DEMO_PROJECT_ID && who.project !== sa.project_id;
   const fs = await firestore(env);
-  let hid = DEMO_HOUSEHOLD;
+  let hid = DEMO_HOUSEHOLD, rec = null;
   if (!demo) {
-    const rec = await fs.get('users/' + who.uid);
+    rec = await fs.get('users/' + who.uid);
     hid = rec && f(rec.fields, 'household');
     if (!hid) return json({ error: 'unauthorised', message: 'This account is not in a Daybook household yet.' }, 403);
     const mem = await fs.get(hp(hid, 'members/' + who.uid));
@@ -2488,6 +2522,15 @@ async function handleExplain(request, env) {
 
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'bad-request', message: 'Could not read what was sent. Try again.' }, 400); }
+  if (!demo) {
+    /* v572 (d17): only for a circle whose patient (or recorded legal authority) allowed it, and only for someone who has agreed
+       themselves. The app from v572 says so with `aiv: 2`; the phone builds already in the stores (v552) do not, and keep the
+       old check (their own agreement, asked in the app) until both stores carry v572 or later: then take this `aiv` test out. */
+    const aiv2 = Number(body.aiv) >= 2;
+    if (aiv2 && !(await circleAiState(fs, hid))) return json({ error: 'ai-consent', circle: true, message: 'Daybook Assistant has not been allowed for this care circle yet. Only the patient can allow it, from their own phone.' }, 403);
+    const ua = rec.fields && rec.fields.aiConsent && rec.fields.aiConsent.mapValue && rec.fields.aiConsent.mapValue.fields;
+    if (aiv2 && (!ua || Number(f(ua, 'version') || 0) < AI_CONSENT_VERSION)) return json({ error: 'ai-consent', message: 'Please allow Daybook Assistant first. Update Daybook if it does not ask.' }, 403);
+  }
   const kind = ['notes', 'programme', 'medicine', 'weekly', 'report', 'mood', 'pain', 'flare', 'sessions', 'results', 'label'].includes(body.kind) ? body.kind : 'document';
   const text = String(body.text || '').slice(0, EXPLAIN_MAX_TEXT_CHARS);
   const pages = Array.isArray(body.pages) ? body.pages.slice(0, EXPLAIN_MAX_PAGES).filter((p) => typeof p === 'string' && p.length > 100 && p.length <= EXPLAIN_MAX_PAGE_CHARS) : [];

@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '571';
+const APP_VERSION = '572';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2627,7 +2627,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, fittedMoodReport, buildMoodReport, flareSteroidLines, flareSummaryLines };
+  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, fittedMoodReport, buildMoodReport, flareSteroidLines, flareSummaryLines, askAiConsent };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -3726,18 +3726,23 @@ async function syncAiCard() {
   if (!card) return;
   card.hidden = !explainAvailable();
   if (card.hidden) return;
-  const yes = await aiAllowed();
+  const circle = await aiCircleAllowed();
+  const yes = circle && await aiAllowed();
+  const mine = aiForCircle(), pw = patientWord();
   $('settings-ai-text').textContent = yes
-    ? 'You allowed Daybook Assistant to send what you choose to Anthropic, in the US, when you tap one of its buttons. Nothing is sent otherwise.'
-    : 'Not allowed. Daybook asks the first time you tap a Daybook Assistant button, and sends nothing until you allow it.';
+    ? (mine ? 'You allowed Daybook Assistant for the care circle: what a button sends goes to Anthropic, in the US, only when it is tapped. Stopping it stops it for everyone in the circle.'
+      : 'You allowed Daybook Assistant to send what you choose to Anthropic, in the US, when you tap one of its buttons. Nothing is sent otherwise.')
+    : !circle && !mine ? pw + ' has not allowed Daybook Assistant yet. Only ' + pw + ' can, from ' + pw + '\'s own phone. Everything else works as before.'
+      : 'Not allowed. Daybook asks the first time you tap a Daybook Assistant button, and sends nothing until you allow it.';
   const btn = $('settings-ai-btn');
   btn.hidden = !yes;
   btn.textContent = 'Stop Daybook Assistant';
 }
 $('settings-ai-btn').addEventListener('click', async (ev) => {
   const b = ev.currentTarget;
+  const mine = aiForCircle();
   b.disabled = true;
-  try { await setAiConsent(false); toast('Daybook Assistant is stopped. It will ask before it sends anything again.'); }
+  try { await setAiConsent(false); toast(mine ? 'Daybook Assistant is stopped for the care circle. It will ask before it sends anything again.' : 'Daybook Assistant is stopped. It will ask before it sends anything again.'); }
   catch (e) { toast(e.message || 'Could not save that'); }
   finally { b.disabled = false; syncAiCard(); }
 });
@@ -5427,7 +5432,8 @@ const WHATS_NEW = [
     { tag: 'improved', asked: true, text: 'Bigger names: the quick-add tiles on Today and the report names are now the same size as the rest of the text, and the labels on the figures at the top of Today are larger too.' },
     { tag: 'improved', asked: true, text: 'The figures at the top of Today (temperature, drinks, medicines and the others you choose) are now all the same height.' },
     { tag: 'new', asked: true, text: 'Exercise not part of the routine? Untick Show the Exercise tab in Choose tiles and the tab goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.' },
-    { tag: 'new', asked: true, text: 'Your limits, under More: put in the oxygen figures your healthcare team gave you, with who gave them, and Daybook shows oxygen amber or red by those instead of its general figures. Useful with COPD, where a usual reading is lower. Only the patient, or whoever set the circle up, can change them.' }
+    { tag: 'new', asked: true, text: 'Your limits, under More: put in the oxygen figures your healthcare team gave you, with who gave them, and Daybook shows oxygen amber or red by those instead of its general figures. Useful with COPD, where a usual reading is lower. Only the patient, or whoever set the circle up, can change them.' },
+    { tag: 'improved', text: 'Daybook Assistant now asks the patient once for the whole care circle. Carers can use it once the patient has allowed it, and the patient can stop it for everyone under More, Your records.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -17853,12 +17859,30 @@ function touchReminderPlan(what) {
    once, in their own words, whether they allow it: what goes, to whom (Anthropic, in the US) and that nothing is kept. The
    answer is recorded by the bridge on users/{uid}.aiConsent (who, when, the exact words, AI_CONSENT_VERSION) and can be taken
    back under More, Your records. A modal <dialog> of its own, because the buttons that send sit inside sheets that must stay open. */
-const AI_CONSENT_VERSION = 1;
+/* v572 (d17): version 2. The patient's agreement is for the whole care circle and is kept on the circle too
+   (households/{hid}.aiConsent, written only by the bridge); a carer can use the Assistant only once the patient has allowed it
+   (or a carer whose legal authority is the circle's consent allowed it for them), and still agrees for themselves. */
+const AI_CONSENT_VERSION = 2;
 const AI_SENDS = {
   label: 'the photo of the label', notes: 'the notes you wrote', report: 'the notes and scores in the report', flare: 'the flare plan you chose',
   results: 'the results sheet you chose', mood: 'the mood and wellbeing scores and notes for the dates', pain: 'the pain scores and notes for the dates',
   medicine: 'the photo of the medicine box', document: 'the letter or document', sessions: 'the treatment plan you chose', programme: 'the exercise plan you chose'
 };
+const aiDemo = () => !!(state.demo || state.demoLive);
+/* the patient, or the carer whose recorded legal authority is the circle's consent, agrees for the whole circle */
+function aiForCircle() {
+  const me = state.account || {};
+  if (me.relation === 'patient' && me.role === 'family') return true;
+  const c = state.consent || {};
+  return c.status === 'authority' && !!state.user && c.by === state.user.uid && me.role === 'family';
+}
+async function aiCircleAllowed() {
+  if (aiDemo()) return true;
+  if (state.aiCircle === true) return true;
+  try { const d = await getDoc(doc(db, 'households', state.household)); const c = d.exists() && d.data().aiConsent; state.aiCircle = !!(c && c.version >= AI_CONSENT_VERSION); }
+  catch (e) { state.aiCircle = false; }
+  return state.aiCircle;
+}
 async function aiAllowed() {
   if (state.aiConsent === true) return true;
   const user = auth && auth.currentUser;
@@ -17867,21 +17891,37 @@ async function aiAllowed() {
   catch (e) { state.aiConsent = false; }
   return state.aiConsent;
 }
-function askAiConsent(kind) {
+/* A modal <dialog> of its own, because the buttons that send sit inside sheets that must stay open. With `wait`, it only
+   says the patient has not allowed it yet, with one button. */
+function askAiConsent(kind, wait) {
   return new Promise((resolve) => {
     const back = document.activeElement;
-    const what = AI_SENDS[kind] || 'what you chose to send';
-    const dlg = h('dialog', { class: 'ai-consent', 'aria-labelledby': 'ai-consent-title' },
-      h('h2', { id: 'ai-consent-title', text: 'Allow Daybook Assistant?' }),
-      h('p', { text: 'Daybook Assistant is AI from Anthropic, a company in the United States. When you use it, ' + what + ' goes through Daybook\'s server to Anthropic to be read.' }),
-      h('ul', null,
-        h('li', { text: 'Only what that button sends, and only when you tap it.' }),
-        h('li', { text: 'Anthropic does not use it to train its AI. Daybook\'s server keeps no copy.' }),
-        h('li', { text: 'Daybook works fully without it. You can take this back under More, Your records.' })),
-      h('p', { class: 'hint', text: 'The privacy policy, under More, has the details.' }),
-      h('div', { class: 'ai-consent-actions' },
-        h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => dlg.close('yes') }, 'Allow'),
-        h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => dlg.close('no') }, 'Not now')));
+    const what = AI_SENDS[kind] || 'what that button sends';
+    const pw = patientWord();
+    const me = state.account || {};
+    const circleLine = aiDemo() || (me.relation === 'patient' && me.role === 'family')
+      ? 'This is your agreement for your care circle: the people you invite can then use it for your records too.'
+      : aiForCircle()
+        ? 'This is your agreement for ' + pw + '\'s care circle, under your legal authority: the people in it can then use it for ' + pw + '\'s records too.'
+        : pw + ' has allowed it for the care circle. This is your own agreement to use it.';
+    const dlg = wait
+      ? h('dialog', { class: 'ai-consent', 'aria-labelledby': 'ai-consent-title' },
+        h('h2', { id: 'ai-consent-title', text: 'Daybook Assistant' }),
+        h('p', { text: pw + ' has not allowed Daybook Assistant yet. Only ' + pw + ' can, from ' + pw + '\'s own phone. Everything else works as before.' }),
+        h('div', { class: 'ai-consent-actions' },
+          h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => dlg.close('no') }, 'OK')))
+      : h('dialog', { class: 'ai-consent', 'aria-labelledby': 'ai-consent-title' },
+        h('h2', { id: 'ai-consent-title', text: 'Allow Daybook Assistant?' }),
+        h('p', { text: 'Daybook Assistant is AI from Anthropic, a company in the United States. When it is used, it sends ' + what + ' through Daybook\'s server to Anthropic to be read.' }),
+        h('ul', null,
+          h('li', { text: 'Only what a button sends, and only when it is tapped.' }),
+          h('li', { text: 'Anthropic does not use it to train its AI. Daybook\'s server keeps no copy.' }),
+          h('li', { text: circleLine }),
+          h('li', { text: 'Daybook works fully without it. You can take this back under More, Your records.' })),
+        h('p', { class: 'hint', text: 'The privacy policy, under More, has the details.' }),
+        h('div', { class: 'ai-consent-actions' },
+          h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => dlg.close('yes') }, 'Allow'),
+          h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => dlg.close('no') }, 'Not now')));
     dlg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dlg.close('no'); } });
     dlg.addEventListener('close', () => { const yes = dlg.returnValue === 'yes'; dlg.remove(); try { if (back && back.focus) back.focus(); } catch (e) { /* gone */ } resolve(yes); });
     document.body.append(dlg);
@@ -17889,15 +17929,21 @@ function askAiConsent(kind) {
   });
 }
 async function setAiConsent(allow) {
-  await bridgeCall('/ai-consent', { allow: !!allow, version: AI_CONSENT_VERSION }, 'Daybook could not save that just now. Try again in a moment.');
+  const r = await bridgeCall('/ai-consent', { allow: !!allow, version: AI_CONSENT_VERSION }, 'Daybook could not save that just now. Try again in a moment.');
   state.aiConsent = !!allow;
+  state.aiCircle = !!(r && r.circle);
 }
 async function bridgeExplain(payload) {
-  if (!(await aiAllowed())) {
-    if (!(await askAiConsent(payload && payload.kind))) throw new Error('Nothing was sent.');
+  const kind = payload && payload.kind;
+  const circleOk = await aiCircleAllowed();
+  if (!circleOk && !aiForCircle()) { await askAiConsent(kind, true); throw new Error('Nothing was sent.'); }
+  if (!circleOk || !(await aiAllowed())) {
+    if (!(await askAiConsent(kind))) throw new Error('Nothing was sent.');
     await setAiConsent(true);
   }
-  const data = await bridgeCall('/explain', payload, 'Could not reach Daybook Assistant. Try again in a moment.');
+  let data;
+  try { data = await bridgeCall('/explain', Object.assign({ aiv: AI_CONSENT_VERSION }, payload), 'Could not reach Daybook Assistant. Try again in a moment.'); }
+  catch (e) { state.aiCircle = undefined; state.aiConsent = undefined; throw e; }
   if (!data.text) throw new Error('Could not reach Daybook Assistant. Try again in a moment.');
   return data;
 }

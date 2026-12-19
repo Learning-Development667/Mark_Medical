@@ -6,6 +6,14 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v572: Daybook Assistant agreed for the care circle (d17, 19 December 2026)
+- Mark chose "Use these words" on the decisions page (d17). `AI_CONSENT_VERSION` is 2 in the app and the bridge: everyone who agreed under version 1 is asked once more.
+- The patient's Allow is also kept on the circle (`households/{hid}.aiConsent`: by, at, version, words, how), written only by the bridge (`handleAiConsent`, `aiAgreesForCircle()`): the patient, or the carer whose recorded legal authority is the circle's consent (`consent.status` 'authority', `consent.by`). Stop Daybook Assistant from either of them clears the circle's record too.
+- App: `aiForCircle()`, `aiCircleAllowed()` (`state.aiCircle`), `askAiConsent(kind, wait)`. A carer whose patient has not allowed it sees "Sam has not allowed Daybook Assistant yet. Only Sam can, from Sam's own phone. Everything else works as before." and nothing is sent; once allowed, a carer agrees for themselves (bullet: "Sam has allowed it for the care circle. This is your own agreement to use it."). The patient's bullet: "This is your agreement for your care circle: the people you invite can then use it for your records too." Your records' card says which applies.
+- Bridge: `/explain` refuses (`error: 'ai-consent'`) a circle without the record, or a person without version 2, **only when the app sends `aiv: 2`** (from v572). The phone builds in the stores (v552) carry version 1 and keep the old check; `/ai-consent` still takes version 1 from them, on the person's record only (`AI_CONSENT_WORDS_V1`). **Take the `aiv` test and version 1 out once both stores carry v572 or later.** Until then, a carer on a new app is blocked until the patient allows it from v572 or the web.
+- Privacy policy's Daybook Assistant item gained who agrees (copied to the website's privacy.html). What's new: one Improved line.
+- Checked at 390 light and 320 dark: the three dialogs (patient, carer waiting, carer agreeing), axe clean, no sideways scroll, buttons 54px.
+
 ### v571: Resting heart rate's note in Choose tiles (19 December 2026)
 Mark: "why is the resting heart rate text like that, looks terrible". The note "from Apple Health or Health Connect" sat beside the name in a narrow column (one word a line). It is now said once in the At a glance hint, and the tick is just "Resting heart rate". Checked at 390 and 320, no sideways scroll.
 
