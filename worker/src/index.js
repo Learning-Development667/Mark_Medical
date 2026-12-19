@@ -510,6 +510,20 @@ const TZ = 'Europe/London';
 const REMINDER_WINDOW_MIN = 20;   // a time is "due" for this long after it (cron runs every five minutes)
 const NUDGE_AFTER_MIN = 30;       // one more notification if still not logged this long after the time
 const LOGGED_BEFORE_MIN = 60;     // a dose logged this long before the time counts as taken
+/* d8 (Mark, 19 December 2026, from the Parkinson's review): each dose logged counts for one time of that medicine only: the
+   latest time at or before it not yet logged, else the next time within the hour after it. Taken in order through the day.
+   A 07:00 dose taken at 09:10 is the 07:00 dose, so the 10:00 reminder still goes; with 07:00 skipped, a dose at 10:00 is the
+   10:00 one; a second tap adds nothing. The app's Due now uses the same rule (dosesCover() in scripts.js). */
+function dosesCover(times, taken) {
+  const ts = [...new Set(times)].sort((a, b) => a - b), done = new Set();
+  for (const d of taken.slice().sort((a, b) => a - b)) {
+    const back = ts.filter((t) => t <= d && !done.has(t)).pop();
+    const ahead = ts.find((t) => t > d && d >= t - LOGGED_BEFORE_MIN && !done.has(t));
+    const t = back != null ? back : ahead;
+    if (t != null) done.add(t);
+  }
+  return done;
+}
 /* Gentle nudge (v83): one notification at 10:00 London time when the household has switched it on
    (profile/main.stretchNudge) and nothing has been logged on the Exercise tab that day: no exercise entry
    from the picker and no programme stretch ticked. Sent once a day, within the same 20 minute window. */
@@ -828,7 +842,7 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
     const taken = doseMinutes(medId);
     {
       const key = `${medId}|${t}`;
-      const takenSince = taken.some((x) => x >= t - LOGGED_BEFORE_MIN);
+      const takenSince = dosesCover(plan.times.filter((y) => y.medId === medId).map((y) => y.t), taken).has(t);
       if (!sentSet.has(key) && now.minutes >= t && now.minutes < t + REMINDER_WINDOW_MIN && !takenSince) {
         await send(key, { title: 'Daybook', body: `${name} ${dose}`.trim() + ' is due' + bf, tag: key, url: appUrl('today') }, 'A medicine is due'); // v473: Today shows it under Due now
       }

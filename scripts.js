@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '557';
+const APP_VERSION = '558';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -4803,6 +4803,19 @@ function ensureFoodIndexForToday() {
    and whose dose for that time is not logged, with Log it and In 15 minutes. Gone once logged, or two hours on. A tap on a
    reminder opens Today here, even from closed. Facts only: never "missed", never coloured red. */
 const DUE_WINDOW_MIN = 120;
+/* d8 (Mark, 19 December): each dose logged counts for one time only: the latest at or before it not yet logged, else the
+   next within the hour after it; the bridge's reminders use the same rule (dosesCover() in worker/src/index.js). Minutes in,
+   a Set of the times done out. */
+function dosesCover(times, taken) {
+  const ts = [...new Set(times)].sort((a, b) => a - b), done = new Set();
+  for (const d of taken.slice().sort((a, b) => a - b)) {
+    const back = ts.filter((t) => t <= d && !done.has(t)).pop();
+    const ahead = ts.find((t) => t > d && d >= t - 60 && !done.has(t));
+    const t = back != null ? back : ahead;
+    if (t != null) done.add(t);
+  }
+  return done;
+}
 let pendingNotifTab = null;
 function dueNow(now = new Date()) {
   const day = todayStr(), mins = now.getHours() * 60 + now.getMinutes(), out = [];
@@ -4815,11 +4828,12 @@ function dueNow(now = new Date()) {
     const taken = src.filter((e) => e.type === 'med' && e.medId === m.id && e.day === day)
       .map((e) => { const d = e.at && typeof e.at.toDate === 'function' ? e.at.toDate() : e.at ? new Date(e.at) : null; return d && !isNaN(d) ? d.getHours() * 60 + d.getMinutes() : null; }).filter((x) => x != null);
     let due = null;
+    const toMin = (t) => { const [hh, mm] = String(t).split(':').map(Number); return hh * 60 + mm; };
+    const done = dosesCover(times.map(toMin), taken); // d8: each dose counts for one time only
     times.forEach((t) => {
-      const [hh, mm] = String(t).split(':').map(Number);
-      const at = hh * 60 + mm;
+      const at = toMin(t);
       if (!(at <= mins && mins - at <= DUE_WINDOW_MIN)) return;
-      if (!taken.some((x) => x >= at - 60)) due = t; // the dose for this time is not logged yet
+      if (!done.has(at)) due = t; // the dose for this time is not logged yet
     });
     if (due) out.push({ m, at: due });
   });
@@ -5295,6 +5309,7 @@ const WHATS_NEW = [
     { tag: 'new', asked: true, text: 'Carers can fill in a morning or evening check-in for the patient when they cannot. It is always shown as filled in by the carer, on Today and on every report, and kept out of the patient\'s own averages, so the team can tell the patient\'s answers from the carer\'s.' },
     { tag: 'new', asked: true, text: 'Read it back to me: once a writing box has words, tap it to hear them in the phone\'s own voice, and the check-in review can read all your answers back. Handy for checking what Tap to speak heard. Nothing leaves your phone.' },
     { tag: 'fixed', text: 'Setting up as the patient when your carer has already made your Daybook: tap Did someone send you an invite? and type their code, and you join it instead of making a second, empty one.' },
+    { tag: 'fixed', text: 'A dose taken late now counts only for its own time: take the 7:00 dose at 9:10 and the 10:00 reminder still comes, and Due now still shows it.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
