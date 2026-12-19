@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=567">
+  <link rel="stylesheet" href="styles.css?v=568">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -665,7 +665,7 @@
         </div>
 
         <h2 class="section-title">Daily exercises</h2>
-        <p class="hint">Check these with your team before starting, and go gently on low days.</p>
+        <p class="hint">Check these with your team before starting.</p>
         <div id="ex-goals" class="goals"></div>
         <p id="ex-goals-empty" class="muted" hidden>No exercises yet. Tap Add/Edit programme to add your own, or a physio or training programme.</p>
         <p id="ex-not-today" class="muted ex-not-today" hidden></p>
@@ -1142,6 +1142,8 @@
 
         <div class="settings-group-view" data-group="tiles" hidden>
           <div id="settings-tiles" class="card settings-group">
+            <label class="check settings-toggle"><input id="settings-exercise-tab" type="checkbox"><span>Show the Exercise tab</span></label>
+            <p class="hint" id="settings-exercise-tab-hint">Untick it if exercise is not part of the routine. The tab goes for everyone in the care circle; nothing is deleted, and ticking it brings it back.</p>
             <h3 class="settings-sub">At a glance</h3>
             <p class="hint">Choose up to three figures for the top of Today, on this phone only.</p>
             <div id="settings-glance-list" class="tile-ticks"></div>
@@ -1532,6 +1534,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=567"></script>
+  <script type="module" src="scripts.js?v=568"></script>
 </body>
 </html>

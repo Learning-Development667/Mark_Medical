@@ -3099,3 +3099,20 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .recipe-tools .btn { min-height: 44px; }
 .recipe-tools .icon { width: 18px; height: 18px; }
 .recipe-tools .recipe-delete { color: var(--danger); }
+
+/* v568 (d15, Mark agreed the mock-up on 19 December 2026): the quick-add tile names and the report names at 17px, the
+   tile labels at 14px, so no name a person taps or reads first is under the 17px body size */
+.qa { font-size: 17px; }
+.report .report-name, .report-name { font-size: 17px; }
+.tile-label { font-size: 14px; }
+.tabs.tabs-5 { grid-template-columns: repeat(5, 1fr); }
+
+/* v568 (Mark, 19 December 2026: "temp, drinks and med tiles need to all be the same size"): the figures at the top of
+   Today are one height across the row, whatever each one says. They never expand, so stretch is safe here. */
+.status .tiles { align-items: stretch; }
+.status .tiles > .tile { align-self: stretch; height: auto; }
+/* v568: Choose tiles at 320 ran 7px off the side (Resting heart rate's note held its column open) */
+.tile-ticks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tile-ticks .check { min-width: 0; }
+.tile-ticks .check > span { min-width: 0; }
+.tile-ticks .glance-note { display: block; font-weight: 400; }

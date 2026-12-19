@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '567';
+const APP_VERSION = '568';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -1806,7 +1806,28 @@ function setViewerMode(on) {
   $('tabs').classList.toggle('tabs-3', on);
   document.querySelectorAll('.tab[data-tab="today"], .tab[data-tab="exercise"], .tab[data-tab="more"]').forEach((b) => { b.hidden = on; });
   if (on) showTab('meds');
+  syncExerciseTab();
 }
+/* v568 (d11, Mark agreed the mock-up on 19 December 2026: "it should be able to be hidden if exercise is not a part of the
+   patient's routine"): profile/main.hideExercise takes the Exercise tab off for the whole circle. Nothing is deleted, and
+   the 10:00 stretch nudge stays off while it is hidden. Full members change it in Choose tiles. */
+function exerciseTabOn() { return !(state.profile && state.profile.hideExercise); }
+function syncExerciseTab() {
+  const viewer = document.body.classList.contains('is-viewer'), off = !exerciseTabOn();
+  const tab = document.querySelector('.tab[data-tab="exercise"]');
+  if (tab && !viewer) tab.hidden = off;
+  $('tabs').classList.toggle('tabs-5', off && !viewer);
+  const box = $('settings-exercise-tab');
+  if (box) { box.checked = !off; box.disabled = Boolean(state.readOnly || state.viewer); }
+  if (off && document.body.dataset.page === 'exercise') showTab('today');
+}
+$('settings-exercise-tab').addEventListener('change', async (ev) => {
+  const show = ev.target.checked;
+  const data = show ? { hideExercise: false } : { hideExercise: true, stretchNudge: false };
+  if (state.demo) { state.profile = { ...state.profile, ...data }; syncExerciseTab(); toast(show ? 'Exercise tab shown' : 'Exercise tab hidden'); return; }
+  try { await setDoc(hdoc('profile', 'main'), data, { merge: true }); if (!show) touchReminderPlan(); toast(show ? 'Exercise tab shown' : 'Exercise tab hidden'); }
+  catch (e) { console.error(e); toast('Could not save the setting'); ev.target.checked = !show; }
+});
 
 /* Read-only mode: sees every tab and every report exactly like a family member,
    but every add/edit/delete control anywhere in the app is hidden (body.is-readonly
@@ -2820,6 +2841,7 @@ function watchProfile() {
 
 /* ---- Settings (More > Settings): the Food toggle, shared in profile/main ---- */
 function syncSettings() {
+  syncExerciseTab();
   const on = detailedNutritionOn();
   ['settings-nutrition', 'food-nutrition'].forEach((id) => { const box = $(id); if (box.checked !== on) box.checked = on; });
   const target = $('settings-protein');
@@ -5196,7 +5218,7 @@ function renderGlanceCard() {
       renderGlanceExtras();
       toast(name + (ev.target.checked ? ' shown at the top of Today' : ' taken off the top of Today'));
     } });
-    return h('label', { class: 'check settings-toggle' }, box, h('span', { text: name }), key === 'rhr' ? h('small', { class: 'glance-note', text: ' from Apple Health or Health Connect' }) : null);
+    return h('label', { class: 'check settings-toggle' }, box, h('span', null, name, ...(key === 'rhr' ? [h('small', { class: 'glance-note', text: 'from Apple Health or Health Connect' })] : []))); // v568: the note under the name, so 320 never runs off the side
   }));
 }
 
@@ -5323,7 +5345,10 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' },
     { tag: 'improved', asked: true, text: 'Carers: the Mood tile on your phone now asks how the person you look after seems to you. It is kept as your view, under your name in the Mood and wellbeing report, and never counted as their own mood. With Crohn\'s or colitis, the flaring button works the same way and says who marked a flare day.' },
     { tag: 'improved', asked: true, text: 'Who to contact, under More, now folds away behind its heading, with the number of contacts beside it, so More is shorter. Tap the heading to open it; your phone remembers which way you left it.' },
-    { tag: 'improved', asked: true, text: 'My recipes: every recipe now has Edit and Delete buttons. Delete asks first, and meals you already logged with it stay as they are.' }
+    { tag: 'improved', asked: true, text: 'My recipes: every recipe now has Edit and Delete buttons. Delete asks first, and meals you already logged with it stay as they are.' },
+    { tag: 'improved', asked: true, text: 'Bigger names: the quick-add tiles on Today and the report names are now the same size as the rest of the text, and the labels on the figures at the top of Today are larger too.' },
+    { tag: 'improved', asked: true, text: 'The figures at the top of Today (temperature, drinks, medicines and the others you choose) are now all the same height.' },
+    { tag: 'new', asked: true, text: 'Exercise not part of the routine? Untick Show the Exercise tab in Choose tiles and the tab goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -14458,7 +14483,8 @@ function openCheckin(slot, initialDay) {
         const k = li.querySelector('.k'), v = li.querySelector('.v');
         return (k ? k.textContent.trim() : '') + ': ' + (v ? [...v.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join('. ') : '');
       }).join('. '), 'btn btn-secondary btn-block'));
-      if (slot === 'morning' && !state.readOnly) wrap.append(h('p', { class: 'wiz-signpost', text: 'Gentle exercises and stretches are on the Exercise tab, for when you are up and ready. Optional.' }));
+      /* d11 (v568): the pointer only when exercises were chosen and the tab is shown, never on the default list */
+      if (slot === 'morning' && !state.readOnly && exerciseTabOn() && Array.isArray(state.profile && state.profile.programme && state.profile.programme.items) && state.profile.programme.items.length) wrap.append(h('p', { class: 'wiz-signpost', text: 'Gentle exercises and stretches are on the Exercise tab, for when you are up and ready. Optional.' }));
       const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
         save.disabled = true;
         await saveCheckin(slot, day, answers, existing);
@@ -22065,7 +22091,7 @@ function openTimerSheet(item, day) {
     else if (phase === 'lead') { const l = Math.max(0, endAt - Date.now()); text = String(Math.max(1, Math.ceil(l / 1000))); stateText = 'Get ready'; }
     else if (phase === 'running') { left = Math.max(0, endAt - Date.now()); pct = 100 * (1 - left / (total * 1000)); text = fmtClock(left / 1000); stateText = 'Go'; }
     else if (phase === 'paused') { pct = 100 * (1 - remainingMs / (total * 1000)); text = fmtClock(remainingMs / 1000); stateText = 'Paused'; }
-    else { pct = 100; text = '0:00'; stateText = 'Time. Well done.'; }
+    else { pct = 100; text = '0:00'; stateText = 'Time.'; }
     ring.style.setProperty('--p', String(Math.round(pct * 10) / 10));
     clock.textContent = text;
     face.className = 'timer-face' + (phase === 'done' ? ' is-done' : phase === 'lead' ? ' is-lead' : '');
@@ -22258,12 +22284,12 @@ async function toggleGoal(day, id) {
   if (state.demo) {
     state.exercise[day] = { ...after, day };
     renderExercise();
-    if (nowAll && !wasAll) toast('All done for today. Nice work.');
+    if (nowAll && !wasAll) toast('All ticked for today.');
     return;
   }
   try {
     await setDoc(hdoc('exercise', day), { day, done, off, addedBy: state.name, updatedAt: serverTimestamp() }, { merge: true });
-    if (nowAll && !wasAll) toast('All done for today. Nice work.');
+    if (nowAll && !wasAll) toast('All ticked for today.');
   } catch (e) { console.error(e); toast('Could not save'); }
 }
 
