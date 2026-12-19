@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v560: one pain figure across the reports (d12, 19 December 2026)
+Mark agreed d12: the same week read 3.6 on Notes for the team, 3.7 in Trends (an average of every check-in score, not of days) and For the GP's highest missed the check-ins' worst pain. `dayPainFigure(entries, day)` is now the one day figure: the average of the patient's own check-in "Pain right now" scores that day, or, with none, of the Pain tile's scores (Notes' rule since v272); a week is the average of its days. Used by Notes for the team's chart and tile (`painDay`), so also For the GP's Pain tile (it reads the same tiles), and by Trends' Pain card (`trendCards`, now a day figure per day). The tile's note says what it averages (`PAIN_FIGURE_WORDS`). For the GP's "Pain logged" counts and takes the highest from the Pain tile and the patient's check-in pain and worst pain, and says so. The Pain and pain relief report keeps its own fuller figures (all scores, morning against evening), as d12 named only these three. Checked in the harness (`h/d12.cjs`): Trends 3.6 and Notes 3.6 for the preview's week, the label shown, no page errors.
+
 ### v559: the five medicine form changes from the testers (d9, 19 December 2026)
 Mark agreed all five (d9).
 - **Tablets and capsules first** in the NHS list's suggestions (`dmdMatches()` gathers up to 200 matches, then puts names with tablet or capsule first, each group in the list's order; names starting with the typed letters still come before those with it as a later word).

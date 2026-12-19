@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '559';
+const APP_VERSION = '560';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5312,6 +5312,7 @@ const WHATS_NEW = [
     { tag: 'fixed', text: 'A dose taken late now counts only for its own time: take the 7:00 dose at 9:10 and the 10:00 reminder still comes, and Due now still shows it.' },
     { tag: 'improved', asked: true, text: 'Medicines: tablets and capsules come first when you type a name; each card says what a dose usually is, such as "Usually 2 tablets (16 mg)"; an open card has its own Edit button; and the button for a new supply now says Prescription collected.' },
     { tag: 'improved', asked: true, text: 'A medicine read from a photo of its label starts with its times ticked, from how many times a day the label says (twice a day: Morning and Night). Change or untick any of them.' },
+    { tag: 'fixed', text: 'The week\'s pain average is now the same figure on Notes for the team, For the GP and Trends, and says what it is an average of. For the GP\'s highest pain now includes the check-ins\' worst pain of the day.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
@@ -11040,10 +11041,14 @@ async function buildSummary(spec, from, to, patient) {
     const pt = tile('Pain');
     if (pt) tileRows([pt]);
     const pains = entries.filter((e) => e.type === 'pain' && e.value != null && e.value !== '' && Number.isFinite(Number(e.value)));
-    if (pains.length) {
-      const worst = pains.reduce((a, e) => (Number(e.value) > Number(a.value) ? e : a), pains[0]);
-      const sevDays = new Set(pains.filter((e) => Number(e.value) >= 7).map((e) => e.day));
-      p('Pain logged:', `${plural(pains.length, 'score')} on ${plural(new Set(pains.map((e) => e.day)).size, 'day')}. Highest ${worst.value} out of 10, on ${rDay(worst.day)}.${sevDays.size ? ' Seven or more on ' + plural(sevDays.size, 'day') + '.' : ''}`);
+    /* d12: the highest takes the check-ins' pain and worst pain of the day too, not only the Pain tile */
+    const okN = (v) => v != null && v !== '' && Number.isFinite(Number(v));
+    const scores = pains.map((e) => ({ day: e.day, v: Number(e.value) }));
+    entries.filter(isPatientCheckin).forEach((e) => { ['pain', 'worstPain'].forEach((k) => { if (okN(e[k])) scores.push({ day: e.day, v: Number(e[k]) }); }); });
+    if (scores.length) {
+      const worst = scores.reduce((a, x) => (x.v > a.v ? x : a), scores[0]);
+      const sevDays = new Set(scores.filter((x) => x.v >= 7).map((x) => x.day));
+      p('Pain logged:', `${plural(scores.length, 'score')} on ${plural(new Set(scores.map((x) => x.day)).size, 'day')}, from the check-ins and the Pain tile. Highest ${worst.v} out of 10, on ${rDay(worst.day)}.${sevDays.size ? ' Seven or more on ' + plural(sevDays.size, 'day') + '.' : ''}`);
       const said = pains.filter((e) => String(e.note || '').trim()).slice(-3).reverse();
       said.forEach((e) => items.push({ t: 'note', when: rDay(e.day), who: e.addedBy || '', words: String(e.note).trim() }));
     } else p('Pain logged:', 'No pain scores in this period.', true);
@@ -11309,11 +11314,7 @@ function twoPageCharts(entries, days) {
 
   /* Pain: the day's average of the patient's check-in scores (pain readings where there was no check-in score) */
   const ci = entries.filter(isPatientCheckin);
-  const painDay = days.map((d) => {
-    const c = ci.filter((e) => e.day === d && e.pain != null).map((e) => Number(e.pain));
-    const r = c.length ? c : entries.filter((e) => e.type === 'pain' && e.day === d && e.value != null).map((e) => Number(e.value));
-    return r.length ? Math.round(r.reduce((t, v) => t + v, 0) / r.length * 10) / 10 : null;
-  });
+  const painDay = days.map((d) => dayPainFigure(entries, d));
   const painAll = [];
   ci.forEach((e) => { if (e.pain != null) painAll.push(Number(e.pain)); if (e.worstPain != null) painAll.push(Number(e.worstPain)); });
   entries.filter((e) => e.type === 'pain' && e.value != null).forEach((e) => painAll.push(Number(e.value)));
@@ -11429,7 +11430,7 @@ function twoPageTiles(entries, from, to, f) {
   else { const a = Math.round(avg(oxs)); tiles.push({ k: 'Oxygen', v: String(a), unit: '% average', note: nRead(oxs.length), tone: toneOf(a <= LO.red, a <= LO.amber) }); }
   /* Pain: the average of each day's score; amber from 4 (the NHS scale's moderate, v243), red from 7 */
   if (f.pAvg == null) tiles.push(none('Pain', 'pain scores'));
-  else { const a = r1(f.pAvg); tiles.push({ k: 'Pain', v: String(a), unit: '/10 average', note: 'Average of ' + plural(f.pDays || 0, 'day') + ' scored.' + filledForShort(entries, from, to, 'pain'), tone: toneOf(a >= 7, a >= 4) }); }
+  else { const a = r1(f.pAvg); tiles.push({ k: 'Pain', v: String(a), unit: '/10 average', note: 'Average of ' + PAIN_FIGURE_WORDS + ', ' + plural(f.pDays || 0, 'day') + ' scored.' + filledForShort(entries, from, to, 'pain'), tone: toneOf(a >= 7, a >= 4) }); }
   if (!f.nights.length) tiles.push(none('Sleep', 'nights logged'));
   /* Sleep is a count of short nights (v277, Mark: "sleep how many under 5 hours"), with the average under it */
   else {
@@ -13655,6 +13656,16 @@ function filledForDays(entries, days, slots, key) {
 function filledForWho(entries, from, to) {
   const names = [...new Set(entries.filter((e) => isFilledFor(e) && (!from || e.day >= from) && (!to || e.day <= to)).map((e) => e.addedBy || 'a carer'))];
   return names.length ? 'Filled in by ' + joinAnd(names) + ' for ' + reportPatientName() : '';
+}
+/* d12 (Mark, 19 December): one pain figure for a day, shared by Notes for the team, For the GP and Trends, so the same week
+   reads the same everywhere: the average of the patient's own check-in "Pain right now" scores that day, or, with no
+   check-in score, of the Pain tile's scores. A week's figure is the average of its days (PAIN_FIGURE_WORDS says so). */
+const PAIN_FIGURE_WORDS = "each day's pain from the check-ins, or the Pain tile on days without one";
+function dayPainFigure(entries, d) {
+  const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const c = entries.filter((e) => e.day === d && isPatientCheckin(e)).map((e) => num(e.pain)).filter((v) => v != null);
+  const r = c.length ? c : entries.filter((e) => e.type === 'pain' && e.day === d).map((e) => num(e.value)).filter((v) => v != null);
+  return r.length ? Math.round(r.reduce((t, v) => t + v, 0) / r.length * 10) / 10 : null;
 }
 function isPatientCheckin(e) { return e.type === 'checkin' && e.slot !== 'carer' && e.slot !== 'weekcarer' && !isCarerDaySlot(e.slot) && !isForSlot(e.slot); }
 /* who a filled-in check-in is for, in the words of whoever reads it */
@@ -19389,7 +19400,7 @@ function trendCards(entries) {
     const show = (e) => (e ? (st ? fmtStLb(e.value) : ovF1(weightNum(e.value))) : null);
     cards.push({ key: 'weight', group: 'body', name: 'Weight', has: ws.length > 0, val: show(w[w.length - 1]), unit: st ? '' : weightUnit(), was: 'A week before ' + (l.length ? show(l[l.length - 1]) + (st ? '' : ' ' + weightUnit()) : 'none'), series: perDay(ws.map((e) => ({ day: e.day, v: weightNum(e.value) }))), kind: 'latest' }); }
   /* How you feel: the check-ins' own scores, the patient's alone */
-  reading('pain', 'feel', 'Pain', ent.filter((e) => isPatientCheckin(e) && e.pain != null).map((e) => ({ day: e.day, v: Number(e.pain) })), 'out of 10', ovF1);
+  reading('pain', 'feel', 'Pain', days.map((d) => ({ day: d, v: dayPainFigure(ent, d) })).filter((r) => r.v != null), 'out of 10', ovF1); // d12: the same day figure as the reports
   reading('mood', 'feel', 'Mood', ent.filter((e) => isPatientCheckin(e) && e.mood != null).map((e) => ({ day: e.day, v: Number(e.mood) })), 'out of 10', ovF1);
   const energy = ent.filter((e) => isPatientCheckin(e) && e.slot === 'evening' && Number(e.energy) > 0).map((e) => ({ day: e.day, v: Number(e.energy) }));
   if (energy.length) reading('own-energy-today', 'feel', 'Energy', energy, 'out of 10', ovF1);
