@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '563';
+const APP_VERSION = '564';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2606,7 +2606,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
+  window.daybookPreview = { state, applySeeToReports, openEditMed, summaryRows, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin, openAdd, carerLog, renderFlareRow, flareSteroidLines, flareSummaryLines };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -4962,7 +4962,7 @@ function entrySub(e) {
   if (e.type === 'nap') { const d0 = entryDate(e); if (d0) bits.push(fmtTime(d0) + ' to ' + showClock(addMinutesHm(hhmm(d0), e.value))); bits.push('A nap, kept apart from the night'); if (e.note) bits.push(e.note); }
   if (e.type === 'checkin') { const s = checkinSummary(e); if (s) bits.push(s); }
   if (e.type === 'pain' && e.note) bits.push(e.note);
-  if (e.type === 'mood') { bits.push('Logged between the check-ins'); if (e.note) bits.push(e.note); }
+  if (e.type === 'mood') { bits.push(isCarerMood(e) ? 'Their view of ' + patientWord() + "'s mood" : 'Logged between the check-ins'); if (e.note) bits.push(e.note); }
   if (e.type === 'track') { bits.push('Something you track'); if (e.note) bits.push(e.note); }
   if (e.type === 'symptom') { const c = causeOf(e); bits.push(c ? 'Side effect of ' + c.name + (e.sessionDay ? ' on ' + fmtDayShort(e.sessionDay) : '') : 'Symptom'); if (e.fromCheckin) bits.push('From the ' + slotWord(e.fromCheckin).toLowerCase() + ' check-in'); if (e.note) bits.push(e.note); }
   if (e.type === 'bowel') { const ts = bowelTypes(e); if (ts.length > 1) bits.push(ts.map((t) => bristolName(t)).join(', ')); const f = bowelFlagWords(e); if (f) bits.push(f); if (e.note) bits.push(e.note); }
@@ -5320,7 +5320,8 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
     { tag: 'new', text: 'Daybook Assistant now asks once before it sends anything, and says what goes and where. You can stop it again under More, Your records.' },
     { tag: 'improved', asked: true, text: 'Having a rough morning or evening? The check-in now shows just the one button at the top, so the first question is in view under it.' },
-    { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' }
+    { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' },
+    { tag: 'improved', asked: true, text: 'Carers: the Mood tile on your phone now asks how the person you look after seems to you. It is kept as your view, under your name in the Mood and wellbeing report, and never counted as their own mood. With Crohn\'s or colitis, the flaring button works the same way and says who marked a flare day.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -7018,14 +7019,17 @@ function openAdd(type, editEntry, preset) {
   /* Mood (v305): a mood score any time between the check-ins, like the Pain tile. Mark: "Meds has
      its own tab", so this tile took the Medicine one's place on Today. */
   if (type === 'mood') {
-    const sl = sliderBlock({ kind: 'slider', q: 'How is your mood right now?', low: '1 rough', high: '10 great' }, editEntry ? editEntry.value : null);
-    const moodNote = h('textarea', { rows: 3, placeholder: 'e.g. a good chat, worried about tomorrow' });
+    /* d2 (v564): on a carer's phone the tile asks for the carer's view of the patient's mood, kept apart from the patient's own */
+    const asCarer = editEntry ? isCarerMood(editEntry) : isCarerUser();
+    const moodQ = asCarer ? 'How is ' + patientWord() + "'s mood, as you see it?" : 'How is your mood right now?';
+    const sl = sliderBlock({ kind: 'slider', q: moodQ, low: '1 rough', high: '10 great' }, editEntry ? editEntry.value : null);
+    const moodNote = h('textarea', { rows: 3, placeholder: asCarer ? 'e.g. quiet at lunch, laughed at the film' : 'e.g. a good chat, worried about tomorrow' });
     moodNote.value = (editEntry && editEntry.note) || '';
-    body.append(h('p', { class: 'wiz-q', text: 'How is your mood right now?' }), ...sl.nodes, field('Time', time), field('What is behind it? (optional)', moodNote), ...[speakButton(moodNote)].filter(Boolean));
+    body.append(h('p', { class: 'wiz-q', text: moodQ }), ...(asCarer ? [h('p', { class: 'hint', text: 'Kept as your view, apart from ' + patientWord() + "'s own mood scores." })] : []), ...sl.nodes, field('Time', time), field(asCarer ? 'What did you notice? (optional)' : 'What is behind it? (optional)', moodNote), ...[speakButton(moodNote)].filter(Boolean));
     getData = () => {
       const v = sl.value();
       if (v == null) return missing(sl.nodes.find((n) => n.type === 'range') || sl.nodes[0], 'Slide to a number first');
-      return { type: 'mood', value: v, note: moodNote.value.trim() };
+      return { type: 'mood', value: v, note: moodNote.value.trim(), ...(asCarer ? { view: 'carer' } : {}) };
     };
   }
 
@@ -11354,10 +11358,10 @@ function twoPageCharts(entries, days) {
 
   /* v306: the Mood tile's readings between the check-ins count in the day's average, and show as rings, like pain's */
   const moodScores = days.map((d) => [...ci.filter((e) => e.day === d && e.mood != null).map((e) => Number(e.mood)),
-    ...entries.filter((e) => e.type === 'mood' && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value))]);
+    ...entries.filter((e) => isPatientMood(e) && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value))]);
   const moodDay = moodScores.map((l) => (l.length ? Math.round(l.reduce((t, v) => t + v, 0) / l.length * 10) / 10 : null));
-  const moodBetween = days.map((d) => { const l = entries.filter((e) => e.type === 'mood' && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value)); return l.length ? Math.min(...l) : null; });
-  const moodBetweenN = entries.filter((e) => e.type === 'mood' && days.includes(e.day)).length;
+  const moodBetween = days.map((d) => { const l = entries.filter((e) => isPatientMood(e) && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value)); return l.length ? Math.min(...l) : null; });
+  const moodBetweenN = entries.filter((e) => isPatientMood(e) && days.includes(e.day)).length;
   const forMood = filledForDays(entries, days, ['morning', 'evening'], 'mood');
   const lowMood = days.filter((d, i) => (dayMoodOf(d) && dayMoodOf(d) <= 2) || moodScores[i].some((v) => v <= 4));
   charts.push({ key: 'mood', title: 'Mood (1 to 10)', stat: !vals(moodDay).length && !lowMood.length ? 'No scores' : lowMood.length ? 'Low on ' + plural(lowMood.length, 'day') : 'No low days',
@@ -11697,7 +11701,7 @@ function whenWords(day, today) {
    report as its own little area). Kept apart from the patient's figures; the patient's own score at the same time sits beside
    each one for comparison. Every observation is given whole. Null when the carer added nothing in the period. */
 function carerLog(entries, from, to) {
-  const rows = entries.filter((e) => e.type === 'checkin' && isCarerDaySlot(e.slot) && e.day >= from && e.day <= to && (e.mood != null || String(e.noticed || '').trim()));
+  const rows = entries.filter((e) => ((e.type === 'checkin' && isCarerDaySlot(e.slot) && (e.mood != null || String(e.noticed || '').trim())) || (isCarerMood(e) && e.value != null)) && e.day >= from && e.day <= to);
   if (!rows.length) return null;
   const pw = patientWord(), own = pw === 'them' ? 'their own' : pw + "'s own";
   const names = [...new Set(rows.map((e) => e.addedBy || 'the carer'))];
@@ -11706,11 +11710,20 @@ function carerLog(entries, from, to) {
   rows.forEach((e) => { (byDay[e.day] = byDay[e.day] || []).push(e); });
   const mine = [], theirs = [];
   const days = Object.keys(byDay).sort().map((day) => {
-    const list = byDay[day].slice().sort((a, b) => (a.slot === b.slot ? 0 : a.slot === 'carermorning' ? -1 : 1));
+    const list = byDay[day].slice().sort((a, b) => entryDate(a) - entryDate(b));
     const moods = [], texts = [];
     list.forEach((e) => {
-      const w = e.slot === 'carermorning' ? 'Morning' : 'Evening';
       const by = names.length > 1 ? ' (' + (e.addedBy || 'the carer') + ')' : '';
+      if (isCarerMood(e)) {
+        /* d2 (v564): the Mood tile on the carer's phone, at the time it was logged */
+        const w = fmtTime(entryDate(e));
+        moods.push(`${w}${by} ${e.value}/10`);
+        mine.push({ day, v: Number(e.value) });
+        const t = String(e.note || '').trim();
+        if (t) texts.push(`${w}${by}: ${t}`);
+        return;
+      }
+      const w = e.slot === 'carermorning' ? 'Morning' : 'Evening';
       if (e.mood != null) {
         const pm = patientMood(day, e.slot === 'carermorning' ? 'morning' : 'evening');
         moods.push(`${w}${by} ${e.mood}/10` + (pm != null ? ` (${own} ${pm})` : ''));
@@ -12537,7 +12550,8 @@ function flareSteroidLines(from, to) {
   if (packOn('ibd')) return [];
   const out = [];
   const fds = Object.keys(state.days || {}).filter((d) => d >= from && d <= to && state.days[d].flare).sort();
-  if (fds.length) out.push({ topic: 'Flares', text: `Marked as a flare day on ${plural(fds.length, 'day')} (${listDays(fds)}).`, short: `Flare days: ${fds.length} (${listDays(fds)})` });
+  const byC = fds.filter((d) => flareMarkedBy(d));
+  if (fds.length) out.push({ topic: 'Flares', text: `Marked as a flare day on ${plural(fds.length, 'day')} (${listDays(fds)})` + (byC.length ? `, ${byC.length === fds.length ? 'all' : byC.length} marked by ${joinAnd([...new Set(byC.map(flareMarkedBy))])}` : '') + '.', short: `Flare days: ${fds.length} (${listDays(fds)})` });
   const ster = steroidCourses().filter((m) => m.courseStart <= to && (!m.courseEnd || m.courseEnd >= from));
   if (ster.length) out.push({ topic: 'Steroids', text: 'Steroid course: ' + ster.map((m) => m.name + ' from ' + fmtDayShort(m.courseStart) + (m.courseEnd ? ' to ' + fmtDayShort(m.courseEnd) + (m.courseEnd > todayStr() ? ' (planned)' : '') : '')).join('; ') + '.', short: 'Steroid course: ' + ster.map((m) => m.name + ' from ' + fmtDayShort(m.courseStart) + (m.courseEnd ? ' to ' + fmtDayShort(m.courseEnd) : '')).join('; ') });
   return out;
@@ -12983,7 +12997,7 @@ function summaryRows(entries, from, to) {
   }
 
   /* v306: a Mood tile reading of 4 or under between the check-ins makes a low day too */
-  const moodReads = entries.filter((e) => e.type === 'mood' && e.day >= from && e.day <= to && e.value != null);
+  const moodReads = entries.filter((e) => isPatientMood(e) && e.day >= from && e.day <= to && e.value != null);
   const moodDays = [...new Set(Object.keys(state.dayMood || {}).filter((d) => d >= from && d <= to).concat(moodReads.map((e) => e.day)))].sort();
   if (moodDays.length) {
     const low = moodDays.filter((d) => (dayMoodOf(d) && dayMoodOf(d) <= 2) || moodReads.some((e) => e.day === d && Number(e.value) <= 4));
@@ -13057,7 +13071,7 @@ function noteContext(e) {
     }
     case 'med': return 'with ' + (e.medName || 'a medicine');
     case 'pain': return 'with pain ' + e.value + '/10';
-    case 'mood': return 'with mood ' + e.value + '/10';
+    case 'mood': return isCarerMood(e) ? 'with their view of ' + reportPatientName() + "'s mood, " + e.value + '/10' : 'with mood ' + e.value + '/10';
     case 'symptom': return 'with ' + String(e.what || 'a symptom').toLowerCase() + ' ' + e.value + '/10';
     case 'bowel': return e.none ? 'with no bowel movement that day' : 'with bowels ' + bowelTypeText(e) + (bowelFlagWords(e) ? ', ' + bowelFlagWords(e).toLowerCase() : '');
     default: return '';
@@ -13689,6 +13703,9 @@ function dayPainFigure(entries, d) {
   const r = c.length ? c : entries.filter((e) => e.type === 'pain' && e.day === d).map((e) => num(e.value)).filter((v) => v != null);
   return r.length ? Math.round(r.reduce((t, v) => t + v, 0) / r.length * 10) / 10 : null;
 }
+/* d2 (v564): a Mood tile reading a carer logs is their view of the patient's mood, never the patient's own figure */
+function isCarerMood(e) { return Boolean(e) && e.type === 'mood' && e.view === 'carer'; }
+function isPatientMood(e) { return Boolean(e) && e.type === 'mood' && e.view !== 'carer'; }
 function isPatientCheckin(e) { return e.type === 'checkin' && e.slot !== 'carer' && e.slot !== 'weekcarer' && !isCarerDaySlot(e.slot) && !isForSlot(e.slot); }
 /* who a filled-in check-in is for, in the words of whoever reads it */
 function forWho() { return state.account && state.account.relation === 'patient' ? 'you' : patientFullName() ? patientWord() : 'the patient'; }
@@ -14639,6 +14656,9 @@ function openWeekCheck(initialDay, slot = weekSlot()) {
    said to do. It never judges whether it is a flare, and never tells anyone to ring: that is the plan's job. ---- */
 function flarePlan() { return (state.profile && state.profile.flarePlan) || {}; }
 function isFlareDay(d) { const x = state.days && state.days[d]; return Boolean(x && x.flare); }
+/* d2 (v564): a flare day a carer marked is their view, said so with their name (flareBy) wherever it is shown */
+function flareMarkedBy(d) { const x = state.days && state.days[d]; return x && x.flare && x.flareBy ? String(x.flareBy) : ''; }
+function flareTitle() { return isCarerUser() ? 'I think ' + patientWord() + ' is flaring' : "I think I'm flaring"; }
 function flareStart(day) { let d = day; while (isFlareDay(addDays(d, -1))) d = addDays(d, -1); return d; }
 function flareContact() { const want = flarePlan().contact; if (!want) return null; return ((state.profile && state.profile.calls) || []).find((c) => c.label === want) || null; }
 function renderFlareRow() {
@@ -14650,15 +14670,17 @@ function renderFlareRow() {
   row.disabled = state.readOnly;
   row.classList.toggle('is-flare', isFlareDay(day));
   row.dataset.day = day;
+  row.querySelector('.checkin-title').textContent = flareTitle();
   if (isFlareDay(day)) {
     const start = flareStart(day), n = dayGap(start, day) + 1;
-    sub.textContent = (n === 1 ? 'Flare day. ' : 'Flaring since ' + fmtDayShort(start) + ', day ' + n + '. ') + 'Tap for the 7-day summary, the plan and your calls.';
+    const by = flareMarkedBy(start);
+    sub.textContent = (n === 1 ? 'Flare day' : 'Flaring since ' + fmtDayShort(start) + ', day ' + n) + (by ? ', marked by ' + by : '') + '. Tap for the 7-day summary, the plan and your calls.';
   } else sub.textContent = 'Tap if things are flaring: a 7-day summary to read out or send, what the team told you to do, and a log of your calls.';
 }
 $('flare-row').addEventListener('click', () => openFlareSheet($('flare-row').dataset.day || state.selectedDay));
 async function setFlareDay(day, on) {
-  const data = { flare: on, updatedBy: state.name };
-  if (state.demo) { state.days[day] = { ...(state.days[day] || {}), flare: on }; renderCheckins(); if (!$('view-chemo').hidden) renderChemo(); return true; }
+  const data = { flare: on, updatedBy: state.name, flareBy: on && isCarerUser() ? (state.name || 'a carer') : '' };
+  if (state.demo) { state.days[day] = { ...(state.days[day] || {}), flare: on, updatedBy: state.name, flareBy: data.flareBy }; renderCheckins(); if (!$('view-chemo').hidden) renderChemo(); return true; }
   try { await setDoc(hdoc('days', day), { ...data, updatedAt: serverTimestamp() }, { merge: true }); return true; }
   catch (e) { console.error(e); toast('Could not save'); return false; }
 }
@@ -14684,7 +14706,7 @@ function flareSummaryLines(day, results = []) {
   const lines = [];
   const who = patientFullName() || state.name || '';
   lines.push('Last 7 days, ' + fmtDayShort(from) + ' to ' + fmtDayShort(day) + (who ? ', for ' + who : '') + '.');
-  if (isFlareDay(day)) { const st = flareStart(day); lines.push('Marked as flaring since ' + fmtDayShort(st) + ' (day ' + (dayGap(st, day) + 1) + ').'); }
+  if (isFlareDay(day)) { const st = flareStart(day), by = flareMarkedBy(st); lines.push('Marked as flaring' + (by ? ' by ' + by : '') + ' since ' + fmtDayShort(st) + ' (day ' + (dayGap(st, day) + 1) + ').'); }
   const stoma = ibdStoma();
   const bowels = es.filter((e) => e.type === 'bowel');
   const real = bowels.filter((e) => !e.none);
@@ -14782,7 +14804,7 @@ async function openFlareSheet(day) {
     planBox, lineBox, sumBox, callBox,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Close'));
   if (state.readOnly) tick.disabled = true;
-  openSheet("I think I'm flaring", body);
+  openSheet(flareTitle(), body);
 }
 function openFlarePlanSheet(back) {
   const plan = flarePlan();
@@ -15786,7 +15808,7 @@ function buildMoodReport(n) {
     const m = ci.find((e) => e.day === d && e.slot === 'morning'), ev = ci.find((e) => e.day === d && e.slot === 'evening');
     const moodM = score(m, 'mood'), moodE = score(ev, 'mood');
     /* the Mood tile's readings between the check-ins count too (v306, Mark: mood goes up and down through a day) */
-    const readings = entries.filter((e) => e.type === 'mood' && e.day === d && score(e, 'value') != null).sort((a, b) => entryDate(a) - entryDate(b))
+    const readings = entries.filter((e) => isPatientMood(e) && e.day === d && score(e, 'value') != null).sort((a, b) => entryDate(a) - entryDate(b))
       .map((e) => ({ v: Number(e.value), at: fmtTime(entryDate(e)), note: text(e.note) }));
     const moods = [moodM, ...readings.map((r) => r.v), moodE].filter((v) => v != null);
     const pains = [score(m, 'pain'), score(ev, 'pain'), score(ev, 'worstPain'), ...entries.filter((e) => e.type === 'pain' && e.day === d).map((e) => Number(e.value))].filter((v) => v != null && !isNaN(v));
@@ -19344,7 +19366,7 @@ async function renderVitals() {
   });
 
   const ciMood = entries.filter((e) => isPatientCheckin(e) && e.mood != null).map((e) => ({ x: entryDate(e).getTime(), y: Number(e.mood) }));
-  const spotMood = entries.filter((e) => e.type === 'mood' && e.value != null).map((e) => ({ x: entryDate(e).getTime(), y: Number(e.value) }));
+  const spotMood = entries.filter((e) => isPatientMood(e) && e.value != null).map((e) => ({ x: entryDate(e).getTime(), y: Number(e.value) }));
   makeChart('mood', {
     type: 'line',
     data: { datasets: [
@@ -20818,6 +20840,7 @@ function renderFlareCard() {
   const plan = flarePlan(), c = flareContact();
   $('flare-card-text').textContent = plan.steps ? excerpt(plan.steps, 160) : 'No flare plan written in yet. Put in what your IBD team said to do when things flare, in their words, and who the advice line is.';
   $('flare-card-sub').textContent = [plan.from ? 'From ' + plan.from + (plan.given ? ', ' + fmtDayShort(plan.given) : '') : '', c ? 'Advice line: ' + c.label : ''].filter(Boolean).join(' · ');
+  $('flare-card-go').textContent = flareTitle();
   $('flare-card-edit').textContent = plan.steps ? 'Edit the flare plan' : 'Write in the flare plan';
   $('flare-card-edit').hidden = state.readOnly || state.viewer;
 }
@@ -21268,7 +21291,7 @@ function openDaySheet(key) {
       const wasDone = !!info.chemoDone;
       const notGiven = cbChemo.checked && cbNot.checked && !cbDone.checked;
       const data = { chemo: cbChemo.checked, chemoDone: cbChemo.checked && cbDone.checked, notGiven, notGivenWhy: notGiven ? whyIn.value.trim().slice(0, 200) : '', treatment, updatedBy: state.name, updatedAt: serverTimestamp() };
-      if (flareRow) data.flare = cbFlare.checked;
+      if (flareRow) { data.flare = cbFlare.checked; if (cbFlare.checked !== Boolean(info.flare)) data.flareBy = cbFlare.checked && isCarerUser() ? (state.name || 'a carer') : ''; }
       if (cbChemo.checked && TREATMENTS.find((t) => t.key === treatment).cycle !== 'never' && !repeatNow()) data.cycleStart = cbCycle.checked;
       if (cbChemo.checked && repeatNow()) { data.cycleStart = true; data.treatName = nameIn.value.trim(); }
       if (cbChemo.checked && treatment === 'appt') data.treatName = nameIn.value.trim();
