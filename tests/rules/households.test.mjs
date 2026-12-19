@@ -356,6 +356,21 @@ test("the patient's own check-ins are the patient's alone; a carer fills in the 
   await assertSucceeds(write(MARK, p('e-note-2'), { type: 'note', day, note: 'Fine', addedBy: 'Mark' })); // other entries are as before
 });
 
+test("a carer fills in for the patient in their own slot, which never becomes the patient's (v553)", async () => {
+  const p = (id) => `households/${A}/entries/${id}`;
+  const day = '2026-10-01';
+  const forId = day + '_forevening_' + SHELLEY;
+  await assertSucceeds(write(SHELLEY, p(forId), { type: 'checkin', slot: 'forevening', day, pain: 6, mood: 3, addedBy: 'Shelley', uid: SHELLEY }));
+  await assertSucceeds(write(SHELLEY, p(forId + '_part'), { type: 'checkinpart', slot: 'forevening', day, pain: 6, addedBy: 'Shelley', uid: SHELLEY }));
+  await assertFails(write(SHELLEY, p(day + '_formorning_x'), { type: 'checkin', slot: 'formorning', day, pain: 6, addedBy: 'Shelley' })); // unstamped
+  await assertFails(write(MARK, p(day + '_formorning_' + MARK), { type: 'checkin', slot: 'formorning', day, pain: 2, addedBy: 'Mark', uid: MARK })); // the patient has their own
+  await assertFails(write(HAYLEY, p(day + '_forevening_' + HAYLEY), { type: 'checkin', slot: 'forevening', day, pain: 2, addedBy: 'Hayley', uid: HAYLEY })); // a Supporter changes nothing
+  await assertFails(updateDoc(doc(as(SHELLEY), p(forId)), { slot: 'evening' })); // it never turns into the patient's own
+  await assertFails(updateDoc(doc(as(MARK), p(forId)), { pain: 1 })); // nor does anyone else change it
+  await assertSucceeds(updateDoc(doc(as(SHELLEY), p(forId)), { pain: 5 }));
+  await assertSucceeds(read(MARK, p(forId)));
+});
+
 test("a circle waiting for its patient's agreement takes no new or changed records; reading and deleting still work (v452)", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();

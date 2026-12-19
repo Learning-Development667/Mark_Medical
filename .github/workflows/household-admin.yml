@@ -32,6 +32,8 @@ on:
           - members-check
           - checkin-parts-check
           - checkin-parts
+          - filled-check
+          - filled-relabel
           - daymood-check
           - daymood-move
           - beta-stamp-check

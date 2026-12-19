@@ -234,6 +234,48 @@ if (action === 'create') {
     made += docs.length;
   }
   console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'}: ${made} check-in copies ${apply ? 'made' : 'to make'}, ${had} already there, ${skipped} with nothing but how they feel (Your week, the carer's mood rows)`);
+} else if (action === 'filled-check' || action === 'filled-relabel') {
+  /* (v553, d24, Mark, 19 December 2026) a patient's own morning or evening check-in that a carer filled in (possible from v377
+     until v433 stopped it) is relabelled as filled in by that carer for the patient: a new document {day}_for{slot}_{uid} with
+     the same answers and the slot formorning or forevening, its copy without how they feel likewise, and the old pair deleted,
+     so past reports keep it out of the patient's own figures. Found by the writer's stamp (uid) where the member is a carer;
+     one saved before the stamp (v331) by a carer's name is counted apart and relabelled only with the all_circles box ticked (ALL=yes). Counts only.
+     HOUSEHOLD_ID limits it to one circle. */
+  const apply = action === 'filled-relabel', byName = env('ALL') === 'yes';
+  const only = env('HOUSEHOLD_ID');
+  const hs = only ? [{ id: only }] : await fs.list('households', { namesOnly: true });
+  let found = 0, named = 0, done = 0, circles = 0;
+  for (const hh of hs) {
+    const ms = await fs.list(`households/${hh.id}/members`);
+    const carerUid = new Set(ms.filter((m) => fieldString(m.fields, 'relation') === 'carer').map((m) => m.id));
+    const carerName = new Map(ms.filter((m) => fieldString(m.fields, 'relation') === 'carer' && fieldString(m.fields, 'name')).map((m) => [fieldString(m.fields, 'name'), m.id]));
+    if (!carerUid.size) continue;
+    const rows = await fs.run(`households/${hh.id}/entries`, { where: { fieldFilter: { field: { fieldPath: 'type' }, op: 'EQUAL', value: { stringValue: 'checkin' } } } });
+    const docs = [], gone = [];
+    let here = 0;
+    for (const r of rows) {
+      const slot = fieldString(r.fields, 'slot');
+      if (slot !== 'morning' && slot !== 'evening') continue;
+      const uid = fieldString(r.fields, 'uid');
+      let who = '';
+      if (uid && carerUid.has(uid)) { who = uid; found++; }
+      else if (!uid && carerName.has(fieldString(r.fields, 'addedBy'))) { named++; if (!byName) continue; who = carerName.get(fieldString(r.fields, 'addedBy')); }
+      else continue;
+      here++;
+      const id = `${fieldString(r.fields, 'day') || r.id.split('_')[0]}_for${slot}_${who}`;
+      const fields = { ...r.fields, slot: str('for' + slot), relabelledFrom: str(r.id), relabelledAt: ts() };
+      if (!uid) fields.uid = str(who);
+      docs.push({ path: `households/${hh.id}/entries/${id}`, fields });
+      const part = {};
+      for (const [k, v] of Object.entries(fields)) if (!['mood', 'moodNote', 'lookingForward', 'wb', 'journal', 'goodThing', 'noticed', 'roughNote'].includes(k) && !/^mood/i.test(k)) part[k] = v;
+      part.type = str('checkinpart');
+      docs.push({ path: `households/${hh.id}/entries/${id}_part`, fields: part });
+      gone.push(`${fs.root}/households/${hh.id}/entries/${r.id}`, `${fs.root}/households/${hh.id}/entries/${r.id}_part`);
+    }
+    if (here) circles++;
+    if (apply && docs.length) { await fs.putMany(docs); await fs.deleteMany(gone); done += docs.length / 2; }
+  }
+  console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'} looked at, ${circles} with any: ${found} check-in${found === 1 ? '' : 's'} a carer filled in for the patient (by the stamp), ${named} more by a carer's name from before the stamp${byName ? '' : ' (left; tick all_circles to include)'}. ${apply ? done + ' relabelled.' : 'Nothing changed (filled-check).'}`);
 } else if (action === 'daymood-check' || action === 'daymood-move') {
   /* (v498, the website review) the calendar's day mood mark moves from days/{day}.mood, which a member limited to Treatment
      may read, to daymood/{day}, which only those who may see Wellbeing read; and a member already given Wellbeing gets the
@@ -308,6 +350,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }

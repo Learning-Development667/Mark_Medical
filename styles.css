@@ -3076,3 +3076,8 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .med-rx { margin-top: var(--s-1); }
 /* the testers, 19 December: the reminder time boxes were 31px tall */
 .when-row input[type="time"] { min-height: 44px; }
+/* v553: a check-in a carer filled in for the patient: an outlined tick and its own label, never read as the patient's own */
+.checkin-card.is-for .cc-check { color: var(--teal); }
+.checkin-card.is-for .cc-check .icon { stroke-width: 1.6; }
+.cc-for { margin: 0 0 var(--s-2); }
+.forpatient { display: contents; }

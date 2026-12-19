@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '552';
+const APP_VERSION = '553';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -2563,7 +2563,7 @@ function buildGeneralFixture() {
 
 function startDemoData(pack) {
   /* a hook for the Playwright harness, preview only: nothing here can reach Firestore */
-  window.daybookPreview = { state, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds };
+  window.daybookPreview = { state, openSessionsFromPhoto, addEntry, renderExercise, exerciseLogFor, syncUsageRow, openUsage, logMed, deleteEntry, doseWaterMl, syncMedWater, renderDocsList, renderMeds, renderToday, openCheckin };
   state.previewPack = pack === 'ibd' || pack === 'general' ? pack : 'cancer';
   state.patientName = { ibd: 'Jo', general: 'Robin', cancer: 'Sam' }[state.previewPack]; state.demoMembers = null; state.demoInvites = null; // v548: each preview's own people
   state.profile = state.previewCountry === 'us' ? { country: 'us' } : null; // before the made-up records are built, so their words follow the country (v519)
@@ -5215,7 +5215,8 @@ const WHATS_NEW = [
     { tag: 'fixed', text: 'In the evening check-in, a number for one of your own things that cannot be read, such as "about 6", now marks the box instead of being dropped.' },
     { tag: 'fixed', text: 'Crohn\'s and colitis: with no usual number a day set, the reports give the count as a plain fact instead of calling it within limits, and "6 or more stools with blood" now counts only the stools that had blood.' },
     { tag: 'fixed', text: 'A new care circle\'s set-up comes back next time if it was closed before saying what Daybook is for.' },
-    { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' }
+    { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' },
+    { tag: 'new', asked: true, text: 'Carers can fill in a morning or evening check-in for the patient when they cannot. It is always shown as filled in by the carer, on Today and on every report, and kept out of the patient\'s own averages, so the team can tell the patient\'s answers from the carer\'s.' }
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
@@ -11228,11 +11229,13 @@ function twoPageCharts(entries, days) {
   const slotPain = (slot) => days.map((d) => maxOf(ci.filter((e) => e.day === d && e.slot === slot && e.pain != null), (e) => Number(e.pain)));
   const worstDay = days.map((d) => maxOf(ci.filter((e) => e.day === d && e.worstPain != null), (e) => Number(e.worstPain)));
   const betweenDay = days.map((d) => maxOf(entries.filter((e) => e.type === 'pain' && e.day === d && e.value != null), (e) => Number(e.value)));
+  /* (v553, d21) what a carer filled in for the patient: grey rings, never in the patient's line or average */
+  const forPain = filledForDays(entries, days, ['morning', 'evening'], 'pain'), forWhoW = filledForWho(entries, days[0], days[days.length - 1]);
   charts.push({ key: 'pain', title: 'Pain (0 to 10)', stat: pWorst == null ? 'No scores' : `Average ${(Math.round(pAvg * 10) / 10).toString()}, worst ${pWorst}`, tone: pWorst == null ? '' : toneOf(pShown >= 7, pShown >= 4),
     min: 0, max: 10, ticks: [0, 5, 10], bands: [{ from: 4, to: 7, c: amber }, { from: 7, to: 10, c: red }],
-    series: [{ d: worstDay, c: REPORT_WARM, dash: true }, { d: slotPain('morning'), c: teal }, { d: slotPain('evening'), c: ink }, { d: betweenDay, c: red, hollow: true }],
+    series: [{ d: worstDay, c: REPORT_WARM, dash: true }, { d: slotPain('morning'), c: teal }, { d: slotPain('evening'), c: ink }, { d: betweenDay, c: red, hollow: true }].concat(forPain.some((v) => v != null) ? [{ d: forPain, c: REPORT_FOR, hollow: true }] : []),
     legend: [{ c: teal, t: 'Morning check-in', line: true }, { c: ink, t: 'Evening check-in', line: true }, { c: REPORT_WARM, t: 'Worst of the day', line: true },
-      { c: red, t: 'Between check-ins', ring: true }, { c: 'amber', t: 'Moderate, 4 to 6' }, { c: 'red', t: 'Severe, 7 to 10' }] });
+      { c: red, t: 'Between check-ins', ring: true }].concat(forPain.some((v) => v != null) ? [{ c: REPORT_FOR, t: forWhoW, ring: true }] : [], [{ c: 'amber', t: 'Moderate, 4 to 6' }, { c: 'red', t: 'Severe, 7 to 10' }]) });
 
   /* v306: the Mood tile's readings between the check-ins count in the day's average, and show as rings, like pain's */
   const moodScores = days.map((d) => [...ci.filter((e) => e.day === d && e.mood != null).map((e) => Number(e.mood)),
@@ -11240,11 +11243,12 @@ function twoPageCharts(entries, days) {
   const moodDay = moodScores.map((l) => (l.length ? Math.round(l.reduce((t, v) => t + v, 0) / l.length * 10) / 10 : null));
   const moodBetween = days.map((d) => { const l = entries.filter((e) => e.type === 'mood' && e.day === d && e.value != null && !isNaN(Number(e.value))).map((e) => Number(e.value)); return l.length ? Math.min(...l) : null; });
   const moodBetweenN = entries.filter((e) => e.type === 'mood' && days.includes(e.day)).length;
+  const forMood = filledForDays(entries, days, ['morning', 'evening'], 'mood');
   const lowMood = days.filter((d, i) => (dayMoodOf(d) && dayMoodOf(d) <= 2) || moodScores[i].some((v) => v <= 4));
   charts.push({ key: 'mood', title: 'Mood (1 to 10)', stat: !vals(moodDay).length && !lowMood.length ? 'No scores' : lowMood.length ? 'Low on ' + plural(lowMood.length, 'day') : 'No low days',
     tone: !vals(moodDay).length && !lowMood.length ? '' : lowMood.length ? 'amber' : 'green', min: 0, max: 10, ticks: [0, 5, 10],
-    series: [{ d: moodDay, c: teal }].concat(moodBetweenN ? [{ d: moodBetween, c: REPORT_WARM, hollow: true }] : []),
-    legend: [{ c: teal, t: moodBetweenN ? "The day's average, every score" : "The day's check-in average", line: true }].concat(moodBetweenN ? [{ c: REPORT_WARM, t: 'Lowest between check-ins', ring: true }] : []) });
+    series: [{ d: moodDay, c: teal }].concat(moodBetweenN ? [{ d: moodBetween, c: REPORT_WARM, hollow: true }] : [], forMood.some((v) => v != null) ? [{ d: forMood, c: REPORT_FOR, hollow: true }] : []),
+    legend: [{ c: teal, t: moodBetweenN ? "The day's average, every score" : "The day's check-in average", line: true }].concat(moodBetweenN ? [{ c: REPORT_WARM, t: 'Lowest between check-ins', ring: true }] : [], forMood.some((v) => v != null) ? [{ c: REPORT_FOR, t: forWhoW, ring: true }] : []) });
 
   /* Bowels (v286): only when bowel movements were logged in the period, so a report without them is unchanged. A bar a day
      split into hard (types 1 to 2), the middle of the scale (3 to 5) and loose (6 to 7), a red dot under a day with blood */
@@ -11293,7 +11297,7 @@ function twoPageCharts(entries, days) {
   return { charts: shown, facts: { tv, tPeak, hv, hPeak, bpAll, bpRed, bpAmber, ov, oLow, wSorted, wDrop, nights, shortN, pAvg, pDays: pv.length, pWorst, painAll, lowMood, moodDay, moodScores, moodBetweenN } };
 }
 const REPORT_INK = '#17263A', REPORT_TEAL = '#1E7F86', REPORT_AMBER = '#E0A030', REPORT_RED = '#C8453B';
-const REPORT_SLATE = '#8FA6B8', REPORT_WARM = '#C2703D';
+const REPORT_SLATE = '#8FA6B8', REPORT_WARM = '#C2703D', REPORT_FOR = '#56667A'; // REPORT_FOR (v553): filled in by a carer for the patient
 
 /* The eight tiles: vitals on the first row, then pain, sleep, protein and mood */
 function twoPageTiles(entries, from, to, f) {
@@ -11328,7 +11332,7 @@ function twoPageTiles(entries, from, to, f) {
   else { const a = Math.round(avg(oxs)); tiles.push({ k: 'Oxygen', v: String(a), unit: '% average', note: nRead(oxs.length), tone: toneOf(a <= LO.red, a <= LO.amber) }); }
   /* Pain: the average of each day's score; amber from 4 (the NHS scale's moderate, v243), red from 7 */
   if (f.pAvg == null) tiles.push(none('Pain', 'pain scores'));
-  else { const a = r1(f.pAvg); tiles.push({ k: 'Pain', v: String(a), unit: '/10 average', note: 'Average of ' + plural(f.pDays || 0, 'day') + ' scored.', tone: toneOf(a >= 7, a >= 4) }); }
+  else { const a = r1(f.pAvg); tiles.push({ k: 'Pain', v: String(a), unit: '/10 average', note: 'Average of ' + plural(f.pDays || 0, 'day') + ' scored.' + filledForShort(entries, from, to, 'pain'), tone: toneOf(a >= 7, a >= 4) }); }
   if (!f.nights.length) tiles.push(none('Sleep', 'nights logged'));
   /* Sleep is a count of short nights (v277, Mark: "sleep how many under 5 hours"), with the average under it */
   else {
@@ -11346,7 +11350,7 @@ function twoPageTiles(entries, from, to, f) {
   }
   const mv = f.moodDay.filter((v) => v != null);
   if (!mv.length) tiles.push(none('Mood', 'mood scores'));
-  else { const all = f.moodScores.flat(), a = r1(avg(all)); tiles.push({ k: 'Mood', v: String(a), unit: '/10 average', note: 'Average of ' + plural(all.length, 'score') + ' on ' + plural(mv.length, 'day') + (f.moodBetweenN ? ', ' + f.moodBetweenN + ' between check-ins.' : '.'), tone: a <= 4 ? 'amber' : 'green' }); }
+  else { const all = f.moodScores.flat(), a = r1(avg(all)); tiles.push({ k: 'Mood', v: String(a), unit: '/10 average', note: 'Average of ' + plural(all.length, 'score') + ' on ' + plural(mv.length, 'day') + (f.moodBetweenN ? ', ' + f.moodBetweenN + ' between check-ins.' : '.') + filledForShort(entries, from, to, 'mood'), tone: a <= 4 ? 'amber' : 'green' }); }
   return tiles;
 }
 
@@ -12577,6 +12581,20 @@ function summaryRows(entries, from, to) {
   {
     const ft = fastTally(checkins.filter((e) => e.slot === 'morning'));
     if (ft.n) push('teal', 'Fasting', `Fasting on ${ft.n} of the ${plural(ft.asked, 'morning')} asked: ${ft.text}.`, null, `Fasting on ${plural(ft.n, 'day')}: ${ft.text.replace(/ on (\d+) days?/g, ' ($1)')}`);
+  /* (v553, d21) check-ins a carer filled in for the patient: their own line, never in the patient's figures */
+  {
+    const forE = entries.filter((e) => isFilledFor(e) && e.day >= from && e.day <= to).sort((a, b) => a.day.localeCompare(b.day) || entryDate(a) - entryDate(b));
+    if (forE.length) {
+      const p = reportPatientName(), pp = p === 'the patient' ? "the patient's" : p + "'s";
+      const who = joinAnd([...new Set(forE.map((e) => e.addedBy || 'a carer'))]);
+      const fig = (k, w) => { const v = forE.filter((e) => e[k] != null && e[k] !== '' && !isNaN(Number(e[k]))).map((e) => Number(e[k])); return v.length ? w + ' ' + joinAnd(v.map(String)) : ''; };
+      const figs = [fig('pain', 'pain'), fig('worstPain', 'worst pain'), fig('mood', 'mood')].filter(Boolean);
+      const rough = forE.filter((e) => e.rough).length;
+      const head = `${plural(forE.length, 'check-in')} filled in by ${who} (carer) for ${p} on ${plural(new Set(forE.map((e) => e.day)).size, 'day')}`;
+      push('teal', 'Filled in for ' + p, head + (figs.length ? ': ' + figs.join('; ') : '') + (rough ? `, ${rough} saved as rough` : '') + `. Not ${pp} own answers, and not in ${pp} figures.`, null,
+        head + (figs.length ? ': ' + figs.join('; ') : '') + '. Not in ' + pp + ' figures.');
+    }
+  }
   }
   scale('appetite', 'Appetite', 3, true, { bad: 'Little appetite (3 or under)', short: 'Little appetite', worse: 'has dropped' });
   scale('energy', 'Energy', 3, true, { bad: 'Energy very low (3 or under)', short: 'Very low energy', worse: 'has dropped' });
@@ -13010,11 +13028,13 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
       .map((e) => ({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.note, context: e.type === 'note' ? '' : noteContext(e), src: { id: e.id, field: 'note', words: e.note, label: e.type === 'note' ? 'Note' : 'Note ' + (/^with /.test(noteContext(e)) ? '' : 'with ') + noteContext(e), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy } }));
     list.filter((e) => e.type === 'checkin' && !isWeekSlot(e.slot) && !isCarerDaySlot(e.slot)).forEach((e) => {
       const keys = e.slot === 'carer' ? REPORT_CARER_KEYS : REPORT_CHECKIN_KEYS;
+      /* (v553) filled in by a carer for the patient: said so beside every line */
+      const ciCtx = isForSlot(e.slot) ? baseSlot(e.slot) + ' check-in, filled in by ' + (e.addedBy || 'a carer') + ' for ' + reportPatientName() : e.slot + ' check-in';
       /* (v534) a rough morning or evening is told as it was saved; any words are the person's own */
       if (e.rough) {
-        const w = 'Rough ' + (e.slot === 'evening' ? 'evening' : 'morning');
+        const w = 'Rough ' + (baseSlot(e.slot) === 'evening' ? 'evening' : 'morning');
         const others = (CHECKIN_QUESTIONS[e.slot] || []).some((q) => (q.kind === 'text' ? Boolean(e[q.key]) : e[q.key] != null));
-        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.roughNote ? w + ': ' + e.roughNote : w + (others ? '' : ', nothing else logged'), context: e.slot + ' check-in',
+        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.roughNote ? w + ': ' + e.roughNote : w + (others ? '' : ', nothing else logged'), context: ciCtx,
           src: e.roughNote ? { id: e.id, field: 'roughNote', words: e.roughNote, label: w, day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } : null });
       }
       keys.forEach(([k, label]) => {
@@ -13022,7 +13042,7 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
       });
       /* the words under a pain slider (v128): "Pain 8/10: lower back, worse when I stand" */
       (CHECKIN_QUESTIONS[e.slot] || []).filter((q) => q.note && e[q.note] && (moodWords || q.key !== 'mood')).forEach((q) => {
-        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: CHECKIN_LABELS[q.key] + (e[q.key] != null ? ' ' + e[q.key] + '/10' : '') + ': ' + e[q.note], context: e.slot + ' check-in', src: { id: e.id, field: q.note, words: e[q.note], label: checkinTitle(e.slot, e) + ': words under ' + CHECKIN_LABELS[q.key].toLowerCase(), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
+        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: CHECKIN_LABELS[q.key] + (e[q.key] != null ? ' ' + e[q.key] + '/10' : '') + ': ' + e[q.note], context: ciCtx, src: { id: e.id, field: q.note, words: e[q.note], label: checkinTitle(e.slot, e) + ': words under ' + CHECKIN_LABELS[q.key].toLowerCase(), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } });
       });
     });
     notes.sort((a, b) => a.time.localeCompare(b.time));
@@ -13384,6 +13404,11 @@ function nrsNoun(q) { return q && q.nrs === 'sickness' ? 'sickness' : q && q.nrs
    painNote / worstPainNote, shown after the score everywhere it shows, and in Notes for the team as a note. */
 const CHECKIN_NOTE_Q = 'Where is it, or anything else? Optional.';
 const CHECKIN_NOTE_PH = 'e.g. lower back, worse when I stand';
+/* (v553, Mark, 19 December 2026: kept apart, so the healthcare team know whether they are the patient's own words)
+   a carer can fill in the patient's morning or evening for them: the same questions, saved in its own slot (formorning,
+   forevening, one per carer, {day}_{slot}_{uid}), always shown as filled in by that carer, never in the patient's own figures. */
+CHECKIN_QUESTIONS.formorning = CHECKIN_QUESTIONS.morning;
+CHECKIN_QUESTIONS.forevening = CHECKIN_QUESTIONS.evening;
 function checkinNoteKeys(slot) { return (CHECKIN_QUESTIONS[slot] || []).flatMap((q) => [q.note, q.note2]).filter(Boolean); }
 /* Outside the gut (v145): joints, eyes, skin, mouth and, for Crohn's, around the bottom. Stored on the evening
    check-in as outside: [keys] ([] for none of these, null when skipped); asked when none was answered in the six days before. */
@@ -13498,17 +13523,71 @@ function weekSlot() { return isCarerUser() ? 'weekcarer' : 'week'; }
 function patientWord() { const n = patientFullName() || ''; return n ? n.split(/\s+/)[0] : 'them'; }
 const CARER_DAY_SLOTS = ['carermorning', 'carerevening'];
 function isCarerDaySlot(slot) { return slot === 'carermorning' || slot === 'carerevening'; }
-function isPatientCheckin(e) { return e.type === 'checkin' && e.slot !== 'carer' && e.slot !== 'weekcarer' && !isCarerDaySlot(e.slot); }
+function isForSlot(slot) { return slot === 'formorning' || slot === 'forevening'; }
+/* the patient's own slot a filled-in-for one stands in for */
+function baseSlot(slot) { return slot === 'formorning' ? 'morning' : slot === 'forevening' ? 'evening' : slot; }
+function isFilledFor(e) { return Boolean(e) && e.type === 'checkin' && isForSlot(e.slot); }
+function reportPatientName() { return patientFullName() ? patientWord() : 'the patient'; }
+/* (v553, d21) what carers filled in for the patient in a period, carer by carer, kept out of the patient's own figures:
+   "Filled in by Alex (carer) for Sam on 2 days: 6 and 5. Not in Sam's average." */
+function filledForLine(entries, pick, from, to, noun) {
+  const by = new Map();
+  entries.filter((e) => isFilledFor(e) && (!from || e.day >= from) && (!to || e.day <= to))
+    .sort((a, b) => a.day.localeCompare(b.day) || entryDate(a) - entryDate(b)).forEach((e) => {
+      const v = pick(e);
+      if (v == null || v === '' || isNaN(Number(v))) return;
+      const k = e.addedBy || 'a carer';
+      if (!by.has(k)) by.set(k, { days: new Set(), vals: [] });
+      by.get(k).days.add(e.day); by.get(k).vals.push(Number(v));
+    });
+  if (!by.size) return '';
+  const p = reportPatientName();
+  return [...by.entries()].map(([who, r], i) => (i ? 'by ' : 'Filled in by ') + who + ' (carer)' + (i ? '' : ' for ' + p) + ' on ' + plural(r.days.size, 'day') + ': ' + joinAnd(r.vals.map(String))).join('; ')
+    + '. Not in ' + (p === 'the patient' ? "the patient's" : p + "'s") + ' ' + noun + '.';
+}
+/* a tile's few words: " Not in it: 2 days Alex filled in for Sam." */
+function filledForShort(entries, from, to, key) {
+  const l = entries.filter((e) => isFilledFor(e) && e.day >= from && e.day <= to && e[key] != null && e[key] !== '');
+  if (!l.length) return '';
+  return ' Not in it: ' + plural(new Set(l.map((e) => e.day)).size, 'day') + ' ' + joinAnd([...new Set(l.map((e) => e.addedBy || 'a carer'))]) + ' filled in for ' + reportPatientName() + '.';
+}
+/* the same, one value a day for a chart's rings (the highest when more than one) */
+function filledForDays(entries, days, slots, key) {
+  return days.map((d) => { const v = entries.filter((e) => isFilledFor(e) && e.day === d && slots.includes(baseSlot(e.slot)) && e[key] != null && e[key] !== '' && !isNaN(Number(e[key]))).map((e) => Number(e[key])); return v.length ? Math.max(...v) : null; });
+}
+function filledForWho(entries, from, to) {
+  const names = [...new Set(entries.filter((e) => isFilledFor(e) && (!from || e.day >= from) && (!to || e.day <= to)).map((e) => e.addedBy || 'a carer'))];
+  return names.length ? 'Filled in by ' + joinAnd(names) + ' for ' + reportPatientName() : '';
+}
+function isPatientCheckin(e) { return e.type === 'checkin' && e.slot !== 'carer' && e.slot !== 'weekcarer' && !isCarerDaySlot(e.slot) && !isForSlot(e.slot); }
+/* who a filled-in check-in is for, in the words of whoever reads it */
+function forWho() { return state.account && state.account.relation === 'patient' ? 'you' : patientFullName() ? patientWord() : 'the patient'; }
+/* only a carer who is a full member fills in for the patient (d23: Supporters change nothing) */
+function canFillFor() { return isCarerUser() && !state.readOnly && !state.viewer; }
+/* the questions in the carer's words: "How did Sam sleep?", "Sam's pain right now" */
+const FOR_NOUN_KEYS = ['pain', 'worstPain', 'sickness', 'gutPain', 'appetite', 'energy'];
+function forWords(q, n) {
+  if (!q || !q.q) return q;
+  let t = String(q.q);
+  if (FOR_NOUN_KEYS.includes(q.key) && !/\byou/i.test(t)) t = n + "'s " + t[0].toLowerCase() + t.slice(1);
+  else {
+    let named = false;
+    const name = () => { if (named) return 'them'; named = true; return n; };
+    t = t.replace(/\bhave you\b/g, () => 'has ' + name()).replace(/\b[Yy]our\b/g, () => { named = true; return n + "'s"; }).replace(/\byou\b/g, name);
+  }
+  return { ...q, q: t };
+}
 function checkinTitle(slot, e) {
   if (slot === 'weekcarer') return e && e.addedBy ? (e.addedBy === state.name ? 'Your week, as you saw it' : 'The week as ' + e.addedBy + ' saw it') : 'Your week, as you see it';
   if (isCarerDaySlot(slot)) { const w = slot === 'carermorning' ? 'Morning' : 'Evening'; return e && e.addedBy ? (e.addedBy === state.name ? w + ', as you saw it' : w + ' as ' + e.addedBy + ' saw it') : w + ', as you see it'; }
+  if (isForSlot(slot)) { const t = slotWord(baseSlot(slot)) + ' check-in for ' + forWho(); return e && e.addedBy ? t + ', filled in by ' + (e.addedBy === state.name ? 'you' : e.addedBy) : t; }
   return slot === 'carer' ? "Carer's view" : slot === 'week' ? 'Your week' : slotWord(slot) + ' check-in';
 }
 /* v386 (review item 28): two carers in one circle each have their own carer check-ins. A carer slot saved from v386 on
    carries the writer's sign-in id in its document id ({day}_{slot}_{uid}), so a second carer no longer finds the first's,
    is locked out of it and cannot save one of their own. A carer finds their own (old ones by the uid stamp); anyone else
    sees the carer's as before. */
-const CARER_OWN_SLOTS = ['carer', 'carermorning', 'carerevening', 'weekcarer'];
+const CARER_OWN_SLOTS = ['carer', 'carermorning', 'carerevening', 'weekcarer', 'formorning', 'forevening'];
 function checkinId(day, slot) { const u = CARER_OWN_SLOTS.includes(slot) && !state.demo ? myUid() : ''; return day + '_' + slot + (u ? '_' + u : ''); }
 function findCheckin(day, slot) {
   if (CARER_OWN_SLOTS.includes(slot)) {
@@ -13533,12 +13612,12 @@ function checkinRowDay(slot) {
   if (slot === 'evening' && d.late && state.selectedDay === todayStr() && !findCheckin(d.day, 'evening')) return d.day;
   return state.selectedDay;
 }
-function slotWord(slot) { return slot === 'morning' ? 'Morning' : slot === 'evening' ? 'Evening' : slot === 'week' ? 'Your week' : slot === 'weekcarer' ? 'Your week, as you see it' : slot === 'carermorning' ? 'Morning, as you see it' : slot === 'carerevening' ? 'Evening, as you see it' : "Carer's view"; }
+function slotWord(slot) { return isForSlot(slot) ? slotWord(baseSlot(slot)) + ', filled in for ' + forWho() : slot === 'morning' ? 'Morning' : slot === 'evening' ? 'Evening' : slot === 'week' ? 'Your week' : slot === 'weekcarer' ? 'Your week, as you see it' : slot === 'carermorning' ? 'Morning, as you see it' : slot === 'carerevening' ? 'Evening, as you see it' : "Carer's view"; }
 
 function checkinSummary(e) {
   const bits = [];
   if (isWeekSlot(e.slot)) return e.sentence ? String(e.sentence) : checkinTitle(e.slot, e);
-  if (e.rough) bits.push('Rough ' + (e.slot === 'evening' ? 'evening' : 'morning'));
+  if (e.rough) bits.push('Rough ' + (baseSlot(e.slot) === 'evening' ? 'evening' : 'morning'));
   if (e.sleep != null) bits.push('Sleep ' + e.sleep + (e.sleepHours != null ? ' (' + e.sleepHours + ' h)' : ''));
   if (e.pain != null) bits.push('Pain ' + e.pain);
   if (e.mood != null) bits.push('Mood ' + e.mood);
@@ -13562,6 +13641,7 @@ function checkinSubmittedAt(c) { return tsDate(c.createdAt) || entryDate(c); }
 function checkinLine(c) {
   const bits = ['pain', 'mood'].filter((k) => c[k] != null).map((k) => k + ' ' + c[k]);
   if (isFasting(c.fast)) bits.push('fasting ' + fastWords(c.fast));
+  if (isForSlot(c.slot)) return checkinTitle(c.slot, c) + ' ' + fmtTime(checkinSubmittedAt(c)) + (c.rough ? ', rough ' + (baseSlot(c.slot) === 'evening' ? 'evening' : 'morning') : '') + (bits.length ? ', ' + bits.join(', ') : '');
   if (c.rough) return 'Rough ' + (c.slot === 'evening' ? 'evening' : 'morning') + ', saved ' + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
   return checkinTitle(c.slot, c) + (c.done === false ? ' started ' : ' done ') + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
 }
@@ -13593,15 +13673,18 @@ function checkinCard(c, inEntry) {
   });
   /* (v534) a rough morning or evening: its own row first; with nothing else answered, only that row */
   if (c.rough) {
-    const roughRow = h('div', { class: 'cc-row' }, h('dt', { class: 'cc-k', text: 'Rough ' + (c.slot === 'evening' ? 'evening' : 'morning') }), h('dd', { class: 'cc-v', text: c.roughNote || 'Saved as rough' }));
+    const roughRow = h('div', { class: 'cc-row' }, h('dt', { class: 'cc-k', text: 'Rough ' + (baseSlot(c.slot) === 'evening' ? 'evening' : 'morning') }), h('dd', { class: 'cc-v', text: c.roughNote || 'Saved as rough' }));
     const answered = (CHECKIN_QUESTIONS[c.slot] || []).some((q) => (q.kind === 'text' ? Boolean(c[q.key]) : c[q.key] != null));
     if (!answered) rows.length = 0;
     rows.unshift(roughRow);
   }
+  const forP = isForSlot(c.slot), forN = forWho();
   const meta = h('p', { class: 'cc-meta' },
-    h('span', { text: 'Submitted by ' + (c.addedBy || 'someone') + ' at ' + whenText(checkinSubmittedAt(c)) }),
+    forP ? h('span', null, h('b', { text: 'Filled in by ' + (c.addedBy || 'a carer') + ' for ' + forN }), ' at ' + whenText(checkinSubmittedAt(c)) + '. Not ' + (forN === 'you' ? 'your' : forN === 'the patient' ? "the patient's" : forN + "'s") + ' own answers.')
+      : h('span', { text: 'Submitted by ' + (c.addedBy || 'someone') + ' at ' + whenText(checkinSubmittedAt(c)) }),
     c.editedBy || c.editedAt ? h('span', { text: 'Edited by ' + (c.editedBy || 'someone') + ' at ' + whenText(tsDate(c.editedAt)) }) : null);
   const body = h('div', { class: 'cc-body', id: bodyId, hidden: !open },
+    forP ? h('span', { class: 'pill pill-teal cc-for', text: 'Filled in by ' + (c.addedBy || 'a carer') }) : null,
     h('dl', { class: 'cc-list' }, ...rows), meta,
     state.readOnly ? null : ownsCheckin(c) ? h('button', { class: 'btn btn-secondary cc-edit', type: 'button', onclick: () => openCheckin(c.slot, c.day) }, 'Edit')
       : h('p', { class: 'hint hint-small cc-locked', text: checkinOwnerWords(c) }));
@@ -13609,7 +13692,7 @@ function checkinCard(c, inEntry) {
     h('span', { class: 'cc-check' }, icon('check')),
     h('span', { class: 'cc-line', text: checkinLine(c) }),
     h('span', { class: 'cc-chev' }, icon('chevron')));
-  const card = h('div', { class: 'checkin-card' + (open ? ' is-open' : '') + (inEntry ? ' in-entry' : ''), 'data-ccid': c.id }, head, body);
+  const card = h('div', { class: 'checkin-card' + (open ? ' is-open' : '') + (inEntry ? ' in-entry' : '') + (forP ? ' is-for' : ''), 'data-ccid': c.id }, head, body);
   head.addEventListener('click', () => setCheckinOpen(c.id, head.getAttribute('aria-expanded') !== 'true'));
   return card;
 }
@@ -13634,6 +13717,7 @@ function renderCheckins() {
     const c = lastNight ? null : findCheckin(day, slot);
     row.classList.remove('is-due', 'is-done');
     row.disabled = state.readOnly;
+    { const t = row.querySelector('.checkin-title'); if (t) t.textContent = (isCarerUser() && patientFullName() ? patientWord() + "'s " + slot : slotWord(slot)) + ' check-in'; }
     row.hidden = !!c;
     holder.hidden = !c;
     if (c) {
@@ -13644,8 +13728,7 @@ function renderCheckins() {
     /* v377 (review item 16): on a carer's phone the patient's two rows say whose they are and are never raised as Due now,
        since a check-in belongs to whoever fills it in and the patient is then locked out of it */
     if (isCarerUser()) {
-      const n = patientFullName() ? patientWord() + "'s" : "The patient's";
-      sub.textContent = n + ' own' + (lastNight ? ', from last night' : '') + (readProgress(slot, lastNight ? due.day : day) ? ', started and not finished' : ', not done yet');
+      sub.textContent = (lastNight ? 'From last night. ' : '') + (readProgress(slot, lastNight ? due.day : day) ? 'Started and not finished.' : 'Not filled in yet.') + ' ' + (patientFullName() ? patientWord() : 'They') + ' fill' + (patientFullName() ? 's' : '') + ' this in' + (slot === 'evening' && isToday && !lastNight ? ' from ' + showClock('18:00') : '') + '.';
       return;
     }
     if (lastNight) {
@@ -13664,6 +13747,7 @@ function renderCheckins() {
     else sub.textContent = state.readOnly ? 'Not filled in' : 'Not filled in, tap to add';
   });
   renderQuestionRow();
+  renderForPatientRows();
   renderCarerMoodRows();
   renderWeekRow();
   renderFlareRow();
@@ -13692,6 +13776,37 @@ function carerMoodRow(slot, day, isToday) {
 function carerRowDay(slot, day) {
   const d = checkinDue();
   return slot === 'carerevening' && d.late && day === todayStr() && !findCheckin(d.day, slot) ? d.day : day;
+}
+/* (v553) Fill in for the patient: on a carer's Today, for a morning or evening the patient has not done; and for everyone,
+   the check-ins a carer filled in for the patient that day, each as its own card */
+function forPatientSlots(day) {
+  const isToday = day === todayStr(), due = checkinDue();
+  if (!isToday) return day < todayStr() ? ['morning', 'evening'].map((s) => ({ slot: s, day })) : [];
+  if (due.late) return [{ slot: 'evening', day: due.day }];
+  return due.slot === 'evening' ? [{ slot: 'morning', day }, { slot: 'evening', day }] : [{ slot: 'morning', day }];
+}
+function renderForPatientRows() {
+  const box = $('forpatient-today');
+  if (!box) return;
+  if (state.viewer) { box.hidden = true; box.replaceChildren(); return; }
+  const day = state.selectedDay, seen = new Set();
+  const cards = [...state.dayEntries, ...state.recentEntries].filter((e) => isFilledFor(e) && e.day === day && !seen.has(e.id) && seen.add(e.id))
+    .sort((a, b) => checkinSubmittedAt(a) - checkinSubmittedAt(b)).map((c) => checkinCard(c, false));
+  const rows = [];
+  if (canFillFor() || (state.demo && isCarerUser())) {
+    forPatientSlots(day).forEach(({ slot, day: d }) => {
+      const fslot = 'for' + slot;
+      if (findCheckin(d, slot) || findCheckin(d, fslot)) return;
+      const n = forWho(), unfinished = readProgress(fslot, d);
+      rows.push(h('button', { class: 'checkin-row' + (unfinished ? ' is-due' : ''), type: 'button', id: 'fill-' + slot, onclick: () => openCheckin(fslot, d) },
+        icon('edit', 'checkin-icon'),
+        h('span', { class: 'checkin-main' }, h('span', { class: 'checkin-title', text: 'Fill in for ' + n + (slot === 'morning' ? ', morning' : ', evening') }),
+          h('span', { class: 'checkin-sub', text: unfinished ? 'Unfinished, kept as you left it. Tap to carry on' : 'If ' + n + " can't, answer for them. Marked as filled in by you, never as " + n + "'s own." })),
+        icon('chevron', 'checkin-chev')));
+    });
+  }
+  box.replaceChildren(...cards, ...rows);
+  box.hidden = !cards.length && !rows.length;
 }
 function renderCarerMoodRows() {
   const today = $('carer-mood-today'), chemo = $('carer-mood-chemo');
@@ -13786,6 +13901,7 @@ function sliderBlock(q, current, onChange) {
 const CHECKIN_TILES = { sleep: ['sleep'], symptoms: ['symptom'], settled: ['symptom'], pain: ['pain'], worstPain: ['pain'], painStop: ['pain'], reliefHelp: ['pain'],
   gutPain: ['pain', 'bowel'], nightToilet: ['bowel'], gutStop: ['bowel'], appetite: ['food'], mood: ['mood'], wb: ['mood'] };
 function checkinTileOff(slot, key, off) {
+  slot = baseSlot(slot);
   if (slot !== 'morning' && slot !== 'evening') return false;
   const t = CHECKIN_TILES[key];
   return !!t && t.every((k) => off.has(k));
@@ -13806,7 +13922,7 @@ function checkinStepsAll(slot, day, existing) {
     if (q.kind === 'sidefx') { const ses = sessionBefore(day); return Boolean(ses) && !(slot === 'morning' && isRepeat(ses.type)); }
     if (q.weekly) {
       const from = addDays(day, -6);
-      return !state.recentEntries.some((e) => isPatientCheckin(e) && e.slot === slot && e.day >= from && e.day < day && e[q.key] != null);
+      return !state.recentEntries.some((e) => (isPatientCheckin(e) || isFilledFor(e)) && baseSlot(e.slot) === baseSlot(slot) && e.day >= from && e.day < day && e[q.key] != null);
     }
     return true;
   });
@@ -13839,9 +13955,12 @@ function openCheckin(slot, initialDay) {
   { const saved = findCheckin(initialDay > today ? today : initialDay, slot); if (saved && !ownsCheckin(saved)) { toast(checkinOwnerWords(saved)); return; } }
   /* (v433, Mark: carers "only fill in their observations") the patient's own morning and evening check-ins are the patient's to fill in;
      a carer's phone offers the carer's own rows instead (the rules refuse it too) */
-  if ((slot === 'morning' || slot === 'evening') && isCarerUser() && !state.demo) { const n = patientFullName() ? patientWord() + "'s" : "The patient's"; toast(n + ' own check-in is for ' + (patientFullName() ? patientWord() : 'them') + ' to fill in. Yours are the rows "as you see it" below.'); return; }
+  if ((slot === 'morning' || slot === 'evening') && isCarerUser() && !state.demo) { const n = patientFullName() ? patientWord() + "'s" : "The patient's"; toast(n + ' own check-in is for ' + (patientFullName() ? patientWord() : 'them') + ' to fill in. If ' + (patientFullName() ? patientWord() : 'they') + " can't, use Fill in for " + forWho() + '.'); return; }
+  /* (v553) filled in for the patient by a carer who is a full member; the patient's own slot names the questions */
+  const base = baseSlot(slot), forP = isForSlot(slot), forN = forWho();
+  if (forP && !canFillFor() && !state.demo && !findCheckin(initialDay > today ? today : initialDay, slot)) { toast('Only a carer who is a full member can fill in for ' + forN + '.'); return; }
   let day = initialDay > today ? today : initialDay;
-  const qs = checkinSteps(slot, day, findCheckin(day, slot));
+  const qs = checkinSteps(slot, day, findCheckin(day, slot)).map((q) => (forP ? forWords(q, forN) : q));
   let answers = {}, existing = null, step = 0, dir = 1, sleepFrom = null, nightEntry = null, restored = null, restoredNote = false;
   state.checkinProgress = new Set();
 
@@ -13856,16 +13975,16 @@ function openCheckin(slot, initialDay) {
     answers.sleepHours = existing && existing.sleepHours != null ? existing.sleepHours : null;
     /* a new morning check-in takes the hours from the night's sleep entry (Apple Health or typed), to the nearest half hour, still changeable (v146) */
     sleepFrom = null;
-    nightEntry = slot === 'morning' ? sleepOnDay(day) : null;
-    if (slot === 'morning' && !existing) {
+    nightEntry = base === 'morning' ? sleepOnDay(day) : null;
+    if (base === 'morning' && !existing) {
       const night = nightEntry;
       if (night) { answers.sleepHours = Math.round(Number(night.value) / 30) / 2; sleepFrom = night; }
     }
     /* the night asked simply (v260): what this check-in said, else what the night's sleep entry already holds */
-    if (slot === 'morning') answers.night = nightFrom(existing && existing.night ? existing : null) || nightFrom(nightEntry);
+    if (base === 'morning') answers.night = nightFrom(existing && existing.night ? existing : null) || nightFrom(nightEntry);
     /* v377 (review item 15): with Crohn's or colitis, a new morning check-in starts from the bowel movements logged as at
        night (the evening before, or before noon today), so the night is not told twice; every answer can still be changed */
-    if (slot === 'morning' && !existing && packOn('ibd')) {
+    if (base === 'morning' && !existing && packOn('ibd')) {
       const n = nightBowelsBefore(day);
       if (n) {
         const nt = n >= 2 ? 2 : 1;
@@ -13941,13 +14060,15 @@ function openCheckin(slot, initialDay) {
           const n = patientFullName() ? patientWord() : '';
           wrap.append(h('p', { class: 'wiz-hint wiz-for', role: 'note', text: `This is ${n ? n + "'s" : "the patient's"} own check-in. Filled in here, it counts as ${n ? n + "'s" : 'their'} answers, and only you can change it afterwards.` }));
         }
+        if (forP && !existing) wrap.append(h('div', { class: 'draftnote', role: 'note' }, h('span', null, h('b', { text: 'Filling in for ' + forN + '. ' }),
+          'Saved as filled in by you, and shown that way on every report, kept apart from ' + (forN === 'the patient' ? "the patient's" : forN + "'s") + ' own answers.')));
       }
       /* A rough morning or evening (v534, Mark: "I had a couple this week myself and didn't even type in the Daybook"; an idea
          from Frank's class at Penn State): one tap saves the check-in as rough and nothing else, so the day is not blank. A few
          words are there if wanted, never needed. It counts as done. */
-      if (step === 0 && !existing && !state.readOnly && (slot === 'morning' || slot === 'evening')) {
-        const w = slot === 'morning' ? 'morning' : 'evening';
-        const roughBtn = h('button', { class: 'btn btn-secondary btn-block rough-btn', type: 'button', id: 'rough-save' }, 'Rough ' + w + ', save just that');
+      if (step === 0 && !existing && !state.readOnly && (base === 'morning' || base === 'evening')) {
+        const w = base === 'morning' ? 'morning' : 'evening';
+        const roughBtn = h('button', { class: 'btn btn-secondary btn-block rough-btn', type: 'button', id: 'rough-save' }, 'Rough ' + w + (forP ? ' for ' + forN : '') + ', save just that');
         roughBtn.addEventListener('click', async () => {
           roughBtn.disabled = true;
           const plain = {};
@@ -13958,7 +14079,7 @@ function openCheckin(slot, initialDay) {
           if (!saved) { roughBtn.disabled = false; return; }
           finished = true; clearTimeout(keepTimer); clearProgress(slot, day);
           closeSheet({ force: true });
-          toast('Saved as a rough ' + w + '. Look after yourself.');
+          toast(forP ? 'Saved as a rough ' + w + ' for ' + forN + ', filled in by you.' : 'Saved as a rough ' + w + '. Look after yourself.');
         });
         /* v540 (Mark, on his iPad: "This is in your face... just having the button at the top would be enough"): the button alone,
            so the first question shows under it. The words box went; a rough check-in saves no note (older ones keep theirs). */
@@ -13991,7 +14112,7 @@ function openCheckin(slot, initialDay) {
       } else if (q.kind === 'sidefx') {
         /* how bad each usual side effect is, four words each (v189); a row left alone is not counted */
         const cur = { ...((answers.sidefx && answers.sidefx.grades) || {}) };
-        const rows = sidefxRows(fxSes && fxSes.type, slot, cur).map((name) => {
+        const rows = sidefxRows(fxSes && fxSes.type, base, cur).map((name) => {
           const chips = h('div', { class: 'chips taps-chips', role: 'group', 'aria-label': name });
           FX_WORDS.forEach((w, i) => chips.append(h('button', { class: 'preset' + (cur[name] === i ? ' is-active' : ''), type: 'button', 'aria-pressed': cur[name] === i ? 'true' : 'false', onclick: () => {
             cur[name] = cur[name] === i ? null : i;
@@ -14002,7 +14123,7 @@ function openCheckin(slot, initialDay) {
         wrap.append(h('p', { class: 'wiz-hint', text: 'Asked for three days after a session. Tap how bad each is, or None; leave a row if unsure. Anything else goes on the Symptom tile.' }), ...rows);
         getVal = () => {
           const grades = {};
-          sidefxRows(fxSes && fxSes.type, slot, cur).forEach((k) => { if (cur[k] != null) grades[k] = cur[k]; });
+          sidefxRows(fxSes && fxSes.type, base, cur).forEach((k) => { if (cur[k] != null) grades[k] = cur[k]; });
           return Object.keys(grades).length && fxSes ? { session: fxSes.day, treatment: fxSes.type.key, grades } : null;
         };
       } else if (q.kind === 'own') {
@@ -14153,7 +14274,7 @@ function openCheckin(slot, initialDay) {
       wrap.append(h('p', { class: 'wiz-q', text: fmtDayLong(day) + (day === today ? ', today' : '') }));
       wrap.append(h('p', { class: 'wiz-hint', text: existing ? 'Tap an answer to change it. Nothing is saved until you press Save changes.' : 'Tap an answer to change it.' }));
       const list = h('ul', { class: 'wiz-summary' });
-      if (answers.rough) list.append(h('li', { class: 'wiz-rough' }, h('span', { class: 'k', text: 'Rough ' + (slot === 'morning' ? 'morning' : 'evening') }), h('span', { class: 'v', text: answers.roughNote || 'Saved as rough' })));
+      if (answers.rough) list.append(h('li', { class: 'wiz-rough' }, h('span', { class: 'k', text: 'Rough ' + (base === 'morning' ? 'morning' : 'evening') }), h('span', { class: 'v', text: answers.roughNote || 'Saved as rough' })));
       qs.forEach((q, i) => {
         const v = answers[q.key];
         let skipped = q.kind === 'text' ? !v : v == null;
@@ -14207,7 +14328,7 @@ function openCheckin(slot, initialDay) {
    as done). Returns what was written, or null when nothing changed. */
 /* (v494) the copy of a check-in an observer who may not see Wellbeing reads: everything but how they feel. Your week and the
    carer's mood rows are how they feel, so they have none. */
-const PART_SLOTS = ['morning', 'evening', 'carer'];
+const PART_SLOTS = ['morning', 'evening', 'carer', 'formorning', 'forevening'];
 const WELLBEING_KEYS = ['mood', 'moodNote', 'lookingForward', 'wb', 'journal', 'goodThing', 'noticed'];
 function checkinPart(data) {
   const part = {};
@@ -14217,27 +14338,28 @@ function checkinPart(data) {
   return part;
 }
 async function saveCheckin(slot, day, answers, existing, opts = {}) {
+  const base = baseSlot(slot);
   const id = existing && existing.id ? existing.id : checkinId(day, slot); // v386: an old carer check-in keeps its own id
   const today = todayStr();
-  const at = existing ? entryDate(existing) : atFromInputs(day, day === today ? hhmm(new Date()) : (slot === 'morning' || slot === 'carermorning' ? '09:00' : slot === 'carer' ? '20:00' : '21:00'));
+  const at = existing ? entryDate(existing) : atFromInputs(day, day === today ? hhmm(new Date()) : (base === 'morning' || slot === 'carermorning' ? '09:00' : slot === 'carer' ? '20:00' : '21:00'));
   const data = { type: 'checkin', slot, day, addedBy: existing && existing.addedBy ? existing.addedBy : state.name };
   const uid = (existing && existing.uid) || (!state.demo && myUid());
   if (uid) data.uid = uid; // the writer's sign-in id: the database lets only them change or delete it (v331)
   CHECKIN_QUESTIONS[slot].forEach((q) => { if (q.key in answers) data[q.key] = answers[q.key]; });
-  if (slot === 'morning') { data.sleepHours = answers.sleepHours; if ('night' in answers) data.night = answers.night || null; }
+  if (base === 'morning') { data.sleepHours = answers.sleepHours; if ('night' in answers) data.night = answers.night || null; }
   checkinNoteKeys(slot).forEach((k) => { data[k] = answers[k] || ''; });
   if (answers.rough) { data.rough = true; data.roughNote = String(answers.roughNote || '').trim(); }
   if ('done' in opts) data.done = Boolean(opts.done);
   const inProgress = Boolean(existing && existing.done === false);
   if (existing) {
     /* nothing changed: no second write, and no "edited" stamp for a look and a tap on Save */
-    const keys = CHECKIN_QUESTIONS[slot].map((q) => q.key).filter((k) => k in data).concat(slot === 'morning' ? ['sleepHours', 'night'] : [], checkinNoteKeys(slot), 'done' in data ? ['done'] : [], ['rough', 'roughNote']);
+    const keys = CHECKIN_QUESTIONS[slot].map((q) => q.key).filter((k) => k in data).concat(base === 'morning' ? ['sleepHours', 'night'] : [], checkinNoteKeys(slot), 'done' in data ? ['done'] : [], ['rough', 'roughNote']);
     const same = keys.every((k) => { const a = data[k] == null ? null : data[k], b = existing[k] == null ? null : existing[k]; if (Array.isArray(a) || Array.isArray(b) || (a && typeof a === 'object') || (b && typeof b === 'object')) return JSON.stringify(a) === JSON.stringify(b); return typeof a === 'string' || typeof b === 'string' ? String(a == null ? '' : a) === String(b == null ? '' : b) : a === b; });
     if (same) { if (!opts.quiet) toast('No changes to save'); return null; }
     if (!inProgress) data.editedBy = state.name;
   }
   const mirror = {};
-  if (slot !== 'carer' && !isCarerDaySlot(slot) && data.mood != null) mirror.mood = Math.max(1, Math.min(5, Math.ceil(data.mood / 2)));
+  if (slot !== 'carer' && !isCarerDaySlot(slot) && !isForSlot(slot) && data.mood != null) mirror.mood = Math.max(1, Math.min(5, Math.ceil(data.mood / 2)));
   /* (v434, Mark) the one good thing stays on the check-in: the calendar day's record is readable by a medicines-and-treatment-only member, the words are not theirs to see */
   const label = (slot === 'weekcarer' ? 'Your week' : checkinTitle(slot)) + (existing && !inProgress ? ' updated' : ' saved');
 
@@ -14249,7 +14371,7 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
     sortEntries(state.recentEntries);
     state.dayEntries = state.recentEntries.filter((e) => e.day === state.selectedDay);
     if (mirror.mood) state.dayMood = { ...(state.dayMood || {}), [day]: mirror.mood };
-    if ('sidefx' in data) await syncFxEntries(slot, day, data.sidefx, at, data.addedBy);
+    if ('sidefx' in data && !isForSlot(slot)) await syncFxEntries(slot, day, data.sidefx, at, data.addedBy);
     renderToday(); renderChemo();
     if (!$('view-vitals').hidden) renderVitals();
     if (!opts.quiet) toast(label);
@@ -14268,7 +14390,7 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
       catch (e) { console.warn('check-in copy', e); } // never stops the check-in itself
     }
     if (mirror.mood) await setDoc(hdoc('daymood', day), { mood: mirror.mood, updatedAt: serverTimestamp() }, { merge: true }); // v498: never on days/{day}
-    if ('sidefx' in data) { try { await syncFxEntries(slot, day, data.sidefx, at, data.addedBy); } catch (e) { console.error(e); toast('Check-in saved, but the side effects could not be filed'); } }
+    if ('sidefx' in data && !isForSlot(slot)) { try { await syncFxEntries(slot, day, data.sidefx, at, data.addedBy); } catch (e) { console.error(e); toast('Check-in saved, but the side effects could not be filed'); } }
     state.cycleFetched = 0;
     if (!$('view-chemo').hidden) renderChemo();
     if (!opts.quiet) toast(label);
@@ -15587,12 +15709,14 @@ function buildMoodReport(n) {
   const avgAll = avg(allScores);
   /* v314, Mark: one limit everywhere, a day's average of 4 or under is low (amber), 3 or under red */
   const dayTone = (m) => (m <= 3 ? 'red' : m <= 4 ? 'amber' : 'green');
+  /* (v553, d21) the mood a carer filled in for the patient: said beside the average, never in it */
+  const forMoodLine = filledForLine(entries, (e) => e.mood, from, to, 'average');
   const tiles = [
     /* v306, Mark: an average mood score on the Mood tab and the report, every score counted: the check-ins and the Mood tile
        in between. Added in front of the four below, which stay as they were */
     allScores.length ? { k: 'Average mood', v: String(avgAll), unit: 'out of 10', tone: avgAll <= 4 ? 'amber' : 'green',
-      n: `From ${plural(allScores.length, 'score')}: ${plural(ciScores.length, 'check-in')}` + (between.length ? ` and ${between.length} logged between them` : '') + '.' }
-      : { k: 'Average mood', v: 'None', unit: '', tone: '', n: 'No mood scores in this period.' },
+      n: `From ${plural(allScores.length, 'score')}: ${plural(ciScores.length, 'check-in')}` + (between.length ? ` and ${between.length} logged between them` : '') + '.' + (forMoodLine ? ' ' + forMoodLine : '') }
+      : { k: 'Average mood', v: 'None', unit: '', tone: '', n: 'No mood scores in this period.' + (forMoodLine ? ' ' + forMoodLine : '') },
     /* v313, Mark: the day's average mood sits large under the date (avg) and decides the colour; the highs and lows are in the words */
     /* v233: the quote was cut at 90 characters, which chopped a dictated note mid-sentence; the report tile now takes whole
        sentences up to 260 characters and the screen shows the note whole (full) */
@@ -15915,10 +16039,12 @@ function buildPainReport(n) {
   /* "Pain right now" is the check-in's question, not something anyone enters as such (Mark, 22 October 2026): the tile is the average of every score.
      Readings that go up and down are averages coloured by the average (v275); counts stay counts (v276, Mark). */
   const sleepAvg = nights.length ? avg(nights.map((d) => d.sleep)) : null;
+  /* (v553, d21) the pain a carer filled in for the patient: said beside the average, never in it */
+  const forPainLine = filledForLine(entries, (e) => e.pain, from, to, 'average');
   const tiles = [
     mean != null ? { k: 'Average pain', v: String(mean), unit: 'out of 10', tone: mean >= 7 ? 'red' : mean >= 4 ? 'amber' : 'green',
-      n: `From ${plural(nowAll.length, 'score')} over the ${days.length} days: morning check-in ${avg(mornings) ?? 'none'}, evening check-in ${avg(evenings) ?? 'none'}${readingsAll.length ? ', between check-ins ' + avg(readingsAll) : ''}.` }
-      : { k: 'Average pain', v: 'None', unit: '', tone: '', n: 'No pain scores in this period. The check-ins ask morning and evening.' },
+      n: `From ${plural(nowAll.length, 'score')} over the ${days.length} days: morning check-in ${avg(mornings) ?? 'none'}, evening check-in ${avg(evenings) ?? 'none'}${readingsAll.length ? ', between check-ins ' + avg(readingsAll) : ''}.` + (forPainLine ? ' ' + forPainLine : '') }
+      : { k: 'Average pain', v: 'None', unit: '', tone: '', n: 'No pain scores in this period. The check-ins ask morning and evening.' + (forPainLine ? ' ' + forPainLine : '') },
     scored.length ? { k: 'Days at 7 or more', v: String(bad.length), unit: 'of ' + plural(scored.length, 'day') + ' scored', tone: bad.length ? (bad.length * 2 >= scored.length ? 'red' : 'amber') : 'green',
       n: bad.length ? `Highest ${peak.max} on ${rDay(peak.day)}.` + (worsts.length ? ` Worst pain of the day averaged ${avg(worsts)}.` : '') : `No day at 7 or more. Highest ${peak.max} on ${rDay(peak.day)}.` }
       : { k: 'Days at 7 or more', v: 'None', unit: '', tone: '', n: 'No pain scores in this period.' },
@@ -15964,11 +16090,13 @@ function buildPainReport(n) {
   /* each chart's key under it, in its own card (v322, Mark: the one shared line "looks scruffy") */
   const bandKey = { c: 'red', t: 'Severe, 7 to 10' }, triKey = sessions.length ? [{ tri: true, t: 'Treatment session' }] : [];
   const pmDots = painNights.map((d) => days.indexOf(d)).filter((i) => i >= 0);
+  const forW = filledForWho(entries, from, to);
+  const withFor = (cfg, d) => (d.some((v) => v != null) ? { ...cfg, series: cfg.series.concat([{ d, c: REPORT_FOR, hollow: true }]), legend: cfg.legend.concat([{ c: REPORT_FOR, t: forW, ring: true }]) } : cfg);
   const charts = [
-    { ...painCfg('Morning check-in pain (0 to 10)', daysFull.map((d) => d.pm), teal), dots: pmDots,
-      legend: [{ c: teal, t: 'Morning score, one a day', line: true }, bandKey, ...(pmDots.length ? [{ c: teal, t: 'Night broken by pain', dot: true }] : []), ...triKey] },
-    { ...painCfg('Evening check-in pain (0 to 10)', daysFull.map((d) => d.pe), teal), legend: [{ c: teal, t: 'Evening score, one a day', line: true }, bandKey, ...triKey] },
-    { ...painCfg('Worst pain of the day (0 to 10)', daysFull.map((d) => d.worst), warm), legend: [{ c: warm, t: 'Worst pain, from the evening check-in', line: true }, bandKey, ...triKey] },
+    withFor({ ...painCfg('Morning check-in pain (0 to 10)', daysFull.map((d) => d.pm), teal), dots: pmDots,
+      legend: [{ c: teal, t: 'Morning score, one a day', line: true }, bandKey, ...(pmDots.length ? [{ c: teal, t: 'Night broken by pain', dot: true }] : []), ...triKey] }, filledForDays(entries, days, ['morning'], 'pain')),
+    withFor({ ...painCfg('Evening check-in pain (0 to 10)', daysFull.map((d) => d.pe), teal), legend: [{ c: teal, t: 'Evening score, one a day', line: true }, bandKey, ...triKey] }, filledForDays(entries, days, ['evening'], 'pain')),
+    withFor({ ...painCfg('Worst pain of the day (0 to 10)', daysFull.map((d) => d.worst), warm), legend: [{ c: warm, t: 'Worst pain, from the evening check-in', line: true }, bandKey, ...triKey] }, filledForDays(entries, days, ['evening'], 'worstPain')),
     { ...painCfg('Pain between check-ins (0 to 10)', daysFull.map((d) => (d.readings.length ? Math.max(...d.readings.map((r) => r.v)) : null)), ink),
       legend: [{ c: ink, t: "The day's highest Pain tile score, outside the check-ins", line: true }, bandKey, ...triKey] },
     { legend: [{ c: warm, t: 'When-needed pain relief doses each day' }], title: 'When-needed pain relief (doses a day)', stat: prnDoses.length ? plural(prnDoses.length, 'dose') + ' on ' + plural(prnDays, 'day') : 'None logged', tone: relief.some((r) => r.hitMax) ? 'amber' : '', type: 'bars', min: 0, max: prnMax, ticks: prnMax > 6 ? [0, Math.round(prnMax / 2), prnMax] : [0, 2, 4].filter((t) => t <= prnMax), series: [{ d: prnCounts, c: warm }] },

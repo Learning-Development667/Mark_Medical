@@ -110,15 +110,21 @@ service cloud.firestore {
         function patientSlot(d) { return d.get('type', null) == 'checkin' && d.get('slot', '') in ['morning', 'evening', 'week']; }
         // not a carer: a member from before relations were recorded (relation '') is not locked out of their own check-ins
         function isPatient(hid) { return get(memberPath(hid)).data.get('relation', '') != 'carer'; }
+        // (v553, Mark, 19 December: a check-in a carer fills in for the patient is kept apart from the patient's own) the slots
+        // formorning and forevening are made by a carer alone, stamped with their own id, so they can never be the patient's
+        function forSlot(d) { return d.get('slot', '') in ['formorning', 'forevening']; }
+        function isCarerMember(hid) { return get(memberPath(hid)).data.get('relation', '') == 'carer'; }
         function checkinCreateOk() {
           return !(request.resource.data.get('type', null) in ['checkin', 'checkinpart'])
             || ('uid' in request.resource.data && request.resource.data.uid == request.auth.uid
-                && (!patientSlot(request.resource.data) || isPatient(hid)));
+                && (!patientSlot(request.resource.data) || isPatient(hid))
+                && (!forSlot(request.resource.data) || isCarerMember(hid)));
         }
         function oldPatientCheckinOk() { return !(patientSlot(resource.data) && !('uid' in resource.data)) || isPatient(hid); }
         allow create: if isFamily(hid) && notWaiting(hid) && (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) && checkinCreateOk();
-        function staysWhatItWas() { // nothing turns into a check-in, or stops being one, after it is written
-          return request.resource.data.get('type', null) == resource.data.get('type', null)
+        function staysWhatItWas() { // nothing turns into a check-in, or stops being one, after it is written; (v553) nor changes slot
+          return (request.resource.data.get('type', null) == resource.data.get('type', null)
+              && (!(resource.data.get('type', null) in ['checkin', 'checkinpart']) || request.resource.data.get('slot', '') == resource.data.get('slot', '')))
             || !(request.resource.data.get('type', null) in ['checkin', 'checkinpart'] || resource.data.get('type', null) in ['checkin', 'checkinpart']);
         }
         allow update: if isFamily(hid) && notWaiting(hid) && notSomeoneElsesCheckin() && stampOk() && staysWhatItWas() && oldPatientCheckinOk();
