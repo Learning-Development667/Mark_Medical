@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '576';
+const APP_VERSION = '577';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -3390,7 +3390,7 @@ function openSetup(kind, opts = {}) {
       body: () => {
         const box = h('div');
         const words = {
-          apple: 'Sleep, steps, workouts, weight and food totals can come in by themselves through the Health Auto Export app. It can be set up any time under More, then Settings, Apple Health. Until a night arrives, the morning check-in asks a few simple questions about it.',
+          apple: 'In the iPhone app, Connect Apple Health under More: sleep, steps, workouts, weight and food totals then come in by themselves. Until a night arrives, the morning check-in asks a few simple questions about it.',
           android: 'In the Android app, Connect Health Connect under More, then Settings: sleep, steps, workouts, weight and food totals then come in by themselves. Until a night arrives, the morning check-in asks a few simple questions about it.',
           none: 'No problem. Each morning the check-in asks when you went to bed, when you woke and how the night was, and works out the hours.'
         };
@@ -4024,9 +4024,8 @@ function demoInvite(name, role, relation, see) {
 }
 $('settings-invite').addEventListener('click', () => openInviteSheet());
 
-/* Apple Health card (since v75): the bridge address and this household's inbox key, read from
-   households/{id}/private/health (family only, written by the household workflows), so the
-   Health Auto Export automation can be set up without the Firebase console. */
+/* Apple Health card: on a phone, connect the phone's own health store; on the web, where to do that (Health Auto Export's
+   inbox address and key went at v577, Mark: not needed now the apps read Apple Health and Health Connect themselves). */
 function syncHealthCard() {
   const card = $('settings-health');
   if (!card) return;
@@ -4037,27 +4036,9 @@ function syncHealthCard() {
   $('settings-health-native').hidden = !native;
   $('settings-health-hae').hidden = native;
   $('settings-health-blurb').textContent = `Steps, sleep, workouts, weight, the day's food energy and resting heart rate come straight from ${healthName()} into this circle. Daybook only reads; it never writes anything back.`;
-  if (native) { syncHealthStatus(); return; }
-  $('settings-health-url').textContent = BRIDGE.url.replace(/\/$/, '') + '/health';
-  $('settings-health-keytext').hidden = true;
-  $('settings-health-hint').hidden = true;
-  $('settings-health-key').textContent = 'Show the inbox key';
+  if (native) syncHealthStatus();
 }
-$('settings-health-key').addEventListener('click', async () => {
-  const box = $('settings-health-keytext'), hint = $('settings-health-hint'), btn = $('settings-health-key');
-  if (!box.hidden) { box.hidden = true; hint.hidden = true; btn.textContent = 'Show the inbox key'; return; }
-  btn.disabled = true;
-  try {
-    const snap = await getDoc(hdoc('private', 'health'));
-    const key = snap.exists() ? snap.data().key : '';
-    box.textContent = key || 'No inbox key yet. Make one with the Household admin workflow (new-key) on the Actions tab.';
-    box.hidden = false;
-    hint.hidden = false;
-    hint.textContent = key ? 'Press and hold to copy it into the automation\'s X-Care-Log-Key header. Anyone with this key can send readings into this circle, so keep it to the phone that needs it.' : '';
-    btn.textContent = 'Hide the inbox key';
-  } catch (e) { console.error(e); toast('Could not read the inbox key'); }
-  btn.disabled = false;
-});
+
 
 /* Apple Health inside the iPhone app (v403): the Health plugin (@capgo/capacitor-health) reads steps, sleep,
    workouts, weight and food energy, which are shaped like a Health Auto Export send and posted to the bridge's
@@ -8605,14 +8586,14 @@ function renderMoreRows() {
   $('more-health').hidden = !healthShown;
   const last = Number(lsGet(HEALTH_LAST_KEY)) || 0;
   const when = last ? new Date(last).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '';
-  const healthSub = !ios ? 'Can arrive through the Health Auto Export app on an iPhone' : !healthOn() ? 'Not connected' : when ? 'Connected, brought in at ' + when : 'Connected';
+  const healthSub = !ios ? 'Connect it in the Daybook app on your phone' : !healthOn() ? 'Not connected' : when ? 'Connected, brought in at ' + when : 'Connected';
   $('more-health-sub').textContent = healthSub;
   /* Exercise: the same state as a row above the workouts */
   $('ex-health-section').hidden = !(healthShown || !$('ex-workouts').hidden);
   $('ex-health').hidden = !healthShown;
-  $('ex-health-title').textContent = !ios ? 'Through Health Auto Export' : healthOn() ? 'Connected' : 'Not connected';
+  $('ex-health-title').textContent = !ios ? 'From the phone app' : healthOn() ? 'Connected' : 'Not connected';
   const rhr = Number(((state.exercise || {})[todayStr()] || {}).restingHr) || 0; // v418
-  $('ex-health-sub').textContent = (rhr ? 'Resting heart rate today ' + rhr + ' bpm. ' : '') + (!ios ? 'Steps, sleep, workouts and weight can come in from an iPhone. Tap for how.' : healthOn() ? 'Steps, sleep, workouts and weight' + (when ? '. Brought in at ' + when : '') : 'Tap to connect Apple Health');
+  $('ex-health-sub').textContent = (rhr ? 'Resting heart rate today ' + rhr + ' bpm. ' : '') + (!ios ? 'Steps, sleep, workouts and weight come in from the Daybook app on your phone. Tap for how.' : healthOn() ? 'Steps, sleep, workouts and weight' + (when ? '. Brought in at ' + when : '') : 'Tap to connect Apple Health');
   $('ex-nudge').hidden = Boolean(state.readOnly || state.viewer);
   /* Today: what is tracked of your own */
   const tracks = ownTracks();

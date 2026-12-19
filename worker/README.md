@@ -1,21 +1,19 @@
 # Daybook bridge
 
 A small Cloudflare Worker on the free plan. It holds the secrets Daybook needs and
-receives Apple Health data from the Health Auto Export app, writing steps, sleep, workouts and
-food totals straight into Firestore. No secret is ever in the public site.
+receives Apple Health (iPhone app) and Health Connect (Android app) readings, writing steps, sleep,
+workouts and food totals straight into Firestore. No secret is ever in the public site.
 
 Since v75 every household's data lives under `households/{id}/...` and the bridge only ever
 touches one household per request (`hp(hid, path)`).
 
 Endpoints:
-- `POST /health` with header `X-Care-Log-Key: <the household's inbox key>` and Health Auto Export's
-  JSON. The key's SHA-256 hash is looked up in `healthKeys/{hash}` { household }; keys themselves are
-  never stored, and each household has its own (made by the Household admin workflow, shown in the
-  app under More > Settings > Apple Health). Writes `exercise/{day}.steps`, `entries/{day}_sleep`
-  (deterministic id, so re-sends update), `exercise/{day}.workouts` and `nutrition/{day}`
-  ({ kcal, prot, carb, fat, source "apple-health" }) inside that household, and keeps the last raw
-  payload at `households/{id}/bridge/last`.
-- `GET /last` (the inbox key in the `X-Care-Log-Key` header, since v331) the last send into that key's household, for checking field names.
+- `POST /health-app` with the ID token: readings the iPhone or Android app read from Apple Health or
+  Health Connect, in the shape Health Auto Export used. Writes `exercise/{day}.steps`, `entries/{day}_sleep`,
+  `exercise/{day}.workouts` and `nutrition/{day}` inside the circle, and keeps the last raw payload at
+  `households/{id}/bridge/last` (with `via`, each route's last date). The keyed `/health` inbox and `GET /last`
+  for the Health Auto Export app went at v577. Household inbox keys (`healthKeys/{hash}`) remain only so
+  `BRIDGE_KEY` identifies the operator's circle.
 - `GET /ping` health check.
 - `POST /send-report` with the ID token and JSON `{ kind, to, toName, subject, text, filename, pdf (base64), fromName }`
   (v159): a family member's report emailed through Resend (the `RESEND_API_KEY` secret; the domain

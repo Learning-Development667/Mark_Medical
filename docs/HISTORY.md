@@ -6,6 +6,10 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v577: Health Auto Export removed (19 December 2026)
+- Mark: "It's not needed anymore." The apps read Apple Health (iPhone) and Health Connect (Android) themselves (`/health-app`). Gone: the bridge's keyed `/health` inbox (`handleHealth`) and its `GET /last` diagnostic; the web's Apple Health card's inbox address and Show the inbox key (now a line saying to connect from the Daybook app on the phone); the Health Auto Export wording on the set-up question, More and Exercise; the privacy policy's Health Auto Export sentence (app and website). The 2 circles that last used it had sent nothing since 9 November.
+- Kept: `ingestHealth()` (the apps send the same shape), `healthKeys/{hash}` and `private/health` (`BRIDGE_KEY` still finds the operator's circle through them, for `/usage`, feedback pushes and the delete guard), Household admin `new-key`, and `fromHealth()` still naming old readings from Health Auto Export.
+
 ### v576: Feedback emails capped (d19, part one, 19 December 2026)
 - `handleFeedback` still saves every piece of feedback (40 a circle a day, as before), but the emailed copy goes only for the first `FEEDBACK_EMAILS_A_DAY` (5) a circle a day and `FEEDBACK_EMAILS_ALL` (30) across Daybook (`bridge/global.feedbackEmails`, `feedbackDay`), so feedback cannot use up Resend's free emails that password resets and reports need.
 - d18 finding (`health-source-check`, 19 December): 6 circles have ever sent Apple Health readings; the last message in 4 came from the apps (the latest today), in 2 from Health Auto Export (5 and 9 November, nothing since). The other half of d19 (the bridge on bridge.mymedicaldaybook.co.uk) waits for Mark's step in Cloudflare.

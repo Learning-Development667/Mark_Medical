@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=576">
+  <link rel="stylesheet" href="styles.css?v=577">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1351,11 +1351,7 @@
                 <p class="hint" id="settings-health-status" aria-live="polite"></p>
               </div>
               <div id="settings-health-hae">
-              <p class="hint">Optional. Steps, sleep, workouts, weight and food totals can arrive through the Health Auto Export app (iPhone, paid version). Its automation posts to the address below with this key in the X-Care-Log-Key header.</p>
-              <p class="mono keybox" id="settings-health-url"></p>
-              <button id="settings-health-key" class="btn btn-secondary btn-block" type="button">Show the inbox key</button>
-              <p class="mono keybox" id="settings-health-keytext" hidden></p>
-              <p class="hint" id="settings-health-hint" hidden></p>
+                <p class="hint">Steps, sleep, workouts, weight and food totals come in from the Daybook app on your phone: Apple Health on an iPhone, Health Connect on Android. Open Daybook on your phone and connect it under More.</p>
               </div>
             </div>
             <div class="card settings-group">
@@ -1450,7 +1446,7 @@
       <li><b>Tap to speak</b> uses your phone's own speech recognition (Apple's on an iPhone, Google's in Chrome). Depending on the phone, the audio may be processed on the phone or on that company's servers under their terms. Daybook receives only the words.</li>
       <li><b>Provide feedback</b> sends what you type, any picture you add, which screen you were on, the app version and the kind of phone to Mark 1 Apps Ltd through the bridge, so the app can be put right. A copy is emailed through Resend to Mark 1 Apps Ltd's company inbox, which the people who run Daybook read, so it can be acted on. It is kept only as long as it is needed to put things right, and is never part of your circle's records. Never put health details in it unless the problem needs them.</li>
       <li><b>Health Connect (Android).</b> In the Android app, if you tap Connect Health Connect and allow it, Daybook reads the same readings from Google's Health Connect: steps, sleep, workouts, weight, the day's food energy and resting heart rate, read only and only when the app is open. They are sent to Daybook's bridge and saved in your circle exactly as Apple Health's are. Nothing is written back, and you can take the permission away in Health Connect at any time.</li>
-      <li><b>Apple Health.</b> Nothing goes to Apple from Daybook, and Daybook never writes to Apple Health. In the iPhone app, if you tap Connect Apple Health and allow it, Daybook reads your steps, sleep, workouts, weight, the day's food energy and your resting heart rate (one figure a day) from Apple Health each time it opens and sends them through Daybook's bridge into your circle's space, where they are kept like anything else you record. You can stop it at any time in the Health app (Sharing, Apps, Daybook). Health data from Apple Health is never used for advertising or anything other than showing it in your Daybook and its reports. If instead you set up the Health Auto Export app to send steps, sleep, workouts, weight and BMI, and food totals, that data comes from your phone to Daybook's bridge and into your circle's space. The bridge keeps the last message it received, trimmed, so a problem with the feed can be checked.</li>
+      <li><b>Apple Health.</b> Nothing goes to Apple from Daybook, and Daybook never writes to Apple Health. In the iPhone app, if you tap Connect Apple Health and allow it, Daybook reads your steps, sleep, workouts, weight, the day's food energy and your resting heart rate (one figure a day) from Apple Health each time it opens and sends them through Daybook's bridge into your circle's space, where they are kept like anything else you record. You can stop it at any time in the Health app (Sharing, Apps, Daybook). Health data from Apple Health is never used for advertising or anything other than showing it in your Daybook and its reports. The bridge keeps the last message the app sent, trimmed, so a problem with it can be checked.</li>
       <li><b>Reminders.</b> If you turn on medicine reminders, each notification goes through a push service. In a browser it is your browser's (Apple, Google or Mozilla), and the message is encrypted so that service cannot read it. In the iPhone and Android apps it goes through Google's Firebase Cloud Messaging, and on an iPhone on through Apple's push service; those messages are not encrypted that way, so Google and Apple could read the words. Unless you switch it off, a reminder names no medicine ("A medicine is due"), so no medicine name shows on your lock screen or goes to those services.</li>
       <li><b>Fonts and database code.</b> The app loads its fonts from Google Fonts and the database's code from Google. Those servers see your phone's internet address when the app loads, as with any website. None of your entries go to them. Every other code library is kept inside Daybook itself.</li>
       <li><b>Daybook's bridge.</b> A small service on Cloudflare that handles sign-up, invites, the Apple Health feed, reminders, the emailed reports and Daybook Assistant's requests. It checks your sign-in, or for the Apple Health feed your circle's inbox key, and writes only your circle's records and your own sign-up record. Cloudflare keeps standard request logs for a short time.</li>
@@ -1566,6 +1562,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=576"></script>
+  <script type="module" src="scripts.js?v=577"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 /* Care Log bridge.
    Runs on Cloudflare Workers (free plan). Two jobs:
-   1. /health   receives Apple Health data pushed by the Health Auto Export app and writes
-                steps and sleep into Firestore, so they no longer need typing in.
+   1. /health-app  receives Apple Health (iPhone app) and Health Connect (Android app) readings from a
+                signed-in family member and writes them into Firestore. (The keyed /health inbox for the
+                Health Auto Export app went at v577.)
    2. /ping     a quick "is it alive" check.
    3. /explain  "Explain in Daybook": a signed-in family member sends a letter (text or page
                 photos) or the Notes for the team text, and the bridge asks Claude for a plain
@@ -20,7 +21,6 @@ export default {
     if (request.method === 'OPTIONS') return withCors(request, new Response(null, { status: 204 }));
     try {
       if (url.pathname === '/ping') return withCors(request, json({ ok: true, at: new Date().toISOString() }));
-      if (url.pathname === '/health' && request.method === 'POST') return withCors(request, await handleHealth(request, env));
       if (url.pathname === '/explain' && request.method === 'POST') return withCors(request, await handleExplain(request, env));
       /* Households (since v78): sign-up, invites, joining, removing a member. The app never writes
          the records that decide access; these do, with the service account, after checking who asks. */
@@ -48,20 +48,6 @@ export default {
       if (url.pathname === '/plan' && request.method === 'POST') return withCors(request, await handlePlan(request, env));
       if (url.pathname === '/health-app' && request.method === 'POST') return withCors(request, await handleHealthApp(request, env));
       if (url.pathname === '/usage' && request.method === 'POST') return withCors(request, await handleUsage(request, env));
-      /* Diagnostic: what the phone last sent and what was written, for checking the field names.
-         The household's inbox key goes in the X-Care-Log-Key header (v331: never in the address, where it lands in logs and
-         history), e.g. curl -H 'X-Care-Log-Key: ...' https://.../last. Health data only, no secrets. */
-      if (url.pathname === '/last' && request.method === 'GET') {
-        const fs = await firestore(env);
-        const hid = await householdForKey(fs, headerKey(request));
-        if (!hid) return json({ error: 'Unauthorised' }, 401);
-        const doc = await fs.get(hp(hid, 'bridge/last'));
-        if (!doc) return json({ note: 'Nothing received yet' });
-        const fl = doc.fields || {};
-        let sample = null;
-        try { sample = JSON.parse(fl.sample && fl.sample.stringValue || 'null'); } catch (e) { sample = fl.sample && fl.sample.stringValue; }
-        return json({ receivedAt: fl.receivedAt && fl.receivedAt.timestampValue, result: fl.result && fl.result.stringValue, sample });
-      }
       /* Sends a test notification to every phone with reminders on in that key's household (the inbox key in the header) */
       if (url.pathname === '/push-test' && request.method === 'GET') {
         const fs = await firestore(env);
@@ -138,18 +124,7 @@ async function sha256Hex(s) {
 /* households/{hid}/... */
 const hp = (hid, path) => 'households/' + hid + '/' + path;
 
-async function handleHealth(request, env) {
-  const key = request.headers.get('X-Care-Log-Key') || '';
-  if (!key) return json({ error: 'Unauthorised' }, 401);
-  const fs = await firestore(env);
-  const hid = await householdForKey(fs, key);
-  if (!hid) return json({ error: 'Unauthorised', message: 'This key is not linked to a household. Link it with the household workflow on the Actions tab.' }, 401);
-  const body = await request.json().catch(() => null);
-  if (!body) return json({ error: 'Expected JSON' }, 400);
-  return json(await ingestHealth(fs, hid, body, 'health-auto-export'));
-}
-
-/* Apple Health read by the iPhone app itself (v403): the same payload shape as Health Auto Export, built on the
+/* Apple Health read by the iPhone app itself (v403): the payload shape Health Auto Export used (its inbox went at v577), built on the
    phone from HealthKit, sent by a signed-in family member, so a circle needs no inbox key and no paid app. */
 async function handleHealthApp(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
