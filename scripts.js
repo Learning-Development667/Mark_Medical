@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '553';
+const APP_VERSION = '554';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -487,6 +487,7 @@ function closeSheet(opts) {
   if (state.sheetGuard && !(opts && opts.force === true) && state.sheetGuard() === false) return;
   state.sheetGuard = null;
   stopSpeech();
+  stopReadBack();
   closeBigEdit();
   clearSheetDrafts();
   state.checkinProgress = null; /* an unfinished check-in is kept whatever closed the sheet; only Save or Start again clears it (v184) */
@@ -744,7 +745,43 @@ function enhanceTextareas(root) {
     requestAnimationFrame(() => growBox(el));
     const open = h('button', { class: 'btn-link bigedit-open', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openBigEdit(el) }, icon('expand'), ' Open full screen');
     el.after(open);
+    /* v554, Read it back to me (Mark's mock-up of 19 December): once a box has words, the phone's own voice can read them
+       out, for checking dictation or tired typing without reading the screen. Nothing leaves the phone. */
+    if (speechAvailable()) {
+      const read = readBackButton('Read it back to me', () => el.value.trim());
+      read.hidden = !el.value.trim();
+      el.addEventListener('input', () => { read.hidden = !el.value.trim(); if (read.hidden && readBackOn === read) stopReadBack(); });
+      open.after(read);
+    }
   }
+}
+/* Read back (v554): one reading at a time; tapping the same button again, closing the sheet or emptying the box stops it.
+   The button says Stop reading while it reads. Uses the voice the Guide picks (en-GB first). */
+let readBackOn = null;
+function stopReadBack() {
+  if (!readBackOn) return;
+  const b = readBackOn; readBackOn = null;
+  try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+  if (b.isConnected) { b.lastChild.textContent = b.dataset.idle; b.setAttribute('aria-pressed', 'false'); }
+}
+function readBackButton(label, words, cls) {
+  const btn = h('button', { class: (cls || 'btn-link') + ' readback', type: 'button', 'aria-pressed': 'false', 'data-idle': label }, icon('speaker'), h('span', { text: label }));
+  btn.addEventListener('click', () => {
+    if (readBackOn === btn) { stopReadBack(); return; }
+    stopReadBack(); stopSpeech();
+    const text = words();
+    if (!text) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = pickVoice(); if (v) u.voice = v;
+      u.lang = loc(); u.rate = 0.92;
+      u.onend = u.onerror = () => { if (readBackOn === btn) stopReadBack(); };
+      readBackOn = btn; btn.lastChild.textContent = 'Stop reading'; btn.setAttribute('aria-pressed', 'true');
+      speechSynthesis.speak(u);
+    } catch (e) { readBackOn = null; toast('The phone could not read it out.'); }
+  });
+  return btn;
 }
 /* What a text box is for, in its own words: the field's label, the check-in question, or the box's own name */
 function boxLabelOf(el) {
@@ -5216,7 +5253,8 @@ const WHATS_NEW = [
     { tag: 'fixed', text: 'Crohn\'s and colitis: with no usual number a day set, the reports give the count as a plain fact instead of calling it within limits, and "6 or more stools with blood" now counts only the stools that had blood.' },
     { tag: 'fixed', text: 'A new care circle\'s set-up comes back next time if it was closed before saying what Daybook is for.' },
     { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' },
-    { tag: 'new', asked: true, text: 'Carers can fill in a morning or evening check-in for the patient when they cannot. It is always shown as filled in by the carer, on Today and on every report, and kept out of the patient\'s own averages, so the team can tell the patient\'s answers from the carer\'s.' }
+    { tag: 'new', asked: true, text: 'Carers can fill in a morning or evening check-in for the patient when they cannot. It is always shown as filled in by the carer, on Today and on every report, and kept out of the patient\'s own averages, so the team can tell the patient\'s answers from the carer\'s.' },
+    { tag: 'new', asked: true, text: 'Read it back to me: once a writing box has words, tap it to hear them in the phone\'s own voice, and the check-in review can read all your answers back. Handy for checking what Tap to speak heard. Nothing leaves your phone.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },
@@ -14047,6 +14085,7 @@ function openCheckin(slot, initialDay) {
 
   function render() {
     stopSpeech(); // the words are already in the answer; the step's box is about to go
+    stopReadBack();
     const wrap = h('div', { class: 'wiz-step' + (dir < 0 ? ' is-back' : '') });
     if (step < qs.length) {
       const q = qs[step];
@@ -14292,6 +14331,11 @@ function openCheckin(slot, initialDay) {
           h('span', { class: 'v' + (skipped ? ' is-skipped' : (q.kind === 'text' || q.kind === 'ticks' || q.kind === 'taps' || q.kind === 'own' || q.kind === 'scale' || q.kind === 'fast' || q.kind === 'sidefx' ? '' : ' is-num')) }, shown, nightLine, words, words2))));
       });
       wrap.append(list);
+      /* v554: the whole review read out, question then answer, so it can be checked with eyes closed */
+      if (speechAvailable()) wrap.append(readBackButton('Read my answers back to me', () => [...list.querySelectorAll('li')].map((li) => {
+        const k = li.querySelector('.k'), v = li.querySelector('.v');
+        return (k ? k.textContent.trim() : '') + ': ' + (v ? [...v.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join('. ') : '');
+      }).join('. '), 'btn btn-secondary btn-block'));
       if (slot === 'morning' && !state.readOnly) wrap.append(h('p', { class: 'wiz-signpost', text: 'Gentle exercises and stretches are on the Exercise tab, for when you are up and ready. Optional.' }));
       const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
         save.disabled = true;

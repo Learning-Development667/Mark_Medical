@@ -6,6 +6,13 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v554: Read it back to me (19 December 2026)
+Mark agreed the mock-up (19 December): typed or dictated words can be read out by the phone's own voice (Web Speech `speechSynthesis`; nothing leaves the phone, works offline, no cost).
+- **Under a writing box**: `enhanceTextareas()` adds **Read it back to me** (`.btn-link.readback`) beside Open full screen in every sheet, hidden until the box has words and hidden again when it is emptied (every route that fills a box fires `input`: typing, Tap to speak, drafts put back, the full-screen box).
+- **Check-in review**: **Read my answers back to me** (full-width secondary button above Save) reads each question's label then its answer, Skipped included, and any words under it.
+- `readBackButton(label, words, cls)` and `stopReadBack()`: one reading at a time, the button says Stop reading while it reads (`aria-pressed`), a second tap, closing the sheet, moving to another check-in step or emptying the box stops it. Voice from `pickVoice()` (en-GB first), rate 0.92. No button where the browser has no speech.
+- Checked in the scratchpad harness (`h/rb.cjs`, a stand-in speech engine): the box button appears only with words and reads them; the review reads every answer; Stop reading while reading; 390 light and 320 dark, no sideways scroll, no page errors. Not tried on an iPhone: please check the voice and that it stops when the sheet closes. The Guide's check-in frames are retaken at the end of this batch.
+
 ### v553: Fill in for the patient (19 December 2026)
 Mark: "Can we have a separate carer filled in for patient so a medical professonal knows it was the patients words or actions. And also one for the carer." Mock-up agreed, with the four recommendations (decisions d21 to d24).
 - **Slots** `formorning` and `forevening` (`isForSlot()`, `baseSlot()`, `isFilledFor()`): the patient's morning or evening questions (`CHECKIN_QUESTIONS.formorning` is the same list), saved as `{day}_{slot}_{uid}` (in `CARER_OWN_SLOTS`), with a copy without how they feel (`PART_SLOTS`). `isPatientCheckin()` leaves them out, so no average, chart line, day mood mark or side-effect entry counts them (d21). The patient's own check-in for the same time is kept beside it (d22).

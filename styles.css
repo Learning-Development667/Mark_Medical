@@ -3081,3 +3081,8 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .checkin-card.is-for .cc-check .icon { stroke-width: 1.6; }
 .cc-for { margin: 0 0 var(--s-2); }
 .forpatient { display: contents; }
+
+/* v554: Read it back to me, beside Open full screen under a writing box; on the check-in review a full-width button */
+.btn-link.readback { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: var(--s-1) 0 var(--s-2) var(--s-3); }
+.readback .icon { width: 18px; height: 18px; }
+.btn.readback { margin-bottom: var(--s-2); }
