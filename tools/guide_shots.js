@@ -242,7 +242,7 @@ const QUALITY = 0.8;
   /* 7. contacts and the set-up */
   begin('contacts', 'Who to contact, and the set-up', 'The ward, the nurse, the GP: one tap to call or email, and where the reports go.', 'More holds Who to contact first, then what Daybook is for, reminders, help, and your records.');
   await tab('more');
-  await shot('More: Who to contact first, then the rows that say what Daybook is for, reminders and help, each with its state in a line. Tap Add.', '#calls-add');
+  await shot('More: Who to contact first, folded away with the number of contacts beside it (tap the heading to open it), then what Daybook is for, reminders and help. Tap Add.', '#calls-add');
   await page.click('#calls-add'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   const inputs = await page.$$('#sheet .contactrow.is-new input');
   await inputs[0].fill('Sarah'); await inputs[1].fill('Oncology nurse specialist'); await inputs[2].fill('01234 567890'); await inputs[4].fill('sarah@example.nhs.uk');

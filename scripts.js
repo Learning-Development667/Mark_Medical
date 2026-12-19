@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '565';
+const APP_VERSION = '566';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -5321,7 +5321,8 @@ const WHATS_NEW = [
     { tag: 'new', text: 'Daybook Assistant now asks once before it sends anything, and says what goes and where. You can stop it again under More, Your records.' },
     { tag: 'improved', asked: true, text: 'Having a rough morning or evening? The check-in now shows just the one button at the top, so the first question is in view under it.' },
     { tag: 'new', text: 'Where our figures come from, under More, lists the published source behind every level and score Daybook uses.' },
-    { tag: 'improved', asked: true, text: 'Carers: the Mood tile on your phone now asks how the person you look after seems to you. It is kept as your view, under your name in the Mood and wellbeing report, and never counted as their own mood. With Crohn\'s or colitis, the flaring button works the same way and says who marked a flare day.' }
+    { tag: 'improved', asked: true, text: 'Carers: the Mood tile on your phone now asks how the person you look after seems to you. It is kept as your view, under your name in the Mood and wellbeing report, and never counted as their own mood. With Crohn\'s or colitis, the flaring button works the same way and says who marked a flare day.' },
+    { tag: 'improved', asked: true, text: 'Who to contact, under More, now folds away behind its heading, with the number of contacts beside it, so More is shorter. Tap the heading to open it; your phone remembers which way you left it.' }
   ] },
   { id: '2026-12-17', items: [
     { tag: 'fixed', asked: true, text: 'For the GP, under Reports, now opens the GP summary straight away, ready to look at, print, save or send. It used to open the steps of New report. If your GP is in Who to contact, Send goes to them.' },
@@ -22654,7 +22655,27 @@ function renderCalls() {
   if (!calls.length) wrap.append(h('p', { class: 'empty', 'data-art': 'call', text: packOn('cancer') ? 'No contacts saved yet. Add the ward, your nurse, the hospice or GP so they are one tap away.' : "No contacts saved yet. Add your nurse, your team's advice line or your GP so they are one tap away." }));
   $('calls-edit').hidden = !calls.length; // nothing to edit yet: Add is the one button
   $('calls-hint').hidden = !calls.length;
+  syncCallsFold();
 }
+/* v566 (Mark, 19 December: "make the contact list collapsible in More, it takes up too much room"): Who to contact folds
+   away behind its heading, closed by default, with the count beside it; the choice is kept on this phone. With no
+   contacts yet it stays open, so the empty note and Add show. */
+function callsOpen() { try { return localStorage.getItem('daybook.contacts.open') === '1'; } catch (e) { return false; } }
+function syncCallsFold() {
+  const n = ((state.profile && state.profile.calls) || []).length, open = !n || callsOpen();
+  const btn = $('calls-toggle');
+  btn.setAttribute('aria-expanded', String(open));
+  btn.disabled = !n;
+  $('calls-body').hidden = !open;
+  $('calls-count').hidden = !n;
+  $('calls-count').textContent = String(n);
+}
+$('calls-toggle').addEventListener('click', () => {
+  const open = $('calls-toggle').getAttribute('aria-expanded') !== 'true';
+  try { localStorage.setItem('daybook.contacts.open', open ? '1' : '0'); } catch (e) { /* this time only */ }
+  $('calls-toggle').setAttribute('aria-expanded', String(open));
+  $('calls-body').hidden = !open;
+});
 /* A contact opened: everything about them and the ways to reach them, biggest first */
 function openContactSheet(c, i) {
   const locked = Boolean(state.readOnly || state.viewer);
@@ -22679,7 +22700,7 @@ function openContactSheet(c, i) {
 /* The two buttons sit above the list (v165; Edit contacts alone sat below it until then, and Mark wanted
    Add a new contact beside it where it is seen first). Both open the same sheet; Add puts a new block at
    the top with focus in Name. */
-$('calls-add').addEventListener('click', () => openContactsSheet(true));
+$('calls-add').addEventListener('click', () => { try { localStorage.setItem('daybook.contacts.open', '1'); } catch (e) { /* this time only */ } openContactsSheet(true); }); // the new contact shows once saved
 $('calls-edit').addEventListener('click', () => openContactsSheet(false));
 function openContactsSheet(addNew) {
   const rows = h('div', { class: 'editlist' });

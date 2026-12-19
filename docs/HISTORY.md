@@ -6,6 +6,11 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v566: Who to contact folds away (19 December 2026)
+Mark: "make the contact list collapsible in More, it takes up too much room". The heading is a toggle like Meds' Not due today (`#calls-toggle`, `.treatday-toggle`, `aria-expanded`, the count in `#calls-count`); the list and its hint sit in `#calls-body`. Closed by default; the choice is kept on the phone (`daybook.contacts.open`, `syncCallsFold()`); with no contacts it stays open with the toggle disabled; Add opens it so the new contact shows. Guide: the contacts topic's first caption says it folds away; retaken. Checked at 390 light and 320 dark, axe clean, no sideways scroll.
+
+Also asked the same day: the Food tile's running totals had gone. The code still shows them (checked in the preview: "Today so far" with kcal and protein) whenever "Show calorie and macro estimates" is on, or Apple Health sent day totals; nothing changed there this week. Most likely the circle-wide tick was switched off (it is also on Reports, Food diary).
+
 ### v565: the Mood report, one part per carer (19 December 2026)
 Mark's words on d2: "two mood reports, one as the patient sees it and another as the carer sees it; if there are multiple carers they are separated by names". `carerLog(entries, from, to, only)` keeps one carer's rows (`carerLogRows()`, `carerNames()`); the Mood report's data has `carers` (one log each) and `carer` (the first, for the old checks); its items carry `c`, and `report.js` opens a new "As Ben saw it" section when `c` changes (`CL()`, `openC`). The screen shows each carer's part under its own heading. "The patient's own score is in brackets" is said only when a bracket was given. Checked with Alex and Ben in the Jo preview: two parts on the screen and in the report, two pages.
 

@@ -3086,3 +3086,10 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .btn-link.readback { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 var(--s-2); }
 .readback .icon { width: 18px; height: 18px; }
 .btn.readback { margin-bottom: var(--s-2); }
+
+/* v566: Who to contact folds away; the heading's button takes the room beside Add and Edit */
+.section-head .section-title:has(#calls-toggle) { flex: 1; min-width: 0; }
+#calls-toggle:disabled { cursor: default; }
+#calls-toggle:disabled::after { display: none; }
+.section-head:has(#calls-toggle[aria-expanded="false"]) { margin-bottom: var(--s-6); }
+#calls-body { margin-bottom: var(--s-6); }
