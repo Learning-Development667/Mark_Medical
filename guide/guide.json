@@ -202,7 +202,7 @@
      "caption": "Save. The note is on the timeline, and in your own words on Notes for the team.",
      "tap": {
       "x": 0.5,
-      "y": 0.601
+      "y": 0.661
      }
     }
    ]
@@ -354,7 +354,7 @@
      "caption": "A written answer has Tap to speak under it: tap, say it, tap again to stop. Skip is always there.",
      "tap": {
       "x": 0.697,
-      "y": 0.416
+      "y": 0.478
      }
     },
     {
@@ -419,10 +419,10 @@
     },
     {
      "file": "meds-3.webp",
-     "caption": "Collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last. With about 7 days left, a note shows on Today.",
+     "caption": "Prescription collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last. With about 7 days left, a note shows on Today.",
      "tap": {
-      "x": 0.646,
-      "y": 0.788
+      "x": 0.386,
+      "y": 0.837
      }
     },
     {
@@ -486,7 +486,7 @@
      "caption": "Type it, or Tap to speak, and say which team it is for. It goes to the top of that team's report.",
      "tap": {
       "x": 0.5,
-      "y": 0.904
+      "y": 0.964
      }
     },
     {
@@ -578,7 +578,7 @@
      "caption": "Finish when it is done. Close it instead and Today says it is not finished yet, with everything kept.",
      "tap": {
       "x": 0.5,
-      "y": 0.484
+      "y": 0.546
      }
     },
     {
@@ -926,7 +926,7 @@
      "caption": "A carer's Today has two more rows: their mood this morning and this evening, as you see it, at the patient's own times.",
      "tap": {
       "x": 0.5,
-      "y": 0.557
+      "y": 0.583
      }
     },
     {
@@ -998,7 +998,7 @@
      "caption": "Say who it is for, and it goes to the top of that team's report.",
      "tap": {
       "x": 0.5,
-      "y": 0.904
+      "y": 0.964
      }
     },
     {
@@ -1026,7 +1026,7 @@
      "caption": "Send to the team emails the PDF to the nurse, the dietitian or the oncologist, with a copy to you. One tap, and it is done.",
      "tap": {
       "x": 0.5,
-      "y": 0.967
+      "y": 0.505
      }
     }
    ]

@@ -6,6 +6,9 @@ Every version's notes, as they stood in CLAUDE.md until 1 November 2026 (v372), 
 
 _Add a short section per version here._
 
+### v563: the Guide retaken for v554 to v562 (19 December 2026)
+"Read it back to me" now lines up under Open full screen (`.btn-link.readback`, its own line, no indent). The Guide retaken once for the batch (`node tools/guide_shots.js`, 18 topics, 118 frames): the read-back buttons under filled boxes and on the check-in review, Prescription collected and Edit on the medicine card (its caption now says Prescription collected), For the GP's new range, and Today's carer rows from v553. Offline it ran with the app served by `python3 -m http.server 8765` and `DAYBOOK_HARNESS` giving only the Firebase stub (the fonts load from Google; Chart.js is in `vendor/`). Every changed frame was looked at. The Questions step's missing ring (`#notes-questions .btn-secondary`) was missing before this batch too. Copied to the website.
+
 ### v562: days with no food logged are context, not Mention (d14, 19 December 2026)
 Mark agreed d14. Notes for the team marked "No food logged on 4 days" as Mention, so a team could read "did not eat on 4 days" when food simply was not logged. In `summaryRows()` it now reads "Food was not logged on 4 days of the 6 logged (...)" at the Context level (`teal`), Mention only when a protein target is also missed on more than half the days; and it is left out altogether when food is logged on fewer than half the logged days (`rareFood`). Every day logged still goes in the plain-facts line as before. `summaryRows` is on `window.daybookPreview` for the harness. Checked (`h/d14.cjs`): food on every day, the eating fact; 2 of 6 days without, the Context line; 5 of 6 without, nothing; no page errors.
 

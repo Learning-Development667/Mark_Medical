@@ -3083,6 +3083,6 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .forpatient { display: contents; }
 
 /* v554: Read it back to me, beside Open full screen under a writing box; on the check-in review a full-width button */
-.btn-link.readback { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: var(--s-1) 0 var(--s-2) var(--s-3); }
+.btn-link.readback { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 var(--s-2); }
 .readback .icon { width: 18px; height: 18px; }
 .btn.readback { margin-bottom: var(--s-2); }
