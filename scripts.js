@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '556';
+const APP_VERSION = '557';
 /* The stage of the app (v132): 'Beta' until it is on the App Store and Google Play, then ''. Shown as a small pill on the
    opener and the four cover screens (never in the topbar, where it squeezed "Daybook: Treatment plan" off the end at 390px),
    after the version everywhere the version shows, and as one line on the App card and About
@@ -1331,6 +1331,7 @@ function passwordProblem(pw, email) {
    (their invite) and joins; a carer setting a circle up for someone who cannot do it themselves has a link of their own.
    An invite link skips the question and joins, as before. */
 let signupWho = '';
+let signupPatientCode = false; // d7: a patient whose carer set the circle up and sent them an invite
 function drawSignupWho() {
   const invite = !!state.pendingInvite;
   const who = invite ? 'invite' : signupWho;
@@ -1338,12 +1339,15 @@ function drawSignupWho() {
   $('signup-who').querySelectorAll('[data-who]').forEach((b) => { const on = b.dataset.who === signupWho; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   $('signup-rest').hidden = !who;
   const carerJoin = who === 'carer', setup = who === 'setup';
-  $('signup-code-field').hidden = !(carerJoin || invite);
-  $('signup-code-label').textContent = invite ? 'Invite code' : 'The code your patient sent you';
+  const patientCode = who === 'patient' && signupPatientCode;
+  $('signup-code-field').hidden = !(carerJoin || invite || patientCode);
+  $('signup-code-label').textContent = invite ? 'Invite code' : patientCode ? 'Your invite code' : 'The code your patient sent you';
+  $('signup-patient-invite').hidden = who !== 'patient' || signupPatientCode;
+  $('signup-patient-hint').hidden = !patientCode;
   $('signup-relation-label').hidden = true; $('signup-relation').hidden = true;
   $('signup-for-field').hidden = !setup;
   if (who === 'patient' || setup) signupRelation.set(setup ? 'carer' : 'patient');
-  signupRelation.showBoxes(who === 'patient' || setup);
+  signupRelation.showBoxes((who === 'patient' && !(patientCode && $('signup-code').value.trim())) || setup); // joining by invite asks for agreement inside the circle
   $('signup-setup').hidden = who !== 'carer';
   $('signup-carer-hint').hidden = who !== 'carer';
   $('signup-heard-field').hidden = true; // v478 (Mark): "who told you" confused people; not asked any more
@@ -1364,6 +1368,8 @@ function showSignup() {
 }
 $('signup-who').querySelectorAll('[data-who]').forEach((b) => b.addEventListener('click', () => { signupWho = b.dataset.who; drawSignupWho(); $(signupWho === 'carer' ? 'signup-code' : 'signup-name').focus(); }));
 $('signup-setup').addEventListener('click', () => { signupWho = 'setup'; drawSignupWho(); $('signup-name').focus(); });
+$('signup-patient-invite').addEventListener('click', () => { signupPatientCode = true; drawSignupWho(); $('signup-code').focus(); });
+$('signup-code').addEventListener('input', () => { if (signupWho === 'patient') drawSignupWho(); });
 const betaPayload = (beta, heard) => (APP_STAGE ? { betaCode: $(beta).value.trim(), heardFrom: $(heard).value.trim() } : {});
 $('signup-button').addEventListener('click', showSignup);
 /* v466 (overnight review D4): people paste the whole invite link, or the whole message, into the invite box. Take the code
@@ -1385,7 +1391,7 @@ $('signup-form').addEventListener('submit', async (ev) => {
   const btn = $('signup-submit'), err = $('signup-error');
   err.hidden = true; btn.disabled = true; btn.textContent = 'Creating';
   const name = $('signup-name').value.trim(), code = inviteCodeFrom($('signup-code').value);
-  const joining = !!state.pendingInvite || signupWho === 'carer';
+  const joining = !!state.pendingInvite || signupWho === 'carer' || (signupWho === 'patient' && signupPatientCode && !!code);
   if (!state.pendingInvite && !signupWho) { missing($('signup-who'), 'Are you the patient or a carer?'); btn.disabled = false; btn.textContent = 'Create my account'; return; }
   if (joining && !code) { missing($('signup-code'), 'Type the code the patient sent you'); btn.disabled = false; btn.textContent = 'Create my account'; return; }
   /* (v448) the consent boxes are checked before any sign-in is made */
@@ -5288,6 +5294,7 @@ const WHATS_NEW = [
     { tag: 'new', asked: true, text: 'Prescriptions: open a medicine and tap Collected, then say how many you collected. Daybook works out how long they last, and with about 7 days left a note shows at the top of Today and your phone gets one alert.' },
     { tag: 'new', asked: true, text: 'Carers can fill in a morning or evening check-in for the patient when they cannot. It is always shown as filled in by the carer, on Today and on every report, and kept out of the patient\'s own averages, so the team can tell the patient\'s answers from the carer\'s.' },
     { tag: 'new', asked: true, text: 'Read it back to me: once a writing box has words, tap it to hear them in the phone\'s own voice, and the check-in review can read all your answers back. Handy for checking what Tap to speak heard. Nothing leaves your phone.' },
+    { tag: 'fixed', text: 'Setting up as the patient when your carer has already made your Daybook: tap Did someone send you an invite? and type their code, and you join it instead of making a second, empty one.' },
   ] },
   { id: '2026-12-18', items: [
     { tag: 'new', text: 'Delete my account is now under More, on its own row. It deletes your sign-in, and the care circle too if you run it, for good.' },

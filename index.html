@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=556">
+  <link rel="stylesheet" href="styles.css?v=557">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -163,10 +163,12 @@
           <button class="preset signup-who-btn" type="button" data-who="carer" aria-pressed="false"><b>I'm a carer</b><span>Join the person you look after, with the code they sent you.</span></button>
         </div>
         <div id="signup-rest" hidden>
+        <button id="signup-patient-invite" class="btn btn-link btn-block" type="button" hidden>Did someone send you an invite?</button>
         <label class="field" id="signup-code-field">
           <span id="signup-code-label">The code your patient sent you</span>
           <input id="signup-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600">
         </label>
+        <p class="hint" id="signup-patient-hint" hidden>A carer may have set up your Daybook already. With their code you join it, instead of making a new one.</p>
         <p class="hint" id="signup-carer-hint" hidden>No code yet? Ask them to invite you from Daybook: More, Your care circle, Invite someone.</p>
         <button id="signup-setup" class="btn btn-link btn-block" type="button" hidden>Setting it up for someone who cannot do it themselves?</button>
         <label class="field">
@@ -1528,6 +1530,6 @@
   </div>
 
   <script src="config.js?v=405"></script>
-  <script type="module" src="scripts.js?v=556"></script>
+  <script type="module" src="scripts.js?v=557"></script>
 </body>
 </html>
