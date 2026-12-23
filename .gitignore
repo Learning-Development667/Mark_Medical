@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+
+worker/node_modules/
+worker/.wrangler/
+
+firestore-debug.log
+ui-debug.log
+.firebase/
+
+research_notes/
+reports/
+roadmap.html

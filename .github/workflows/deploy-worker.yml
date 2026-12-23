@@ -1,0 +1,139 @@
+name: Deploy bridge worker
+
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/deploy-worker.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Check the secrets are in place
+        id: check
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KEY: ${{ secrets.BRIDGE_KEY }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          missing=""
+          [ -z "$TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$ACCOUNT" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -z "$KEY" ] && missing="$missing BRIDGE_KEY"
+          [ -z "$SA" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
+          if [ -n "$missing" ]; then
+            echo "::notice::Bridge not deployed. Secrets still missing:$missing"
+            echo "MISSING:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "All four secrets present."
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Install the deploy tool from the lock file
+        working-directory: worker
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Deploy to Cloudflare
+        if: steps.check.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            BRIDGE_KEY
+            FIREBASE_SERVICE_ACCOUNT
+        env:
+          BRIDGE_KEY: ${{ secrets.BRIDGE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Set the push key
+        if: steps.check.outputs.ready == 'true' && env.VAPID != ''
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        env:
+          VAPID: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            VAPID_PRIVATE_KEY
+
+      - name: Set the US food key
+        if: steps.check.outputs.ready == 'true' && env.FDC != ''
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        env:
+          FDC: ${{ secrets.FDC_API_KEY }}
+          FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            FDC_API_KEY
+
+      - name: Set the Beta phone number
+        if: steps.check.outputs.ready == 'true' && env.PHONE != ''
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        env:
+          PHONE: ${{ secrets.BETA_PHONE }}
+          BETA_PHONE: ${{ secrets.BETA_PHONE }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            BETA_PHONE
+
+      - name: Set the email sending key
+        if: steps.check.outputs.ready == 'true' && env.RESEND != ''
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        env:
+          RESEND: ${{ secrets.RESEND_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            RESEND_API_KEY
+
+      - name: Set the AI key
+        if: steps.check.outputs.ready == 'true' && env.AIKEY != ''
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        env:
+          AIKEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            ANTHROPIC_API_KEY

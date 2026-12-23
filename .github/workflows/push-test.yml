@@ -1,0 +1,19 @@
+name: Send a test notification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send
+        env:
+          KEY: ${{ secrets.BRIDGE_KEY }}
+        run: |
+          curl -sS --fail-with-body -H "X-Care-Log-Key: $KEY" "https://bridge.mymedicaldaybook.co.uk/push-test"
+          echo

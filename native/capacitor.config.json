@@ -1,0 +1,42 @@
+{
+  "appId": "uk.co.mark1apps.daybook",
+  "appName": "Daybook",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false,
+    "includePlugins": [
+      "@capacitor-firebase/messaging",
+      "@capgo/capacitor-health"
+    ]
+  },
+  "plugins": {
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "alert",
+        "badge",
+        "sound"
+      ]
+    }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "packageOptions": {
+          "@capacitor-firebase/messaging": {
+            "symlink": true
+          }
+        }
+      }
+    }
+  },
+  "android": {
+    "includePlugins": [
+      "@capacitor-firebase/messaging",
+      "@capgo/capacitor-health",
+      "@capacitor/app",
+      "@capacitor/filesystem",
+      "@capacitor/share"
+    ]
+  }
+}

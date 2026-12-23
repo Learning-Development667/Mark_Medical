@@ -1,0 +1,36 @@
+name: Publish database rules
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Which project"
+        required: true
+        type: choice
+        default: real
+        options:
+          - real
+          - demo
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Publish
+        env:
+          TARGET: ${{ inputs.target }}
+          DEMO_SA: ${{ secrets.DEMO_SERVICE_ACCOUNT }}
+          REAL_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ "$TARGET" = "demo" ]; then export SERVICE_ACCOUNT="$DEMO_SA" RULES_FILE=firestore.demo.rules; else export SERVICE_ACCOUNT="$REAL_SA" RULES_FILE=firestore.rules; fi
+          if [ -z "$SERVICE_ACCOUNT" ]; then echo "::error::The service account secret for $TARGET is not set"; exit 1; fi
+          node tools/publish_rules.mjs

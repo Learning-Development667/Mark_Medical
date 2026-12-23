@@ -1,0 +1,21 @@
+{
+  "name": "My Medical Daybook",
+  "subtitle": "Your health diary, shared",
+  "privacyPolicyUrl": "https://mymedicaldaybook.co.uk/privacy.html",
+  "primaryCategory": "HEALTH_AND_FITNESS",
+  "contentRights": "USES_THIRD_PARTY_CONTENT",
+  "promotionalText": "Made by a patient, for the weeks between appointments. Log how you are, keep your questions, and take a clear report to your team.",
+  "description": "The questions come when they come. By the appointment, they've gone.\n\nMy Medical Daybook is a private health diary for the weeks between appointments, shared by a care circle: you and the people you choose. It was made by Mark Brown during his own cancer treatment, with his wife Shelley, and it now helps people living with Crohn's, colitis and other long-term conditions too.\n\nA MINUTE IN THE MORNING, A MINUTE AT NIGHT\nShort check-ins that ask about the things you track, one question a screen. Say it instead of typing it.\n\nLOG ANYTHING IN A FEW TAPS\nMedicines, temperature and blood pressure, food and drink, bowels, symptoms, sleep and notes, with the time filled in for you. Add your own things to track.\n\nMEDICINES AND REMINDERS\nEvery medicine with its dose, and reminders at the times you set. Medicine names stay off the lock screen if you like.\n\nQUESTIONS THAT WAIT FOR THE APPOINTMENT\nWrite a question when it comes to you and say who it is for. It heads that team's report, with room for the answer.\n\nCLEAR REPORTS FOR YOUR TEAM\nNotes for the team, and food, mood, pain, medicine, and Crohn's and colitis reports, ready to print, save as a PDF or send to a contact you choose.\n\nYOUR CARE CIRCLE\nInvite a partner, family or a carer, and choose what each person can see. Carers can add how they think you are.\n\nWORKS WITH APPLE HEALTH\nIf you choose, Daybook reads your steps, sleep, workouts, weight, food energy and resting heart rate from Apple Health, so they sit beside what you log. Daybook never writes to Apple Health.\n\nPRIVATE BY DESIGN\nYour records stay in your care circle, held in London. Nothing is sold or used for advertising. No tracking, no adverts. Download or delete everything at any time.\n\nDaybook is not a medical device and gives no medical advice. In an emergency call 999; for urgent advice call 111.\n\nMade by Mark 1 Apps Ltd in England.",
+  "keywords": "journal,diary,symptoms,cancer,crohns,colitis,carer,medicines,reminders,pain,questions,appointment",
+  "supportUrl": "https://mymedicaldaybook.co.uk/help.html",
+  "marketingUrl": "https://mymedicaldaybook.co.uk",
+  "copyright": "2026 Mark 1 Apps Ltd",
+  "releaseType": "AFTER_APPROVAL",
+  "review": {
+    "contactFirstName": "Mark",
+    "contactLastName": "Brown",
+    "demoAccountRequired": true,
+    "demoAccountName": "support@mymedicaldaybook.co.uk",
+    "notes": "My Medical Daybook is a private health diary that a patient shares with the people they choose (a care circle). It records what the person enters and makes reports for their care team. It is not a medical device and gives no diagnosis or advice; every report says so.\n\nSign in with the account above; it is a test account and anything in it is made up. To look around without signing in, tap Demo on the sign-in screen: it opens examples with made-up people, and nothing is saved.\n\nOn the iPhone, Daybook reads from Apple Health if the person connects it (More, Apple Health): steps, sleep, workouts, weight, food energy and resting heart rate, read only. It also sends medicine and check-in reminders as notifications, uses the camera for food barcodes and photos of letters, and turns speech into text with Tap to speak.\n\nDaybook Assistant (Anthropic's Claude) runs only when the person taps an AI button, and each button says so. A person can download and delete all their records, and delete their account, in More, Settings, Your records."
+  }
+}

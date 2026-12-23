@@ -1,0 +1,126 @@
+name: Household admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        default: list
+        options:
+          - list
+          - create
+          - add-member
+          - remove-member
+          - new-key
+          - beta-code
+          - beta-codes
+          - beta-rotate
+          - unseed-check
+          - unseed
+          - food-check
+          - dose-use-check
+          - dose-use
+          - authority-checked
+          - members-check
+          - health-source-check
+          - viewers-check
+          - viewers-move
+          - checkin-parts-check
+          - checkin-parts
+          - filled-check
+          - filled-relabel
+          - daymood-check
+          - daymood-move
+          - beta-stamp-check
+          - beta-stamp
+      code:
+        description: "Beta code to make or switch off (beta-code): letters and digits, e.g. WARD1"
+        required: false
+        type: string
+      label:
+        description: "Where the Beta code goes (beta-code), e.g. Ward 1 patients"
+        required: false
+        type: string
+      switch_off:
+        description: "beta-code: switch this code off (named switch_off, since a bare off is read as the word false in YAML)"
+        required: false
+        type: boolean
+        default: false
+      household_id:
+        description: "Household id, from list (add-member, remove-member, new-key, food-check, dose-use, authority-checked)"
+        required: false
+        type: string
+      household_name:
+        description: "Household name (create)"
+        required: false
+        type: string
+      uid:
+        description: "Sign-in UID (copy from Authentication > Users, 28 characters)"
+        required: false
+        type: string
+      name:
+        description: "First name shown in the app"
+        required: false
+        type: string
+      role:
+        description: "Access (add-member)"
+        required: false
+        type: choice
+        default: family
+        options:
+          - family
+          - readonly
+          - viewer
+      relation:
+        description: "Who they are"
+        required: false
+        type: choice
+        default: none
+        options:
+          - none
+          - patient
+          - carer
+      move:
+        description: "add-member: move a sign-in that is already in another household"
+        required: false
+        type: boolean
+        default: false
+      dose_use:
+        description: "dose-use-check / dose-use: Medicine | from-to | use inside | use outside, e.g. Medicine | 21:00-01:00 | Sleep | Pain"
+        required: false
+        type: string
+      all_circles:
+        description: "unseed-check / unseed: every circle, not only those with a Beta code (give a household_id to leave that one alone)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: ${{ inputs.action }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ACTION: ${{ inputs.action }}
+          HOUSEHOLD_ID: ${{ inputs.household_id }}
+          OWNER_UID: ${{ inputs.uid }}
+          OWNER_RELATION: ${{ inputs.relation }}
+          USER_UID: ${{ inputs.uid }}
+          ROLE: ${{ inputs.role }}
+          RELATION: ${{ inputs.relation }}
+          MOVE: ${{ inputs.move && 'yes' || 'no' }}
+          OFF: ${{ inputs.switch_off && 'yes' || 'no' }}
+          ALL: ${{ inputs.all_circles && 'yes' || 'no' }}
+        run: node tools/household_admin.mjs

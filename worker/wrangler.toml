@@ -1,0 +1,13 @@
+name = "care-log-bridge"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+
+[vars]
+DEMO_PROJECT_ID = "daybook-demo-34eae"
+BETA_CODES_REQUIRED = ""
+SEND_FROM = "reporting@mymedicaldaybook.co.uk"
+
+[triggers]
+crons = ["*/5 * * * *"]

@@ -1,0 +1,1 @@
+{"v": 1, "bytes": 38893249, "parts": [["uk-1.bin", 10000000], ["uk-2.bin", 10000000], ["uk-3.bin", 10000000], ["uk-4.bin", 8893249]], "engine": ["ort-wasm-simd-threaded.wasm", 14848852]}

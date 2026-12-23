@@ -1,0 +1,222 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    function memberPath(hid) {
+      return /databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid);
+    }
+    function isMember(hid) { return signedIn() && exists(memberPath(hid)); }
+    function role(hid) { return get(memberPath(hid)).data.role; }
+    function hasRole(hid, roles) { return isMember(hid) && role(hid) in roles; }
+    function isFamily(hid) { return hasRole(hid, ['family']); }
+    function isViewer(hid) { return hasRole(hid, ['viewer']); }
+    function canRead(hid) { return hasRole(hid, ['family', 'readonly']); }
+    function memberData(hid) { return get(memberPath(hid)).data; }
+    function limited(hid) { return role(hid) == 'readonly' && memberData(hid).get('seeTypes', null) != null; }
+    function seesType(hid, t) { return !limited(hid) || t in memberData(hid).seeTypes; }
+    function seesCol(hid, c) { return canRead(hid) && (!limited(hid) || c in memberData(hid).get('seeCols', [])); }
+    function notWaiting(hid) {
+      return get(/databases/$(database)/documents/households/$(hid)).data.get('consent', {}).get('status', '') != 'waiting';
+    }
+
+    function pageSizeOk() {
+      return request.resource.data.data is string
+        && request.resource.data.data.size() < 950000;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /healthKeys/{keyHash} {
+      allow read, write: if false;
+    }
+
+    match /inviteCodes/{code} {
+      allow read, write: if false;
+    }
+    match /betaCodes/{code} {
+      allow read, write: if false;
+    }
+    match /feedback/{id} {
+      allow read, write: if false;
+    }
+    match /bridge/{docId} {
+      allow read, write: if false;
+    }
+
+    match /households/{hid} {
+      allow read: if isMember(hid);
+      allow write: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(hid) && (request.auth.uid == uid || isFamily(hid));
+        allow write: if false;
+      }
+
+      match /entries/{entryId} {
+        function stampOk() {
+          return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid
+            || ('uid' in resource.data && request.resource.data.uid == resource.data.uid);
+        }
+        function notSomeoneElsesCheckin() {
+          return !(resource.data.type in ['checkin', 'checkinpart']) || !('uid' in resource.data) || resource.data.uid == request.auth.uid;
+        }
+        allow read: if (canRead(hid) && seesType(hid, resource.data.type)) || (isViewer(hid) && resource.data.type in ['med', 'temp', 'vitals', 'weight', 'sleep', 'drink']);
+        function patientSlot(d) { return d.get('type', null) == 'checkin' && d.get('slot', '') in ['morning', 'evening', 'week']; }
+        function isPatient(hid) { return get(memberPath(hid)).data.get('relation', '') != 'carer'; }
+        function forSlot(d) { return d.get('slot', '') in ['formorning', 'forevening']; }
+        function isCarerMember(hid) { return get(memberPath(hid)).data.get('relation', '') == 'carer'; }
+        function checkinCreateOk() {
+          return !(request.resource.data.get('type', null) in ['checkin', 'checkinpart'])
+            || ('uid' in request.resource.data && request.resource.data.uid == request.auth.uid
+                && (!patientSlot(request.resource.data) || isPatient(hid))
+                && (!forSlot(request.resource.data) || isCarerMember(hid)));
+        }
+        function oldPatientCheckinOk() { return !(patientSlot(resource.data) && !('uid' in resource.data)) || isPatient(hid); }
+        allow create: if isFamily(hid) && notWaiting(hid) && (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) && checkinCreateOk();
+        function staysWhatItWas() {
+          return (request.resource.data.get('type', null) == resource.data.get('type', null)
+              && (!(resource.data.get('type', null) in ['checkin', 'checkinpart']) || request.resource.data.get('slot', '') == resource.data.get('slot', '')))
+            || !(request.resource.data.get('type', null) in ['checkin', 'checkinpart'] || resource.data.get('type', null) in ['checkin', 'checkinpart']);
+        }
+        allow update: if isFamily(hid) && notWaiting(hid) && notSomeoneElsesCheckin() && stampOk() && staysWhatItWas() && oldPatientCheckinOk();
+        function writerHasLeft() {
+          return 'uid' in resource.data && resource.data.uid is string && !exists(/databases/$(database)/documents/households/$(hid)/members/$(resource.data.uid));
+        }
+        allow delete: if isFamily(hid) && ((notSomeoneElsesCheckin() && oldPatientCheckinOk()) || (writerHasLeft() && isPatient(hid)));
+      }
+
+      function medicineOk() {
+        let d = request.resource.data;
+        return d.name is string && d.name.size() <= 120
+          && (!('dose' in d) || d.dose == null || (d.dose is string && d.dose.size() <= 80))
+          && (!('times' in d) || d.times == null || (d.times is list && d.times.size() <= 12));
+      }
+      match /medicines/{medId} {
+        allow read: if seesCol(hid, 'medicines') || isViewer(hid);
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid) && medId.size() <= 64 && medicineOk();
+      }
+
+      match /documents/{docId} {
+        allow read: if seesCol(hid, 'documents');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid);
+        match /pages/{pageNo} {
+          allow read: if seesCol(hid, 'documents');
+          allow delete: if isFamily(hid);
+          allow create, update: if isFamily(hid) && notWaiting(hid) && pageSizeOk();
+        }
+      }
+
+      match /profile/{profileId} {
+        function moodWordsSame() {
+          return request.resource.data.get('moodWordsToTeam', false) == (resource == null ? false : resource.data.get('moodWordsToTeam', false));
+        }
+        function limitsSame() {
+          return request.resource.data.get('limits', null) == (resource == null ? null : resource.data.get('limits', null));
+        }
+        function mayMoodWords() {
+          return get(memberPath(hid)).data.get('relation', '') != 'carer'
+            || get(/databases/$(database)/documents/households/$(hid)).data.get('owner', '') == request.auth.uid;
+        }
+        allow read: if canRead(hid);
+        allow delete: if false;
+        function setUpOnly() {
+          return (resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
+            .hasOnly(['packs', 'condition', 'reportName', 'calls', 'setupDone', 'country', 'timeZone', 'weekEnd', 'foodStats', 'detailedNutrition', 'hideExercise', 'moodWordsToTeam', 'stretchNudge', 'healthSource', 'updatedAt']);
+        }
+        allow create, update: if isFamily(hid) && ((moodWordsSame() && limitsSame()) || mayMoodWords()) && (notWaiting(hid) || setUpOnly());
+      }
+
+      match /days/{dayId} {
+        allow read: if seesCol(hid, 'days') || isViewer(hid);
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid);
+      }
+
+      match /daymood/{dayId} {
+        allow read: if seesCol(hid, 'daymood');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid)
+          && request.resource.data.keys().hasOnly(['mood', 'updatedAt'])
+          && request.resource.data.mood is int && request.resource.data.mood >= 1 && request.resource.data.mood <= 5;
+      }
+
+      match /exercise/{dayId} {
+        allow read: if seesCol(hid, 'exercise');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid);
+      }
+
+      match /meals/{mealId} {
+        allow read: if seesCol(hid, 'meals');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid);
+      }
+
+      match /nutrition/{dayId} {
+        allow read: if seesCol(hid, 'nutrition');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid);
+      }
+
+      match /recordings/{recId} {
+        allow read: if seesCol(hid, 'recordings');
+        allow delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid);
+        match /parts/{partNo} {
+          allow read: if seesCol(hid, 'recordings');
+          allow delete: if isFamily(hid);
+          allow create, update: if isFamily(hid) && notWaiting(hid) && pageSizeOk();
+        }
+      }
+
+      function pushSubOk() {
+        let d = request.resource.data;
+        return (d.get('kind', '') == 'fcm'
+            ? (d.token is string && d.token.size() <= 400)
+            : (d.endpoint is string && d.endpoint.size() <= 600
+               && d.endpoint.matches('https://(fcm[.]googleapis[.]com|android[.]googleapis[.]com|web[.]push[.]apple[.]com|[a-z0-9.-]+[.]push[.]apple[.]com|updates[.]push[.]services[.]mozilla[.]com|[a-z0-9.-]+[.]push[.]services[.]mozilla[.]com|[a-z0-9.-]+[.]notify[.]windows[.]com|[a-z0-9.-]+[.]push[.]samsungosp[.]com)/.*')));
+      }
+      function ownPhone() { return !('uid' in resource.data) || resource.data.uid == request.auth.uid; }
+      match /pushSubs/{subId} {
+        allow read: if isFamily(hid);
+        allow create: if isFamily(hid) && request.resource.data.uid == request.auth.uid && pushSubOk();
+        allow update: if isFamily(hid) && ownPhone() && pushSubOk()
+          && (request.resource.data.get('uid', null) == resource.data.get('uid', null)
+              || (!('uid' in resource.data) && request.resource.data.uid == request.auth.uid));
+        allow delete: if isFamily(hid) && ownPhone();
+      }
+      match /reminders/{reminderId} {
+        allow read, delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid)
+          && (!('medName' in request.resource.data) || (request.resource.data.medName is string && request.resource.data.medName.size() <= 120))
+          && (!('dose' in request.resource.data) || request.resource.data.dose == null || (request.resource.data.dose is string && request.resource.data.dose.size() <= 80));
+      }
+
+      match /private/{docId} {
+        allow read: if isFamily(hid);
+        allow write: if false;
+      }
+
+      match /bridge/{docId} {
+        allow read, write: if false;
+      }
+
+      match /invites/{code} {
+        allow read, write: if false;
+      }
+    }
+
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

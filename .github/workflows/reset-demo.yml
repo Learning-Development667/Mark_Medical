@@ -1,0 +1,30 @@
+name: Reset the demo
+
+on:
+  schedule:
+    - cron: "20 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Wipe the demo data
+        env:
+          DEMO_SERVICE_ACCOUNT: ${{ secrets.DEMO_SERVICE_ACCOUNT }}
+          REAL_PROJECT_ID: care-log-3d05a
+        run: |
+          if [ -z "$DEMO_SERVICE_ACCOUNT" ]; then
+            echo "::notice::DEMO_SERVICE_ACCOUNT is not set yet, so there is no demo to reset."
+            exit 0
+          fi
+          node tools/reset_demo.mjs

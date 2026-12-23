@@ -1,0 +1,54 @@
+name: iPhone screenshots on the simulators
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only these iPhones (part of the name, e.g. Duo); empty for all'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Choose Xcode
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app && xcodebuild -version
+      - name: Copy the web app into the iPhone project
+        working-directory: native
+        run: npm ci && node scripts/copy-web.mjs && npx cap sync ios
+      - name: Build for the simulator
+        working-directory: native/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -20
+          ls -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+      - name: Take the screenshots
+        env:
+          ONLY: ${{ inputs.only }}
+        run: bash tools/sim_shots.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/shots"
+      - name: Put smaller copies on the sim-screens branch
+        run: |
+          mkdir -p "$RUNNER_TEMP/small" && cd "$RUNNER_TEMP/shots"
+          for f in *.png; do sips -s format jpeg -s formatOptions 60 -Z 900 "$f" --out "$RUNNER_TEMP/small/${f%.png}.jpg" >/dev/null; done
+          cp devices.txt "$RUNNER_TEMP/small/" 2>/dev/null || true
+          cd "$RUNNER_TEMP/small" && git init -q -b sim-screens && git add -A
+          git -c user.name="Daybook screenshots" -c user.email="actions@users.noreply.github.com" commit -q -m "iPhone screenshots, run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" sim-screens
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: iphone-screens-${{ github.run_number }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 14

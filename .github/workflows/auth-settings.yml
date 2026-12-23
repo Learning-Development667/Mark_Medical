@@ -1,0 +1,43 @@
+name: Sign-in settings
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        default: check
+        options:
+          - check
+          - tidy
+          - disable-support
+          - enable-support
+          - active
+          - set-support-password
+          - new-support-password
+      public_key:
+        description: 'For new-support-password only: the public key the new password is locked to'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Sign-in settings
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ACTION: ${{ inputs.action }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+          STORE_TEST_PASSWORD: ${{ inputs.action == 'set-support-password' && secrets.STORE_TEST_PASSWORD || '' }}
+        run: node tools/auth_settings.mjs

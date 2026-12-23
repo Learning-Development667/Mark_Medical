@@ -1,0 +1,2 @@
+const fs=require('fs');const mk=require('./live2/words.js');const r=f=>fs.readFileSync('live2/'+f,'utf8');const L=mk(r('dict.txt'),JSON.parse(r('lts.json')),r('common.txt'),r('pairs.txt'),'',r('meds.txt'));
+const o=JSON.parse(fs.readFileSync('kp.json')).filter((w,i)=>i%4==+process.argv[2]&&L.common.size&&(()=>{for(const [x,f] of L.hits(w))if(f>=4.7&&L.near(w,x))return true;return false})());fs.writeFileSync('kp2-'+process.argv[2]+'.json',JSON.stringify(o));

@@ -1,0 +1,35 @@
+name: Database backups
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "check or setup"
+        required: true
+        default: check
+        type: choice
+        options:
+          - check
+          - setup
+  schedule:
+    - cron: "17 9 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  backups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Backups
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WHAT: ${{ inputs.what || 'check' }}
+        run: node tools/backups.mjs "$WHAT"
