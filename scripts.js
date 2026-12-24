@@ -2,7 +2,7 @@ if (window.top !== window.self) { try { window.top.location.href = location.href
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth, setPersistence, browserLocalPersistence, inMemoryPersistence, signInWithEmailAndPassword,
+  getAuth, setPersistence, inMemoryPersistence, signInWithEmailAndPassword,
   onAuthStateChanged, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, applyActionCode, verifyPasswordResetCode, confirmPasswordReset
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '601';
+const APP_VERSION = '602';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -322,9 +322,9 @@ function countTo(el, target, opts) {
   const same = was && prev === target;
   el.dataset.count = String(target);
   el.dataset.painted = '1';
+  if (el._raf) cancelAnimationFrame(el._raf);
   if (same || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { paint(target); return; }
   if (was && Date.now() - lastSaveAt < 4000) glow(el.closest('.tile'));
-  if (el._raf) cancelAnimationFrame(el._raf);
   const start = performance.now();
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   const tick = (now) => {
@@ -622,15 +622,27 @@ function voiceChoice() {
 function setVoiceChoice(patch) { try { localStorage.setItem(VOICE_KEY, JSON.stringify({ ...voiceChoice(), ...patch })); } catch (e) {  } }
 function ownVoices() { return !isUS() && typeof Worker === 'function' && typeof WebAssembly === 'object'; }
 function canReadAloud() { return ownVoices() || speechAvailable(); }
+const NUMBER_NO_RE = /\b(ward|bed|bay|room|phone|tel|telephone|mobile|contact|hospital|nhs|ref|reference|house|flat|batch|lot|order|case|clinic|door|unit|gate|bus|platform|policy|account|serial|prescription) no$/i;
 function sentenceSpans(t) {
   const out = []; let from = 0;
   const put = (to) => { const x = t.slice(from, to); if (/[A-Za-z0-9]/.test(x)) out.push([from + x.search(/\S/), from + x.trimEnd().length]); from = to; };
   for (const m of t.matchAll(/[.!?]+(?=\s)|\n+/g)) {
     const before = t.slice(from, m.index), after = t.slice(m.index + m[0].length);
-    if (m[0] === '.' && (/\b(dr|mr|mrs|ms|prof|approx|appt|no|e\.g|i\.e)$/i.test(before) || (/\b[ap]\.?m$/i.test(before) && /^\s+[a-z]/.test(after)))) continue;
+    if (m[0] === '.' && (/\b(dr|mr|mrs|ms|prof|approx|appt|e\.g|i\.e)$/i.test(before) || (/^\s*\d/.test(after) && NUMBER_NO_RE.test(before)) || (/\b[ap]\.?m$/i.test(before) && /^\s+[a-z]/.test(after)))) continue;
     put(m.index + m[0].length);
   }
-  put(t.length); return out;
+  put(t.length); return out.flatMap(([a, b]) => shortSpans(t, a, b));
+}
+function shortSpans(t, a, b) {
+  const out = [];
+  while (b - a > 240) {
+    const x = t.slice(a, a + 220), soft = [...x.matchAll(/[,;:](?=\s)|\s(?=(?:and|but|then|so|because)\s)/g)].map((m) => m.index + 1).filter((i) => i > 80).pop();
+    const cut = soft || x.lastIndexOf(' ') + 1 || 220;
+    out.push([a, a + t.slice(a, a + cut).trimEnd().length]);
+    a += cut; while (a < b && /\s/.test(t[a])) a++;
+  }
+  if (b > a) out.push([a, b]);
+  return out;
 }
 function wavUrl(pcm, rate = 22050) {
   const b = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(b), w = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
@@ -829,10 +841,12 @@ function offerDraft(tries = 0) {
 }
 const PROG_PREFIX = 'daybook.checkin.';
 const progKey = (slot, day) => PROG_PREFIX + slot + ':' + day;
+const demoProgress = { kept: new Map(), get length() { return this.kept.size; }, key(i) { return [...this.kept.keys()][i] || null; }, getItem(k) { return this.kept.get(k) || null; }, setItem(k, v) { this.kept.set(k, v); }, removeItem(k) { this.kept.delete(k); } };
+const progStore = () => (state.demo || state.demoLive ? demoProgress : localStorage);
 let progTimer = null, progWritten = false;
 function readProgress(slot, day) {
   const cut = Date.now() - DRAFT_DAYS * 86400000;
-  let local = null; try { local = JSON.parse(localStorage.getItem(progKey(slot, day)) || 'null'); } catch (e) { local = null; }
+  let local = null; try { local = JSON.parse(progStore().getItem(progKey(slot, day)) || 'null'); } catch (e) { local = null; }
   let remote = null;
   const r = state.profile && state.profile.checkinDrafts && state.profile.checkinDrafts[slot + ':' + day];
   if (r && r.answers) { try { remote = { answers: JSON.parse(r.answers), step: Number(r.step) || 0, at: Number(r.at) || 0, by: r.by || '' }; } catch (e) { remote = null; } }
@@ -840,7 +854,7 @@ function readProgress(slot, day) {
 }
 function writeProgress(slot, day, answers, step) {
   const rec = { answers, step, at: Date.now(), by: state.name || '' };
-  try { localStorage.setItem(progKey(slot, day), JSON.stringify(rec)); } catch (e) {  }
+  try { progStore().setItem(progKey(slot, day), JSON.stringify(rec)); } catch (e) {  }
   if (state.demo || state.readOnly || state.viewer || !state.household) return;
   clearTimeout(progTimer);
   progTimer = setTimeout(() => {
@@ -849,7 +863,7 @@ function writeProgress(slot, day, answers, step) {
   }, 1500);
 }
 function clearProgress(slot, day) {
-  try { localStorage.removeItem(progKey(slot, day)); } catch (e) {  }
+  try { progStore().removeItem(progKey(slot, day)); } catch (e) {  }
   clearTimeout(progTimer);
   const had = state.profile && state.profile.checkinDrafts && state.profile.checkinDrafts[slot + ':' + day];
   if (had) { const d = { ...state.profile.checkinDrafts }; delete d[slot + ':' + day]; state.profile = { ...state.profile, checkinDrafts: d }; }
@@ -859,10 +873,11 @@ function clearProgress(slot, day) {
 function keptCheckins() {
   const cut = Date.now() - DRAFT_DAYS * 86400000, out = {};
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
+    const store = progStore();
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
       if (!k || !k.startsWith(PROG_PREFIX)) continue;
-      const p = JSON.parse(localStorage.getItem(k) || 'null');
+      const p = JSON.parse(store.getItem(k) || 'null');
       if (p && p.at > cut) out[k.slice(PROG_PREFIX.length)] = { at: p.at, by: p.by || '', local: true };
     }
   } catch (e) {  }
@@ -1121,7 +1136,6 @@ $('signin-form').addEventListener('submit', async (ev) => {
   btn.textContent = 'Signing in';
   try {
     if (auth.currentUser) { await enterApp(auth.currentUser); return; }
-    await setPersistence(auth, browserLocalPersistence);
     await signInWithEmailAndPassword(auth, $('signin-email').value.trim(), $('signin-password').value);
   } catch (e) {
     err.textContent = friendlyAuthError(e);
@@ -1348,7 +1362,6 @@ $('signup-form').addEventListener('submit', async (ev) => {
   const pwProblem = passwordProblem($('signup-password').value, $('signup-email').value);
   if (pwProblem) { missing($('signup-password'), pwProblem, CHECK); btn.disabled = false; btn.textContent = 'Create my account'; return; }
   try {
-    await setPersistence(auth, browserLocalPersistence);
     state.creatingCircle = true;
     const cred = await createUserWithEmailAndPassword(auth, $('signup-email').value.trim(), $('signup-password').value);
     const who = signupRelation();
@@ -1827,8 +1840,16 @@ function setDemoChoice(open) {
 $('guest-button').addEventListener('click', () => setDemoChoice($('demo-choice').hidden));
 if (DEMO && !nativeApp()) { $('demo-live').hidden = false; $('demo-live-hint').hidden = false; $('demo-live').addEventListener('click', () => enterLiveDemo()); }
 
+function clearDemoRecords() {
+  clearTimeout(progTimer);
+  demoProgress.kept.clear();
+  Object.assign(state, { patientName: '', name: '', previewPack: null, demoMembers: null, demoInvites: null, medicines: [], documents: [], demoPages: {}, demoRecordings: [], days: {}, dayMood: {}, exercise: {}, nutrition: {}, meals: [], profile: { calls: [] }, cycleEntries: null, cycleFrom: null, cycleFetched: 0, checkinProgress: null, currentDoc: null, notesText: '', notesPdf: null, foodPdf: null, painAI: null, moodAI: null, notesAI: null, questions: [] });
+  weightCache = null; flareExtra = null;
+  document.querySelectorAll('[data-count]').forEach((el) => { if (el._raf) cancelAnimationFrame(el._raf); el.dataset.count = '0'; el.dataset.painted = '0'; });
+}
 function exitPreview() {
   stopData();
+  clearDemoRecords();
   state.demo = false;
   state.previewCountry = null;
   $('guest-pill').hidden = true;
@@ -1879,6 +1900,7 @@ async function exitLiveDemo() {
   try { await signOut(demoAuth); } catch (e) {  }
   auth = mainAuth;
   db = mainDb;
+  clearDemoRecords();
   state.demoLive = false;
   state.user = null;
   state.account = null;
@@ -3216,7 +3238,7 @@ function openSetup(kind, opts = {}) {
           h('div', { class: 'field-row' }, field('Name', adviceName), field('Phone', advicePhone)),
           h('p', { class: 'fieldlabel', text: 'Your regular medicine' }), h('p', { class: 'hint', text: 'Optional. Your biologic, immunosuppressant or mesalazine. Add the dose and times later with Edit on the Meds tab.' }),
           field('Medicine', medIn), medList,
-          h('p', { class: 'fieldlabel', text: 'How often?' }), setupEveryChips, setupEveryMore);
+          h('p', { class: 'fieldlabel', text: 'How often?' }), setupEvery, setupEveryChips, setupEveryMore);
         const usual = h('input', { id: 'setup-ibd-usual', type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: '3', value: draft.ibd.usual ? String(draft.ibd.usual) : '' });
         const adviceName = h('input', { id: 'setup-ibd-advice', type: 'text', placeholder: 'e.g. IBD advice line', autocomplete: 'off', maxlength: '60', value: draft.advice.label });
         const advicePhone = h('input', { id: 'setup-ibd-phone', type: 'tel', placeholder: '01234 567890', autocomplete: 'off', value: draft.advice.number });
@@ -6371,7 +6393,7 @@ function openAdd(type, editEntry, preset) {
     let recipeSel = editEntry && editEntry.recipe ? { id: editEntry.recipe.id || null, name: editEntry.note, makes: Number(editEntry.recipe.makes) || 1, ings: editEntry.recipe.ings || [] } : null;
     let servesN = editEntry && editEntry.recipe ? (Number(editEntry.serves) || 1) : 1;
     const draft = () => (recipeSel ? { note: recipeSel.name, amount: amount.value, recipe: recipeSel, serves: servesN }
-      : { note: what.value, detail: parts.value, amount: amount.value, portions: portionsState });
+      : { note: what.value, detail: parts.value, amount: amount.value, portions: portionsState, drinkMl: drinkActive() ? drinkMlVal() : 0 });
     const dayPanel = foodDayPanel(day, editId, (k) => { meal = k; mealPicked = true; markMeal(); toast('Adding to ' + MEALS.find(([m]) => m === k)[2].replace(/s$/, '').toLowerCase()); what.focus(); });
     const refreshTotals = () => {
       if (!macroOn || !foodIndex) return;
@@ -7927,15 +7949,15 @@ function openRecipeEdit(r) {
   };
   const addIn = h('input', { type: 'text', class: 'input', id: 'recipe-add', autocomplete: 'off', autocapitalize: 'sentences', placeholder: 'e.g. onion' });
   const hits = h('div', { class: 'picklist' });
-  const addIng = (n, food) => {
+  const addIng = (n, food, typed) => {
     const cf = food ? null : customFoodByName(n);
-    const g = { n, c: food && !String(food.c || '').startsWith('custom:') ? food.c : null, g: 100, pc: null, o: null };
-    if (cf) g.g = 0;
-    else if (!/\d/.test(n)) g.g = 0;
-    else {
-      const q = defaultQty(n, food, '');
-      if (q && q.unit === 'piece') { g.pc = { n: q.n || 1, each: q.each, one: q.name, many: q.many || q.name }; g.g = Math.round(g.pc.n * q.each); }
-      else if (q && q.unit === 'g' && q.n > 0) g.g = q.n;
+    const g = { n, c: food && !String(food.c || '').startsWith('custom:') ? food.c : null, g: 0, pc: null, o: null };
+    if (!cf && typed) {
+      const weight = typedGrams(n);
+      const q = weight ? null : defaultQty(n, food, '');
+      const count = q && q.unit === 'piece' && /\d/.test(n) ? countInText(n, pieceInfo(n, food).key) : null;
+      if (weight) g.g = weight;
+      else if (count > 0) { g.pc = { n: count, each: q.each, one: q.name, many: q.many || q.name }; g.g = Math.round(count * q.each); }
     }
     ings.push(g);
     addIn.value = ''; hits.replaceChildren();
@@ -7955,7 +7977,7 @@ function openRecipeEdit(r) {
     const mine = ((state.profile && state.profile.customFoods) || []).filter((f) => (f.name || '').toLowerCase().includes(ql)).slice(0, 3);
     const m = foodIndex ? entryNutrition(foodIndex, { note: q }).matches : [];
     const auto = !mine.some((f) => f.name.toLowerCase() === ql) && m.length === 1 ? m[0].food : null;
-    out.push(hitRow('Add "' + q + '"', auto ? 'Counted as ' + auto.n : 'As typed', () => addIng(q, auto)));
+    out.push(hitRow('Add "' + q + '"', auto ? 'Counted as ' + auto.n : 'As typed', () => addIng(q, auto, true)));
     mine.forEach((f) => out.push(hitRow(f.name, 'My foods', () => addIng(f.name, null))));
     if (foodIndex && q.length >= 2) {
       const t = searchFoodTable(foodIndex, q, 6);
@@ -8976,6 +8998,8 @@ const FOOD_ALIASES = {
   'camomile tea': [[/^tea, herbal, infusion/i]], 'chamomile tea': [[/^tea, herbal, infusion/i]], 'mint tea': [[/^tea, herbal, infusion/i]],
   'earl grey': [[/^tea, black, infusion, average/i]], 'earl grey tea': [[/^tea, black, infusion, average/i]],
   'hot chocolate': [[/^drinking chocolate powder, made up with semi-skimmed milk/i]],
+  'horlicks': [[/^horlicks powder, made up with semi-skimmed milk/i]],
+  'ovaltine': [[/^ovaltine powder, made up with semi-skimmed milk/i]],
   'chocolate milk': [[/^milk, flavoured, pasteurised, chocolate/i]],
   'yoghurt': [[/^yogurt, whole milk, plain/i]],
   'yogurt': [[/^yogurt, whole milk, plain/i]],
@@ -9186,7 +9210,7 @@ function matchFoodText(index, text) {
   const pre = [];
   for (const p of raw) {
     if (index.alias.has(p)) { pre.push(p); continue; }
-    const stripped = p.split(' ').filter((w) => !FOOD_STOP.has(w) && !COOKING_WORDS.has(w) || ['peas', 'oats', 'beans', 'nuts', 'roast', 'whole'].includes(w)).join(' ').trim();
+    const stripped = p.split(' ').filter((w, i, all) => (w === 'hot' && all[i + 1] === 'chocolate') || !FOOD_STOP.has(w) && !COOKING_WORDS.has(w) || ['peas', 'oats', 'beans', 'nuts', 'roast', 'whole'].includes(w)).join(' ').trim();
     if (stripped && !seenRaw.has(stripped)) { seenRaw.add(stripped); phrases.push(stripped); }
   }
   const seen = new Set();
@@ -9319,6 +9343,7 @@ function amountScale(amount) { return FOOD_AMOUNT_SCALE[amount] != null ? FOOD_A
 
 function portionGroupFor(food) {
   const g = (food && food.g) || '', n = ((food && food.n) || '').toLowerCase();
+  if (dryDrinkPowder(food)) return { label: 'Milk and milk-based drinks (nearest match, other drinks)', sizes: [15, 25, 40] };
   if (/^(AF|AG)/.test(g)) return { label: 'Bread and rolls', sizes: [36, 72, 108] };
   if (/^(AC|AD|AT)/.test(g) || /^DA/.test(g)) return { label: 'Rice, pasta, potatoes and other starchy foods, cooked weight', sizes: [120, 180, 250] };
   if (/^(AM|AN|AO|AP|AS)/.test(g)) return { label: 'Cakes, biscuits, confectionery and snacks', sizes: [30, 50, 80] };
@@ -9414,6 +9439,13 @@ function packGrams(text) {
   if (!m) return 0;
   const g = parseFloat(m[2]) * (m[3] === 'kg' ? 1000 : 1);
   return g >= 5 && g <= 2000 ? Math.round(g) : 0;
+}
+function typedGrams(text) {
+  const t = String(text || '').toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/(\d),(?=\d)/g, '$1.');
+  const m = t.match(/(?:\b(\d+)\s*[x×]\s*)?\b(\d+(?:\.\d+)?)\s*(kg|kilos?|g|grams?)\b/);
+  if (!m) return 0;
+  const g = (Number(m[1]) || 1) * parseFloat(m[2]) * (/^k/.test(m[3]) ? 1000 : 1);
+  return g > 0 && g <= 20000 ? Math.round(g) : 0;
 }
 function rememberPackSize(name, g) {
   const key = String(name || '').trim().toLowerCase();
@@ -9563,6 +9595,13 @@ function unmatchedChunks(index, text, matches) {
   return out;
 }
 
+const DRY_POWDER_RE = /\bpowder\b(?!.*made up)/i;
+function dryDrinkPowder(food) { return Boolean(food && !String(food.c || '').startsWith('custom:') && /^[PB]/.test(food.g || '') && DRY_POWDER_RE.test(food.n || '')); }
+function onlyTheDrink(entry, food, portion) {
+  if (!(Number(entry.drinkMl) > 0) || !dryDrinkPowder(food) || (portion && portion.override)) return false;
+  const q = portion && portion.qty;
+  return !(q && q.n > 0) || Math.round(q.n) === Math.round(Number(entry.drinkMl));
+}
 function entryMacros(index, entry) {
   if (entry && entry.recipe && Array.isArray(entry.recipe.ings)) return { ...recipeMacros(index, entry.recipe.ings, recipeShare(entry)), components: [] };
   const nutrition = entryNutrition(index, entry);
@@ -9587,6 +9626,7 @@ function entryMacros(index, entry) {
   let counted = 0;
   components.forEach((c) => {
     if (portions[c.key] && portions[c.key].removed) return;
+    if (onlyTheDrink(entry, c.food, portions[c.key])) { excluded.push(c.phrase); return; }
     const macros = componentMacros(c.phrase, c.food, portions[c.key], scale);
     if (!macros) { excluded.push(c.phrase); return; }
     counted++;
@@ -11107,7 +11147,7 @@ function afterTreatmentLog(entries, from, to) {
       perDay.push({ day, grades });
     }
     const rows = SIDEFX_ALL.filter((k) => worst[k] > 0).sort((a, b) => worst[b] - worst[a])
-      .map((k) => ({ name: k, cells: perDay.map((p, i) => (cols[i].answered ? { word: FX_WORDS[p.grades[k] || 0], g: p.grades[k] || 0 } : { word: 'Not answered', g: -1 })) }));
+      .map((k) => ({ name: k, cells: perDay.map((p, i) => (p.grades[k] != null ? { word: FX_WORDS[p.grades[k]], g: p.grades[k] } : { word: 'Not answered', g: -1 })) }));
     const extra = new Map();
     perDay.forEach((p, i) => tile.filter((e) => e.day === p.day).forEach((e) => {
       used.add(e.id);
@@ -13684,10 +13724,15 @@ async function loadFlareExtra() {
   flareExtra = { at: Date.now(), results, calls };
   return flareExtra;
 }
-function flareSummaryLines(day, results = []) {
+async function loadFlareWeek(day) {
+  const from = addDays(day, -6);
+  if (state.demo || (state.recentLoaded && state.recentFrom && state.recentFrom <= from)) return null;
+  return getEntryDocs(['day', '>=', from], ['day', '<=', day]);
+}
+function flareSummaryLines(day, results = [], week = null) {
   const from = addDays(day, -6);
   const inRange = (e) => e.day >= from && e.day <= day;
-  const es = (state.recentEntries || []).filter(inRange);
+  const es = (week || state.recentEntries || []).filter(inRange);
   const lines = [];
   const who = patientFullName() || state.name || '';
   lines.push('Last 7 days, ' + fmtDayShort(from) + ' to ' + fmtDayShort(day) + (who ? ', for ' + who : '') + '.');
@@ -13744,7 +13789,8 @@ function flareSummaryLines(day, results = []) {
   return lines;
 }
 async function openFlareSheet(day) {
-  const extra = await loadFlareExtra();
+  let week = null, missed = false;
+  const [extra] = await Promise.all([loadFlareExtra(), loadFlareWeek(day).then((w) => { week = w; }, (e) => { console.error(e); missed = true; })]);
   const today = todayStr();
   const flare = isFlareDay(day);
   const tick = h('input', { type: 'checkbox', checked: flare });
@@ -13764,13 +13810,13 @@ async function openFlareSheet(day) {
     contact ? h('div', { class: 'btnrow' },
       contact.number ? h('a', { class: 'btn btn-primary', href: telHref(contact.number), 'aria-label': 'Call ' + contact.label + (contact.ext ? ', ' + extWords(contact.ext).toLowerCase() : '') }, 'Call') : null,
       contact.email ? h('a', { class: 'btn btn-secondary', href: 'mailto:' + encodeURIComponent(contact.email) }, 'Email') : null) : null);
-  const lines = flareSummaryLines(day, extra.results);
+  const lines = missed ? ['Could not load these 7 days. Check the signal and open this again.'] : flareSummaryLines(day, extra.results, week);
   const text = lines.join('\n');
   const sumBox = h('div', { class: 'flare-summary', role: 'region', 'aria-label': 'The last 7 days' },
     h('p', { class: 'fieldlabel', text: 'The last 7 days, to read out or send' }),
     ...lines.map((l) => h('p', { class: 'flare-sumline', text: l })),
     h('p', { class: 'hint hint-small', text: 'Facts as logged in Daybook. Whether it is a flare, and what to do, is for you and the team.' }),
-    h('div', { class: 'btnrow' },
+    missed ? null : h('div', { class: 'btnrow' },
       h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied, ready to paste'); } catch (e) { toast('Could not copy'); } } }, 'Copy'),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
         const subject = 'Flare summary, last 7 days' + (patientFullName() ? ': ' + patientFullName() : '');
@@ -18754,7 +18800,7 @@ async function loadRecordings(questionId) {
 
 const APPT_MAX_SECONDS = 3600;
 const PARTS_PER_BATCH = 8;
-async function saveAppointmentRecording(blob, mime, seconds, marks) {
+async function saveAppointmentRecording(blob, mime, seconds, marks, alongside = () => []) {
   const b64 = await blobToB64(blob);
   const parts = [];
   for (let i = 0; i < b64.length; i += REC_PART_CHARS) parts.push(b64.slice(i, i + REC_PART_CHARS));
@@ -18763,15 +18809,18 @@ async function saveAppointmentRecording(blob, mime, seconds, marks) {
   if (state.demo) {
     const id = fakeId('rec');
     state.demoRecordings.push({ id, ...meta, at: demoTs(started), createdAt: demoTs(started), blob });
+    await Promise.all(alongside());
     return id;
   }
   const ref = doc(hcol('recordings'));
+  const writes = [];
   for (let i = 0; i < parts.length; i += PARTS_PER_BATCH) {
     const batch = writeBatch(db);
     parts.slice(i, i + PARTS_PER_BATCH).forEach((data, k) => batch.set(hdoc('recordings', ref.id, 'parts', String(i + k)), { n: i + k, data }));
-    await batch.commit();
+    writes.push(batch.commit());
   }
-  await setDoc(ref, { ...meta, at: Timestamp.fromDate(started), createdAt: serverTimestamp() });
+  writes.push(setDoc(ref, { ...meta, at: Timestamp.fromDate(started), createdAt: serverTimestamp() }), ...alongside());
+  await Promise.all(writes);
   return ref.id;
 }
 async function loadAppointmentRecordings(from, to) {
@@ -18866,11 +18915,10 @@ function openAppointmentSheet() {
     status.textContent = 'Saving the recording. Keep Daybook open until it says saved.';
     try {
       const list = [...marks.values()].sort((a, b) => a.s - b.s);
-      await saveAppointmentRecording(blob, type, seconds, list);
-      for (const m of list) {
+      await saveAppointmentRecording(blob, type, seconds, list, () => list.map((m) => {
         const cur = allQuestions().find((x) => x.id === m.questionId) || {};
-        await updateEntry(m.questionId, { answered: true, answeredAt: stampNow(), recordings: (cur.recordings || 0) + 1 });
-      }
+        return updateEntry(m.questionId, { answered: true, answeredAt: stampNow(), recordings: (cur.recordings || 0) + 1 });
+      }));
       saved = true;
       status.textContent = `Saved: ${fmtSeconds(seconds)}${list.length ? ', with ' + plural(list.length, 'answer') + ' marked' : ''}.`;
       toast('Appointment recording saved' + (list.length ? '. ' + plural(list.length, 'question') + ' marked as answered.' : ''));

@@ -15,20 +15,20 @@
   const clock = (h, m) => (+h === 0 ? 'zero' : num(+h)) + ' ' + (m === '00' ? '' : m[0] === '0' ? 'oh ' + num(+m) : num(+m));
   const half = (h) => (/^a/.test(h) ? 'ayem' : 'PM');
   function open(t) {
-    return t.replace(/(\d\s?(?:mg|mcg|g|micrograms|milligrams))\s?\/\s?(\d+(?:\.\d+)?\s?ml)/gi, '$1 in $2').replace(/[‘’]/g, "'").replace(/\b(?:https?:\/\/|www\.)\S+/gi, 'a web link').replace(/\S+@\S+\.\S+/g, 'an email address')
+    return t.replace(/(^|[^\w.])\.(?=\d)/g, '$10.').replace(/(^|\s)([+-])ve\b/gi, (m, x, c) => x + (c === '+' ? 'positive' : 'negative')).replace(/<\s?=?\s?(?=\d)/g, ' less than ').replace(/>\s?=?\s?(?=\d)/g, ' more than ').replace(/(^|\s)\?(?=[a-z])/gi, '$1query ').replace(/\b(1\/2|1\/4|3\/4|\d+)\s?[-–]\s?(\d+(?:\.\d+)?)(?=\s?(?:tablets?|tabs?|capsules?|puffs?|sachets?|mg|mcg|g|ml)\b)/gi, '$1 to $2').replace(/\b(\d{1,2})\/52\b/g, (m, n) => n + (n === '1' ? ' week' : ' weeks')).replace(/\b(rang|rung|ring|ringing|call|called|calling|phone|phoned|phoning|dial|dialled|nhs|via) (111|999|101|119)\b/gi, (m, w, n) => w + ' ' + n.split('').map((x) => ONES[x]).join(' ')).replace(/\bfourty\b/gi, 'forty').replace(/\bthre\b/gi, 'three').replace(/\bninty\b/gi, 'ninety').replace(/\b(ward|bay|bed|room|level|floor|unit|block|gate|zone|clinic|stage|type|grade|seat|row) (\d+)([a-z])\b/gi, (m, w, n, x) => w + ' ' + n + ' ' + x.toUpperCase() + ' ').replace(/[µμ]g\b/g, 'mcg').replace(/\b(\d+),(\d{1,2})(?=\s?(?:mg|mcg|ug|g|kg|ml|l|%|mmol|milligrams?|micrograms?|grams?|millilitres?|tablets?)(?![a-z]))/gi, '$1.$2').replace(/\b0,(?=\d+\b)/g, '0.').replace(/(\d\s?(?:mg|mcg|g|micrograms|milligrams))\s?\/\s?(\d+(?:\.\d+)?\s?ml)/gi, '$1 in $2').replace(/[‘’]/g, "'").replace(/\b(?:https?:\/\/|www\.)\S+/gi, 'a web link').replace(/\S+@\S+\.\S+/g, 'an email address')
       .replace(/[½¼¾⅓⅔]/g, (c) => ' ' + FRAC[c] + ' ').replace(/\b(\d+)\s+(1\/2|1\/4|3\/4|1\/3|2\/3)(?![\d\/])/g, (m, n, f) => num(+n) + ' and ' + (f === '1/2' ? 'a half' : PART[f]))
       .replace(/(^|[^\d\/.])(1\/2|1\/4|3\/4|1\/3|2\/3)(?![\d\/])/g, (m, x, f) => x + PART[f])
       .replace(/\b(\d{1,2})[\/.](\d{1,2})[\/.](\d{4}|\d{2})\b/g, (m, d, o, y) => (+d <= 31 && +o <= 12 && +d && +o ? 'the ' + ord(+d) + ' of ' + MON[+o - 1] + ' ' + year(y) : m))
       .replace(/\b(on|since|until|till|from|by|before|after) (\d{1,2})\/(\d{1,2})\b(?!\/)/gi, (m, w, d, o) => (+d <= 31 && +o <= 12 && +d && +o && +o !== 10 ? w + ' the ' + ord(+d) + ' of ' + MON[+o - 1] : m))
       .replace(/\b(\d{1,2})[:.](\d\d)\s?([ap]\.?m\b\.?)/gi, (m, h, n, x) => (+n < 60 ? clock(h, n) + ' ' + half(x.toLowerCase()) : m)).replace(/\b(\d{1,2})\s?([ap]\.?m\b\.?)(?!\w)/gi, (m, h, x) => num(+h) + ' ' + half(x.toLowerCase()))
       .replace(/(^|\s)@\s*(?=\d)/g, '$1at ').replace(/\b(at|from|until|till|by) (0\d|1\d|2[0-3])([0-5]\d)\b(?!\s?(?:ml|mg|mcg|g|kcal|cal))/gi, (m, w, h, n) => w + ' ' + (h[0] === '0' ? 'oh ' : '') + (h === '00' ? 'oh' : num(+h)) + ' ' + (n === '00' ? 'hundred' : n[0] === '0' ? 'oh ' + num(+n) : num(+n)))
-      .replace(/\b(at|around|about|until|till|by) (\d{1,2})\.([0-5]\d)\b/gi, (m, w, h, n) => (+h < 24 ? w + ' ' + clock(h, n) : m)).replace(/\b(\d{1,2}):([0-5]\d)\b/g, (m, h, n) => (n === '00' ? num(+h) + " o'clock" : clock(h, n)))
+      .replace(/(\S+\s+)?\b(at|around|about|until|till|by) (\d{1,2})\.([0-5]\d)\b(?!\s?(?:%|(?:mg|mcg|ug|g|kg|kgs|ml|mls|l|cm|mm|m|mmol|units?|iu|tablets?|tabs?|capsules?|milli\w*|micro\w*|grams?|kilos?|lit\w+|stone|st|lbs?|oz|percent|points?|degrees?|c|f|hours?|hrs?|puffs?|drops?|times)\b|\/\d))/gi, (m, pre = '', w, h, n) => (+h < 24 && +h > 0 && !/^(inr|ph|hb|crp|tsh|psa|hba1c|potassium|lactate|calcium|magnesium|creatinine|weight|temp|temperature|sugar|sugars|glucose|ketones|score|level|dose)\s/i.test(pre) ? pre + w + ' ' + clock(h, n) : m)).replace(/\b(\d{1,2}):([0-5]\d)\b/g, (m, h, n) => (n === '00' ? num(+h) + " o'clock" : clock(h, n)))
       .replace(/\b(\d{1,2})\/(10|5)\b(?!\/)/g, (m, x, y) => (+x <= +y ? x + ' out of ' + y : m)).replace(/\b(\d{2,3})\/(\d{2,3})\b/g, (m, x, y) => x + (+x > +y && +x >= 60 && +x <= 260 && +y >= 30 && +y <= 160 ? ' over ' : +x === +y ? ' ' : ', ') + y)
       .replace(/(\d)\s?(?:-|–)\s?(?=\d)/g, '$1 to ').replace(/(^|\s)-(?=\d)/g, '$1minus ')
-      .replace(/(\d+(?:\.\d+)?)\s?°?\s?[cC]\b/g, '$1 degrees').replace(/\s*°/g, ' degrees')
+      .replace(/(\b(?:ward|bay|bed|room|level|floor|unit|block|gate|zone|clinic|stage|type|grade|seat|row) )?\b(\d+(?:\.\d+)?)\s?°?\s?c\b/gi, (m, w, n) => (w ? m : n + ' degrees')).replace(/\s*°/g, ' degrees')
       .replace(/(^|\s)[xX]\s?(\d+)\b(?!\s*(?:mg|ml|mcg|g)\b)/g, '$1times $2').replace(/\b(\d+)\s?[x×]\s?(?=\d)/gi, '$1 times ').replace(/\b(\d+)\s?[x×](?=\s|$)/gi, '$1 times')
       .replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/(\d+(?:\.\d+)?)\s?([a-z]+)\b/gi, (m, n, u) => (Object.hasOwn(UNIT, u.toLowerCase()) && !(/^st$/i.test(u) && /(^|[^1])1$/.test(n)) ? n + ' ' + (n === '1' ? UNIT[u.toLowerCase()].replace(/(?<!u)s$/, '') : UNIT[u.toLowerCase()]) : m))
-      .replace(/\bno\.?\s?(?=\d)/gi, (m) => (/\./.test(m) ? 'number ' : m)).replace(/\bN\/A\b/gi, 'not applicable').replace(/\bw\/o\b/gi, 'without ').replace(/\bw\/\s?/gi, 'with ').replace(/\be\.?g\.?(?=\s|,)/gi, 'for example').replace(/\bi\.e\.?(?=\s|,)/gi, 'that is')
+      .replace(/\b(ward|bed|bay|room|phone|tel|telephone|mobile|contact|hospital|nhs|ref|reference|house|flat|batch|lot|order|case|clinic|door|unit|gate|bus|platform|policy|account|serial|prescription) no\.\s?(?=\d)/gi, '$1 number ').replace(/\bno\.(?=\d)/gi, 'no. ').replace(/\bN\/A\b/gi, 'not applicable').replace(/\bw\/o\b/gi, 'without ').replace(/\bw\/\s?/gi, 'with ').replace(/\be\.?g\.?(?=\s|,)/gi, 'for example').replace(/\bi\.e\.?(?=\s|,)/gi, 'that is')
       .replace(/\b(Dr|Mr|Mrs|Ms|Prof)\b\.?(?=\s+[A-Z])/g, (m, w) => ({ Dr: 'Doctor', Mr: 'Mister', Mrs: 'Missis', Ms: 'Miz', Prof: 'Professor' })[w]).replace(/\bdr\b\.?/gi, 'doctor').replace(/\bapprox\b\.?/gi, 'approximately').replace(/\b(appt)\b\.?/gi, 'appointment')
       .replace(/\b(Mon|Tues?|Weds?|Thu|Thurs?|Fri)\b\.?/g, (m, w) => DAYS[w]).replace(/([a-z,] )(Sat|Sun)\b(?=\s*(?:\d|$|[,.]|morning|afternoon|evening|night|and|at))/g, (m, x, w) => x + DAYS[w])
       .replace(/\b(since|in|until|till|by|of|\d(?:st|nd|rd|th)?) (Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?/g, (m, x, w) => x + ' ' + MON.find((k) => k.startsWith(w.slice(0, 3)))).replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec) (?=\d)/g, (m, w) => MON.find((k) => k.startsWith(w.slice(0, 3))) + ' ')
@@ -149,16 +149,20 @@
       if (UNITS.test(c[k] || '')) return true;
       return UNITS.test(c[i - 1] || '') || (c[i - 1] === 'of' && UNITS.test(c[i - 2] || ''));
     }
+    const SPELT = new Set('prn abx tds qds bd hdu icu itu ivs ivabx nbm nkda dnar dnacpr rbc wbc fbc crp ecg nhs gtn msu sob'.split(' ')), ASIS = new Set('neuts neut resus bloods obs meds sats cannula stoma chemo onc haem haemo'.split(' '));
+    const spell = (l) => [...l].map((x) => LET[x]).join('');
     function word(w, c, i) {
-      const l = w.toLowerCase();
+      const l = w.toLowerCase(), named = /^[A-Z]/.test(w) && !c.shout;
+      if (/^[A-Z]{2,4}s$/.test(w) && !find(l)) return { p: spell(w.slice(0, -1).toLowerCase()) + 'z' };
+      if (SPELT.has(l) && !find(l, true)) return { p: spell(l) };
       if (OWN[l]) return { p: OWN[l] };
       if (WEAK[l] && !(l === 'a' && w === 'A' && i)) return { p: WEAK[l] };
       if (w.length === 1 && !/[aiAI]/.test(w)) return { p: LET[l] };
       if (w.length > 1 && w.length < 5 && w === w.toUpperCase() && !/'/.test(w) && (ACRO.has(l) || !/[aeiouy]/i.test(w) || (l !== 'picc' && !c.shout && !(C.get(l) >= 4.2)))) return { p: [...l].map((x) => LET[x]).join(''), };
       const two = twoWays(l, c, i); if (two) return { p: two, two: true };
       const next = c[i + 1] || '', dose = byDose(c, i);
-      let f = find(l, true); const fix = !f && KEEP.has(l) ? null : !f || SLIPS.has(l) ? meant(l, c[i - 1] || '', next, dose, [c[i - 1], c[i - 2]].some((x) => /^(took|take|taken|taking|takes|prescribed|started|stopped|on|given|gave|had|dose|swallowed)$/.test(x || ''))) : dose ? null : rareSlip(l, w, c[i - 1] || '', next);
-      if (fix && fix !== l) { c[i] = fix; return { ...word(fix, c, i), fix }; }
+      let f = find(l, true); const fix = !f && (KEEP.has(l) || ASIS.has(l)) || (!f && named && !SLIPS.has(l) && (i || w === w.toUpperCase())) ? null : !f || SLIPS.has(l) ? meant(l, c[i - 1] || '', next, dose, [c[i - 1], c[i - 2]].some((x) => /^(took|take|taken|taking|takes|prescribed|started|stopped|on|given|gave|had|dose|swallowed)$/.test(x || ''))) : dose ? null : rareSlip(l, w, c[i - 1] || '', next);
+      if (fix && fix !== l && !(named && !SLIPS.has(l) && apart(l, fix, 1.2) > 1.2)) { c[i] = fix; return { ...word(fix, c, i), fix }; }
       f = f || find(l); if (!f) return { p: soundOut(l.replace(/'/g, '')), guess: true };
       const v = f.split('|'), b = c[i - 1] || '', alt = (t) => { const x = v.slice(1).find((y) => y[0] === t); return x && x.slice(1); };
       return { p: said((DET.has(b) ? alt('N') : VRB.has(b) ? alt('V') : null) || v[0]) };

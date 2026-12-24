@@ -712,6 +712,11 @@ async function handlePlan(request, env) {
   return json({ ok: true, what, phones: entry ? entry.phones : 0, times: entry ? entry.times.length : 0 });
 }
 
+const CIRCLES_AT_ONCE = 20;
+async function inTurns(list, lanes, work) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(lanes, list.length) }, async () => { while (next < list.length) await work(list[next++]); }));
+}
 async function runReminders(env, opts = {}) {
   if (!env.VAPID_PRIVATE_KEY) return { skipped: 'VAPID_PRIVATE_KEY is not set' };
   const fs = await firestore(env);
@@ -735,16 +740,15 @@ async function runReminders(env, opts = {}) {
     try { const ne = await buildPlanEntry(fs, hid, now.day); if (ne) plan.households[hid] = ne; else delete plan.households[hid]; changed = true; touched.add(hid); }
     catch (err) { console.error('plan', hidden(hid), err && err.message); }
   }
-  for (const [hid, e] of Object.entries(plan.households)) {
-    const here = e.tz ? londonNow(new Date(), e.tz) : now;
-    if (!planEntryDue(e, here)) continue;
+  const due = Object.entries(plan.households).map(([hid, e]) => [hid, e, e.tz ? londonNow(new Date(), e.tz) : now]).filter(([, e, here]) => planEntryDue(e, here));
+  await inTurns(due, CIRCLES_AT_ONCE, async ([hid, e, here]) => {
     try {
       const r = await runHouseholdReminders(env, fs, hid, e, here);
       out[hid] = r;
       if (e.oneOff && r && r.oneOffsPending === false) { e.oneOff = false; changed = true; touched.add(hid); }
       if (r && r.rxSent && r.rxSent.length) { e.rx = (e.rx || []).filter((x) => !r.rxSent.includes(x.medId)); changed = true; touched.add(hid); }
     } catch (err) { out[hid] = { error: String(err && err.message || err).slice(0, 120) }; console.error('reminders', hidden(hid), err && err.message); }
-  }
+  });
   if (stopped) {
     const ids = (await fs.ids('households')).sort().filter((id) => id > (plan.cursor || ''));
     plan.cursor = ids[PLAN_BUILD_BATCH - 1] || ids[ids.length - 1] || '';
