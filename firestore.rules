@@ -84,7 +84,11 @@ service cloud.firestore {
               && (!(resource.data.get('type', null) in ['checkin', 'checkinpart']) || request.resource.data.get('slot', '') == resource.data.get('slot', '')))
             || !(request.resource.data.get('type', null) in ['checkin', 'checkinpart'] || resource.data.get('type', null) in ['checkin', 'checkinpart']);
         }
-        allow update: if isFamily(hid) && notWaiting(hid) && notSomeoneElsesCheckin() && stampOk() && staysWhatItWas() && oldPatientCheckinOk();
+        function notThePatientsMood() {
+          return resource.data.get('type', null) != 'mood' || resource.data.get('view', '') == 'carer'
+            || !('uid' in resource.data) || resource.data.uid == request.auth.uid || isPatient(hid);
+        }
+        allow update: if isFamily(hid) && notWaiting(hid) && notSomeoneElsesCheckin() && notThePatientsMood() && stampOk() && staysWhatItWas() && oldPatientCheckinOk();
         function writerHasLeft() {
           return 'uid' in resource.data && resource.data.uid is string && !exists(/databases/$(database)/documents/households/$(hid)/members/$(resource.data.uid));
         }

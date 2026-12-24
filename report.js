@@ -720,9 +720,9 @@ export function foodReportHtml(F) {
   const D = F.days;
   const target = F.target;
   const protein = foodBars({ W: 640, H: 150, L: 24, T: 12, max: F.pMax, ticks: F.pTicks, label: 'Protein each day', get: (d) => d.p, values: D.length <= 21, all: D.length <= 21,
-    color: (v) => (target && v >= target ? C.green : C.teal), hatch: (d) => d.u > 0 || d.partial, line: target ? { v: target, t: 'Target ' + target + ' g' } : null, callout: F.callout,
+    color: (v) => (target && (F.capped ? v <= target : v >= target) ? C.green : C.teal), hatch: (d) => d.u > 0 || d.partial, line: target ? { v: target, t: (F.capped ? 'Limit ' : 'Target ') + target + ' g' } : null, callout: F.callout,
     empty: 'No protein figures. Switch on the calorie and macro estimates in Settings, or add day totals from a food app.' }, D, 'p');
-  const drinks = foodBars({ W: 300, H: 152, max: F.lMax, ticks: F.lTicks, label: 'Drinks each day', get: (d) => d.l, color: (v) => (v >= 4 ? C.amber : '#8FA6B8'), hatch: (d) => d.partial, line: { v: 4, t: '4 L' }, empty: 'No drinks logged' }, D, 'l');
+  const drinks = foodBars({ W: 300, H: 152, max: F.lMax, ticks: F.lTicks, label: 'Drinks each day', get: (d) => d.l, color: (v) => ((F.fluidLimit ? v > F.fluidLimit + 0.0001 : v >= 4) ? C.amber : '#8FA6B8'), hatch: (d) => d.partial, line: F.fluidLimit ? { v: F.fluidLimit, t: 'Limit' } : { v: 4, t: '4 L' }, empty: 'No drinks logged' }, D, 'l');
   const G = F.grid;
   let grid = '';
   if (G.rows.length) {
@@ -765,11 +765,11 @@ ${bar}
   </div>
   <div class="banner" data-sec="Banner"><div class="when">${esc(F.banner.when1)}<br>${esc(F.banner.when2)}</div><div><b>${esc(F.banner.title)}</b>${esc(F.banner.text)}</div></div>
   <div class="tiles" data-sec="Tiles">${F.tiles.map(tileHtml).join('')}</div>
-  <div class="card" data-sec="Protein chart"><div class="cardhead"><h3>${esc(target ? 'Protein each day against the ' + target + ' g target' : 'Protein each day')}</h3><span>${esc(target ? 'Green: target met' : 'No target set')}</span></div>${protein}</div>
+  <div class="card" data-sec="Protein chart"><div class="cardhead"><h3>${esc(target ? 'Protein each day against the ' + target + (F.capped ? ' g limit' : ' g target') : 'Protein each day')}</h3><span>${esc(target ? (F.capped ? 'Green: within the limit' : 'Green: target met') : 'No target set')}</span></div>${protein}</div>
   <div class="two">
     <div class="col">
       <div class="card" data-sec="Food groups"><div class="cardhead"><h3>Food groups, day by day</h3><span>${esc(G.span)}</span></div>${grid ? `<div class="matrix">${grid}</div>` : '<p class="note">No foods matched the food table in this period.</p>'}<div class="note">Tags follow UK food label rules per 100 g of each food, not portion sizes. A protein tag means a protein food was eaten, not that the target was met.</div></div>
-      ${F.drinksLater ? '' : `<div class="card grow drinkscard" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>Amber: 4 L or over</span></div>${drinks}</div>`}
+      ${F.drinksLater ? '' : `<div class="card grow drinkscard" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>${esc(F.fluidLimit ? 'Amber: over the ' + F.fluidLimit + ' L limit' : 'Amber: 4 L or over')}</span></div>${drinks}</div>`}
     </div>
     <div class="col">
       <div class="pts" data-sec="Points to discuss"><h3>Points to discuss</h3><ul>${F.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${extraPn ? `<p class="more">${esc(extraPn === 1 ? 'One more point' : extraPn + ' more points')} on page 3.</p>` : ''}</div>
@@ -781,7 +781,7 @@ ${bar}
 </section>
 <section class="page" id="page2">
   <div class="runner"><h2>${F.weeksPage3 ? 'Trends' : 'Trends and weekly summary'}</h2><span>${esc(F.patient)} · ${esc(F.period)}</span></div>
-  <div class="cgrid" data-sec="Charts">${F.drinksLater ? `<div class="card" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>Amber: 4 L or over</span></div>${drinks}</div>` : ''}${charts}${key}</div>
+  <div class="cgrid" data-sec="Charts">${F.drinksLater ? `<div class="card" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>${esc(F.fluidLimit ? 'Amber: over the ' + F.fluidLimit + ' L limit' : 'Amber: 4 L or over')}</span></div>${drinks}</div>` : ''}${charts}${key}</div>
   ${F.weeksPage3 ? '' : `<div class="wwrap" data-sec="Week by week">
     <h2 class="sec" style="margin-bottom:2.2mm">Week by week <small>Weeks match Notes for the team. Chips show protein in grams each day.</small></h2>
     <div class="weeks">${weeks}</div>

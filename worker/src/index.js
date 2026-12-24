@@ -891,8 +891,9 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
     for (const x of plan.rx) {
       const key = 'rx|' + x.medId + '|' + x.key;
       if (!sentSet.has(key)) {
-        const left = x.left === 1 ? 'about 1 day' : x.left ? 'about ' + x.left + ' days' : 'less than a day';
-        const went = await send(key, { title: 'Daybook', body: `${x.name}: ${left} left, by Daybook's count. You might want to order more.`, tag: key, url: appUrl('today') }, 'A prescription is running low');
+        const [rxOn, rxDays] = x.key.split('|');
+        const last = new Date(shiftDay(rxOn, Number(rxDays) - 1) + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+        const went = await send(key, { title: 'Daybook', body: `${x.name}: your prescription ${x.left ? 'is' : 'was'} due to expire on ${last}.`, tag: key, url: appUrl('today') }, 'A prescription is due to expire');
         if (!went) continue;
       }
       try { await fs.mergePaths(hp(hid, 'medicines/' + x.medId), { rx: { mapValue: { fields: { alerted: strVal(x.key) } } } }, ['rx.alerted'], true); }

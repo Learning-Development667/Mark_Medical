@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '606';
+const APP_VERSION = '607';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -1087,9 +1087,9 @@ async function loadAccount(user) {
           try { localStorage.setItem(cacheKey, JSON.stringify(account)); } catch (e) {  }
           return account;
         }
-        if (fromServer(mem)) return { missing: true };
+        if (fromServer(mem)) return { missing: true, was: !!cached };
       } else if (fromServer(snap)) {
-        return { missing: true };
+        return { missing: true, was: !!cached };
       }
     } catch (e) { console.error(e); }
     if (cached && cached.name) return cached;
@@ -1717,6 +1717,7 @@ onAuthStateChanged(auth, (user) => { if (user && state.creatingCircle) return; e
 
 async function enterApp(user) {
   const account = user ? await loadAccount(user) : null;
+  if (user && account && account.missing && account.was && !state.pendingInvite && !state.leaving) { leftCircle(); return; }
   if (user && account && account.missing) {
     if (state.pendingInvite && BRIDGE) {
       const code = state.pendingInvite; state.pendingInvite = null;
@@ -1732,6 +1733,7 @@ async function enterApp(user) {
       dropLink('invite');
     }
     showNoHousehold(user);
+    { const gone = leftWords(); if (gone) $('nohousehold-who').textContent = gone + ' You can set up your own, or paste an invite code someone sent you. Signed in as ' + (user.email || 'this account') + '.'; }
     return;
   }
   if (user && account && account.error) {
@@ -1747,6 +1749,7 @@ async function enterApp(user) {
     state.name = account.name;
     state.household = account.household;
     state.demo = false;
+    { const gone = leftWords(); if (gone) setTimeout(() => toast(gone), 1500); }
     setTimeout(() => { reassertFcm(); }, 4000);
     setTimeout(() => { afterSignInCircles(); }, 600);
     state.viewer = account.role === 'viewer';
@@ -1996,7 +1999,7 @@ async function leaveDemo() {
   if (await confirmSheet('Leave the demo', live ? 'Go back to the sign-in screen? Anything you added to the shared demo stays there until it is wiped tonight.' : 'Go back to the sign-in screen? Nothing you tried in the demo is kept.', 'Leave demo', false)) { if (live) exitLiveDemo(); else exitPreview(); }
 }
 $('guest-pill').addEventListener('click', leaveDemo);
-const FORGET_ON_SIGNOUT = ['daybook.drafts', 'daybook.drafts.', 'daybook.plan.', 'daybook.draft.offered', 'daybook.checkin.', 'daybook.account.', 'daybook.feedback.', 'daybook.operator.', 'daybook.meds.autoOpened'];
+const FORGET_ON_SIGNOUT = ['daybook.reminders.circles', 'daybook.drafts', 'daybook.drafts.', 'daybook.plan.', 'daybook.draft.offered', 'daybook.checkin.', 'daybook.account.', 'daybook.feedback.', 'daybook.operator.', 'daybook.meds.autoOpened'];
 function forgetPhoneData() {
   try {
     for (const k of Object.keys(localStorage)) if (FORGET_ON_SIGNOUT.some((p) => k === p || (p.endsWith('.') && k.startsWith(p)))) localStorage.removeItem(k);
@@ -2053,7 +2056,48 @@ async function offerCircle() {
     localStorage.setItem(key, '1');
   } catch (e) {  }
 }
+const CIRCLE_NAME_KEY = 'daybook.account.circlename';
+const LEFT_CIRCLE_KEY = 'daybook.leftcircle';
+function placeKey(x) { return JSON.stringify([x.role || 'family', x.relation || '', Array.isArray(x.seeTypes) ? x.seeTypes.slice().sort() : null, Array.isArray(x.seeTypes) && Array.isArray(x.seeCols) ? x.seeCols.slice().sort() : null]); }
+function watchMyPlace() {
+  if (state.demo || state.demoLive || !state.user || !state.household) return;
+  const uid = state.user.uid, hid = state.household, me = doc(db, 'households', hid, 'members', uid);
+  const here = () => state.user && state.user.uid === uid && state.household === hid && !state.leaving;
+  state.unsub.place = onSnapshot(me, (snap) => {
+    if (!here() || (snap.metadata && snap.metadata.fromCache)) return;
+    if (!snap.exists()) { leftCircle(); return; }
+    const d = snap.data(), a = state.account || {};
+    if (placeKey(d) === placeKey(a)) { Object.assign(a, { sendReports: d.sendReports !== false, ai: d.ai !== false }); return; }
+    state.leaving = true;
+    try { localStorage.removeItem(ACCOUNT_CACHE_KEY + uid); } catch (e) {  }
+    toast('What you can see has changed. Opening Daybook again.');
+    setTimeout(() => location.reload(), 1200);
+  }, async (e) => {
+    if (!e || e.code !== 'permission-denied') { console.error(e); return; }
+    await sleep(1500);
+    if (!here()) return;
+    try { const s = await getDoc(me); if (!s.exists() && !(s.metadata && s.metadata.fromCache)) leftCircle(); else if (here()) setTimeout(() => { if (here()) watchMyPlace(); }, 30000); }
+    catch (err) { if (err && err.code === 'permission-denied' && here()) leftCircle(); }
+  });
+}
+function keepCircleName() { try { const n = patientFullName() || state.patientName; if (n && state.household && !state.demo && !state.demoLive) localStorage.setItem(CIRCLE_NAME_KEY, state.household + '|' + n.split(/\s+/)[0]); } catch (e) {  } }
+function keptCircleName() { try { return (localStorage.getItem(CIRCLE_NAME_KEY) || '').split('|').slice(1).join('|'); } catch (e) { return ''; } }
+function leftWords() {
+  try { const n = sessionStorage.getItem(LEFT_CIRCLE_KEY); if (n == null) return ''; sessionStorage.removeItem(LEFT_CIRCLE_KEY); return 'You are no longer in ' + (n ? n + '\'s' : 'that') + ' care circle.'; } catch (e) { return ''; }
+}
+async function leftCircle() {
+  if (state.leaving) return;
+  state.leaving = true;
+  keepCircleName();
+  try { sessionStorage.setItem(LEFT_CIRCLE_KEY, keptCircleName()); } catch (e) {  }
+  stopData();
+  forgetPhoneData();
+  try { await terminate(mainDb); await clearIndexedDbPersistence(mainDb); } catch (e) { console.warn('Could not clear the offline copy', e); }
+  location.reload();
+}
 async function startData() {
+  watchMyPlace();
+  setTimeout(keepCircleName, 6000);
   if (seesCol('medicines')) watchMedicines();
   watchRecent();
   watchDay();
@@ -3876,6 +3920,7 @@ function openDeleteSheet(whole) {
   box.addEventListener('input', () => { go.disabled = box.value.trim().toUpperCase() !== 'DELETE'; });
   go.addEventListener('click', async () => {
     go.disabled = true; box.disabled = true;
+    if (state.unsub.place) { try { state.unsub.place(); } catch (e) {  } delete state.unsub.place; }
     const uid = state.user && state.user.uid;
     try {
       if (whole) {
@@ -3890,7 +3935,7 @@ function openDeleteSheet(whole) {
         said.textContent = 'Deleting your account.';
         await bridgeCall('/account-delete', { confirm: 'DELETE' }, 'Could not delete just now. Try again in a minute.');
       }
-    } catch (e) { said.textContent = e.message; go.disabled = false; box.disabled = false; return; }
+    } catch (e) { said.textContent = e.message; go.disabled = false; box.disabled = false; if (!whole) watchMyPlace(); return; }
     try { if (uid) localStorage.removeItem('daybook.account.' + uid); } catch (e) {  }
     closeSheet({ force: true });
     toast(whole ? 'Your account and the care circle have been deleted.' : 'Your account has been deleted.', { label: 'OK', onClick() {} });
@@ -3935,13 +3980,15 @@ function openInviteSheet(opts = {}) {
       const sendRole = role === 'viewer' ? 'readonly' : role;
       const inv = state.demo ? demoInvite(name.value.trim(), sendRole, relation, see) : await bridgeCall('/invite', { name: name.value.trim(), role: sendRole, relation, see: see || undefined });
       const link = h('p', { class: 'mono keybox', text: inv.url });
+      const sentRole = role;
       const share = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
-        const text = inviteWords({ from: state.name, fromRelation: inv.fromRelation, patientName: inv.patientName, role }, 'you ') + ` Open this link, then create an account or sign in: ${inv.url}`;
+        const text = inviteWords({ from: state.name, fromRelation: inv.fromRelation, patientName: inv.patientName, role: sentRole }, 'you ') + ` Open this link, then create an account or sign in: ${inv.url}`;
         if (navigator.share) { try { await navigator.share({ title: 'Daybook invite', text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
         try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it into a message.'); } catch (e) { toast('Press and hold the link to copy it'); }
       } }, 'Share the invite');
-      result.replaceChildren(h('p', { text: 'Send this to ' + name.value.trim() + '. It works once and expires in 7 days.' }), link, share);
+      result.replaceChildren(h('p', { text: 'Send this to ' + name.value.trim() + '. It works once and expires in 7 days.' }), link, share, h('p', { class: 'hint', text: 'To change this, cancel this invite and make a new one.' }));
       makeBtn.hidden = true;
+      [name, ...roleRow.querySelectorAll('button'), ...relRow.querySelectorAll('button'), ...ticks.el.querySelectorAll('input')].forEach((x) => { x.disabled = true; });
     } catch (e) { toast(e.message); makeBtn.disabled = false; }
   } }, 'Make the invite link');
   const body = h('div', null,
@@ -3991,7 +4038,7 @@ function openSeeSheet(m) {
     } catch (e) { save.disabled = false; toast(e.message); }
   } }, 'Save');
   openSheet('What ' + (m.name || 'they') + ' sees', h('div', null,
-    h('p', { class: 'hint', text: 'Untick anything you would rather ' + (m.name || 'they') + ' did not see. It changes at once, everywhere, and they can never change anything.' }),
+    h('p', { class: 'hint', text: 'Untick anything you would rather ' + (m.name || 'they') + ' did not see. It changes at once, everywhere, and they can never change anything. A phone with no signal changes when it is next online.' }),
     ticks.el, save,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet() }, 'Cancel')));
 }
@@ -5006,7 +5053,7 @@ function entrySub(e) {
   if (e.type === 'weight' && e.note) bits.push(e.note);
   if (e.type === 'vitals' && e.note) bits.push(e.note);
   if (e.type === 'exercise') { const ex = exById(e.exId); bits.push('Exercise' + (ex ? ', ' + ex.target : '')); }
-  bits.push('by ' + (e.addedBy || 'unknown'));
+  bits.push(whoBy(e));
   return bits.join(' · ');
 }
 
@@ -5085,7 +5132,8 @@ const EDITABLE_ENTRY_TYPES = ['food', 'drink', 'weight', 'note', 'question', 'bo
 function entryOptions(e) {
   const d = entryDate(e);
   const reading = e.type === 'temp' || e.type === 'vitals';
-  const canEdit = EDITABLE_ENTRY_TYPES.includes(e.type) || e.type === 'med' || reading;
+  const theirs = patientsMood(e);
+  const canEdit = !theirs && EDITABLE_ENTRY_TYPES.includes(e.type) || e.type === 'med' || reading;
   const rows = readingRows(e);
   const body = h('div', null,
     rows.length ? null : h('p', null, h('strong', null, ...entryTitle(e).filter(Boolean).map((n) => n.cloneNode(true)))),
@@ -5094,6 +5142,7 @@ function entryOptions(e) {
     canEdit && !state.readOnly ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => (e.type === 'med' ? (e.hospital ? openHospitalDose(e) : openDoseEdit(e)) : openAdd(reading ? 'vitals' : e.type, e)) }, e.type === 'med' && !e.hospital ? 'Change the time or note' : 'Edit') : null,
     e.type === 'checkin' && ownsCheckin(e) ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet(); openCheckin(e.slot, e.day); } }, 'Edit this check-in') : null,
     e.type === 'checkin' && !ownsCheckin(e) ? h('p', { class: 'hint', text: checkinOwnerWords(e) }) : null,
+    theirs ? h('p', { class: 'hint', text: 'Only ' + (e.addedBy || reportPatientName()) + ' can change this.' }) : null,
     e.type === 'question' && !state.readOnly ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => { closeSheet(); openAnswerSheet(e); } }, 'Record or write the answer') : null,
     e.type === 'question' ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => {
       closeSheet();
@@ -5101,7 +5150,7 @@ function entryOptions(e) {
       toast(e.answered ? 'Question reopened' : 'Marked as answered');
       if (!$('view-notes').hidden) renderNotesReport();
     } }, e.answered ? 'Reopen this question' : 'Mark as answered') : null,
-    e.type === 'checkin' && !ownsCheckin(e) ? null : h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
+    theirs || (e.type === 'checkin' && !ownsCheckin(e)) ? null : h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
       closeSheet();
       if (!await confirmSheet('Delete this entry?', 'It is deleted for everyone in the care circle and cannot be brought back.', 'Delete it', true)) return;
       await deleteEntry(e.id);
@@ -6456,7 +6505,7 @@ function openAdd(type, editEntry, preset) {
     loadFoodTable();
     const warn = h('div', { class: 'nudge' });
     warn.hidden = true;
-    const amountDefault = (editEntry && editEntry.amount) || 'About half';
+    const amountDefault = editEntry ? editEntry.amount || 'About half' : '';
     const what = h('input', { type: 'text', placeholder: 'What was eaten?', required: true, autocomplete: 'off', value: (editEntry && editEntry.note) || '' });
     const parts = h('input', { type: 'text', placeholder: 'e.g. peas, mash, gravy', value: (editEntry && editEntry.detail) || '' });
     const amount = h('input', { type: 'hidden', value: amountDefault });
@@ -6483,15 +6532,18 @@ function openAdd(type, editEntry, preset) {
     totalsEl.hidden = true;
     let recipeSel = editEntry && editEntry.recipe ? { id: editEntry.recipe.id || null, name: editEntry.note, makes: Number(editEntry.recipe.makes) || 1, ings: editEntry.recipe.ings || [] } : null;
     let servesN = editEntry && editEntry.recipe ? (Number(editEntry.serves) || 1) : 1;
+    const plateNow = () => (editEntry && editEntry.note === what.value.trim() ? editEntry.plate : 1);
     const draft = () => (recipeSel ? { note: recipeSel.name, amount: amount.value, recipe: recipeSel, serves: servesN }
-      : { note: what.value, detail: parts.value, amount: amount.value, portions: portionsState, drinkMl: drinkActive() ? drinkMlVal() : 0 });
+      : { note: what.value, detail: parts.value, amount: amount.value || 'All of it', plate: plateNow(), portions: portionsState, drinkMl: drinkActive() ? drinkMlVal() : 0 });
     const dayPanel = foodDayPanel(day, editId, (k) => { meal = k; mealPicked = true; markMeal(); toast('Adding to ' + MEALS.find(([m]) => m === k)[2].replace(/s$/, '').toLowerCase()); what.focus(); });
     const refreshTotals = () => {
       if (!macroOn || !foodIndex) return;
       const m = entryMacros(foodIndex, draft());
-      dayPanel.update(details.hidden ? null : m.totals);
+      const unsaid = !amount.value && !amountBlock.hidden;
+      dayPanel.update(details.hidden || unsaid ? null : m.totals);
       if (!lastComponents.length && !recipeSel) { totalsEl.hidden = true; return; }
       totalsEl.hidden = false;
+      if (unsaid) { totalsEl.textContent = 'Say how much was eaten to see the estimate.'; return; }
       totalsEl.textContent = m.any
         ? 'Estimated: ' + fmtMacroLine(m.totals) + (m.excluded.length ? '. Not counted: ' + m.excluded.join(', ') : '')
         : 'No estimate for this yet. Enter it from the packet if you want one.';
@@ -6538,9 +6590,9 @@ function openAdd(type, editEntry, preset) {
     const componentRow = (c, rebuild) => {
       const portion = portionsState[c.key] || (portionsState[c.key] = { size: 'M', override: null, qty: defaultQty(c.phrase, c.food, what.value + ', ' + parts.value) });
       if (portion.qty === undefined) portion.qty = defaultQty(c.phrase, c.food, what.value + ', ' + parts.value);
-      const scale = amountScale(amount.value);
+      const scale = amount.value ? amountScale(amount.value) : 1;
       const custom = customFoodByName(c.phrase);
-      const group = c.food ? portionGroupFor(c.food) : { label: 'Anything else', sizes: [60, 120, 200] };
+      const group = c.food ? portionGroupFor(c.food, plateNow()) : { label: 'Anything else', sizes: [60, 120, 200] };
       const label = c.food ? c.food.n : c.phrase;
       const known = Boolean(c.food || custom);
       const product = c.food && String(c.food.c || '').startsWith('custom:') ? c.food.n : null;
@@ -6582,7 +6634,7 @@ function openAdd(type, editEntry, preset) {
           h('div', { class: 'presets' }, ...['S', 'M', 'L'].map((size) => h('button', {
             class: 'preset' + (portion.size === size ? ' is-active' : ''), type: 'button', 'aria-pressed': String(portion.size === size),
             onclick: () => { portion.size = size; rebuild(); }
-          }, `${PORTION_SIZE_NAME[size]} ${portionGrams(c.food, size, scale)} g`))),
+          }, `${PORTION_SIZE_NAME[size]} ${portionGrams(c.food, size, scale, null, plateNow())} g`))),
           h('p', { class: 'hint', text: group.label + (scale < 1 ? `, scaled for "${amount.value.toLowerCase()}"` : '') })
         );
       } else if (macroOn) {
@@ -6595,7 +6647,7 @@ function openAdd(type, editEntry, preset) {
         rebuild();
       } }));
       if (macroOn) row.append(h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => {
-        portion.override = { kcal: null, prot: null, carb: null, fat: null, per: 'portion', grams: portionGrams(c.food, portion.size, scale, portion.qty) };
+        portion.override = { kcal: null, prot: null, carb: null, fat: null, per: 'portion', grams: portionGrams(c.food, portion.size, scale, portion.qty, plateNow()) };
         rebuild();
       } }, 'Enter from the packet'));
       if (macroOn || row.childElementCount > 1) row.append(outBtn);
@@ -6623,13 +6675,13 @@ function openAdd(type, editEntry, preset) {
       }
       const rows = m.components.map((c) => componentRow(c, rebuildRows)).filter((r) => r.childElementCount > 1);
       rowsWrap.replaceChildren(...rows);
-      const needsAmount = !m.components.length || m.components.some((c) => !(portionsState[c.key] && portionsState[c.key].qty && !portionsState[c.key].override));
+      const needsAmount = !m.components.length || m.components.some((c) => !(portionsState[c.key] && (portionsState[c.key].qty || portionsState[c.key].override)));
       amountBlock.hidden = !needsAmount;
       refreshTotals();
     };
     parts.addEventListener('input', rebuildRows);
     drinkMlIn.addEventListener('input', () => { drinkTyped = true; rebuildRows(); });
-    amountPresets.addEventListener('click', rebuildRows);
+    amountPresets.addEventListener('click', () => { if (amount.value) markMissing(amountBlock, false); rebuildRows(); });
     loadFoodTable().then(() => { if (!details.hidden) rebuildRows(); });
 
     const pick = h('div', { class: 'pick' });
@@ -6873,6 +6925,7 @@ function openAdd(type, editEntry, preset) {
       const kept = lastComponents.map((c) => [c.key, portionsState[c.key]]).filter(([, p]) => p && (macroOn || (p.qty && p.qty.n > 0)));
       const portions = kept.length ? Object.fromEntries(kept.map(([k, p]) => [k, { size: p.size || 'M', override: p.override || null, qty: p.qty || null, ...(p.removed ? { removed: true } : {}) }])) : null;
       if (amountBlock.hidden) amount.value = 'All of it';
+      if (!amount.value) return missing(amountBlock, 'Say how much was eaten');
       const existing = findMeal(name) || (pickedRawName ? findMeal(pickedRawName) : null);
       if (!drinkWrap.hidden) {
         const raw = drinkMlIn.value.trim(), ml = drinkMlVal();
@@ -6884,6 +6937,7 @@ function openAdd(type, editEntry, preset) {
       else if (editEntry && editEntry.drinkMl) data.drinkMl = 0;
       if (detail || (editEntry && editEntry.detail)) data.detail = detail;
       if (portions || (editEntry && editEntry.portions)) data.portions = portions;
+      if (plateNow()) data.plate = 1;
       if (editEntry && editEntry.recipe) { data.recipe = null; data.serves = null; }
       if (!editEntry) data._remember = () => saveMeal(existing ? existing.id : null, name, detail, portions, meal, existing);
       if (!editEntry && recTick.checked && !recBox.hidden) {
@@ -6904,13 +6958,14 @@ function openAdd(type, editEntry, preset) {
   }
 
   if (type === 'pain') {
-    const sl = sliderBlock({ kind: 'pain', nrs: true, q: 'Pain right now', low: '0 no pain', high: '10 worst imaginable' }, editEntry ? editEntry.value : null);
+    const painQ = isCarerUser() ? capFirst(reportPatientName()) + "'s pain right now" : 'Pain right now';
+    const sl = sliderBlock({ kind: 'pain', nrs: true, q: painQ, low: '0 no pain', high: '10 worst imaginable' }, editEntry ? editEntry.value : null);
     const painNote = h('input', { type: 'text', placeholder: 'Where, or what helped (optional)', value: (editEntry && editEntry.note) || '' });
-    body.append(h('p', { class: 'wiz-q', text: 'Pain right now' }), ...sl.nodes, field('Time', time), field('Note', painNote));
+    body.append(h('p', { class: 'wiz-q', text: painQ }), ...(isCarerUser() ? [h('p', { class: 'hint', text: 'Counts with ' + reportPatientName() + "'s own scores, and says you wrote it." })] : []), ...sl.nodes, field('Time', time), field('Note', painNote));
     getData = () => {
       const v = sl.value();
       if (v == null) return missing(sl.nodes.find((n) => n.type === 'range') || sl.nodes[0], 'Slide to a number first');
-      return { type: 'pain', value: v, note: painNote.value.trim() };
+      return { type: 'pain', value: v, note: painNote.value.trim(), ...(!editEntry && isCarerUser() ? { carerWrote: true } : {}) };
     };
   }
 
@@ -7399,7 +7454,7 @@ function openAdd(type, editEntry, preset) {
     if (editId && list[0]._ops) {
       try {
         await Promise.all(list[0]._ops.map((op) => (op.id && !op.data ? deleteEntry(op.id)
-          : op.id ? updateEntry(op.id, { ...op.data, at, ...(dateIn ? { day: saveDay } : {}) })
+          : op.id ? updateEntry(op.id, { ...op.data, ...changedMark(op.id), at, ...(dateIn ? { day: saveDay } : {}) })
           : op.data ? addEntry({ ...op.data, note: op.data.note || '', at }) : null)));
         toast((type === 'pain' ? 'Pain' : titles[type]) + ' updated');
       } catch (e) { console.error(e); toast('Could not save'); }
@@ -7408,7 +7463,7 @@ function openAdd(type, editEntry, preset) {
     if (editId) {
       delete list[0]._id;
       try {
-        await updateEntry(editId, { ...list[0], at, ...(dateIn ? { day: saveDay } : {}) });
+        await updateEntry(editId, { ...list[0], ...changedMark(editId), at, ...(dateIn ? { day: saveDay } : {}) });
         if (list[0].type === 'food') syncFoodDrink(editId, list[0].note, Number(list[0].drinkMl) || 0, at);
         toast((type === 'pain' ? 'Pain' : titles[type]) + ' updated');
       }
@@ -7944,7 +7999,7 @@ function ingFromComponent(c, p) {
   const q = p && p.qty;
   return cleanIng({
     n: product ? c.food.n : c.phrase, c: c.food && !product ? c.food.c : null,
-    g: portionGrams(c.food, (p && p.size) || 'M', 1, q),
+    g: portionGrams(c.food, (p && p.size) || 'M', 1, q, 1),
     pc: q && q.unit === 'piece' ? { n: q.n, each: q.each, one: q.name, many: q.many || q.name } : null,
     o: p && p.override ? p.override : null
   });
@@ -9440,8 +9495,11 @@ function entryNutrition(index, entry) {
 const FOOD_AMOUNT_SCALE = { 'A few mouthfuls': 0.25, 'About half': 0.5, 'Most of it': 0.75, 'All of it': 1 };
 function amountScale(amount) { return FOOD_AMOUNT_SCALE[amount] != null ? FOOD_AMOUNT_SCALE[amount] : 0.5; }
 
-function portionGroupFor(food) {
+const DISH_RE = /^(beef bourguignon|beef stroganoff|beef, (mince|stir-fried)|biryani|bolognese|carbonnade|casserole|chicken (chasseur|fricassee|in white sauce)|chicken, stir-fried|chilli|chow mein|coq au vin|corned beef hash|curry,|enchiladas|goulash|hot pot|kheema|lamb stir-fried|lamb, mince|lamb's heart casserole|lancashire hotpot|lasagne|lemon chicken|meatballs|moussaka|pasta with|pie, cottage|pie, fish|pork, (stir-fried|sweet and sour)|risotto|salmis|shepherd's pie|spaghetti bolognese|stew|stir-fry|sweet and sour|toad in the hole|tripe and onions|turkey and pasta bake|turkey, stir-fried|venison in|cannelloni|cauliflower cheese|crumble, vegetable|khichadi|pastichio|pila[fu]|potato, leek and celery bake|quorn korma|ratatouille|rice and |vegetable bake|kedgeree|macaroni cheese|szechuan prawns)/;
+function portionGroupFor(food, plate) {
   const g = (food && food.g) || '', n = ((food && food.n) || '').toLowerCase();
+  if (plate && /^(MR|JR|DR|AD)/.test(g) && DISH_RE.test(n)) return { label: 'A made dish, by the plateful', sizes: [200, 300, 400] };
+  if (plate && /^AI/.test(g) && /^porridge|made up with/.test(n)) return { label: 'Porridge, made up', sizes: [110, 160, 210] };
   if (dryDrinkPowder(food)) return { label: 'Milk and milk-based drinks (nearest match, other drinks)', sizes: [15, 25, 40] };
   if (/^(AF|AG)/.test(g)) return { label: 'Bread and rolls', sizes: [36, 72, 108] };
   if (/^(AC|AD|AT)/.test(g) || /^DA/.test(g)) return { label: 'Rice, pasta, potatoes and other starchy foods, cooked weight', sizes: [120, 180, 250] };
@@ -9471,9 +9529,9 @@ function portionGroupFor(food) {
 const PORTION_SIZE_INDEX = { S: 0, M: 1, L: 2 };
 const PORTION_SIZE_NAME = { S: 'Small', M: 'Medium', L: 'Large' };
 
-function portionGrams(food, size, scale, qty) {
+function portionGrams(food, size, scale, qty, plate) {
   if (qty && qty.n > 0) return qty.unit === 'piece' ? Math.round(qty.n * (qty.each || 0)) : Math.round(qty.n);
-  const group = food ? portionGroupFor(food) : { label: 'Anything else', sizes: [60, 120, 200] };
+  const group = food ? portionGroupFor(food, plate) : { label: 'Anything else', sizes: [60, 120, 200] };
   return Math.round(group.sizes[PORTION_SIZE_INDEX[size] ?? 1] * scale);
 }
 
@@ -9669,9 +9727,9 @@ function saveCustomFoods(change) {
   });
 }
 
-function componentMacros(phrase, food, portion, scale) {
+function componentMacros(phrase, food, portion, scale, plate) {
   const size = (portion && portion.size) || 'M';
-  const grams = portionGrams(food, size, scale, portion && portion.qty);
+  const grams = portionGrams(food, size, scale, portion && portion.qty, plate);
   if (portion && portion.override) {
     const ov = portion.override;
     const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -9734,7 +9792,7 @@ function entryMacros(index, entry) {
   components.forEach((c) => {
     if (portions[c.key] && portions[c.key].removed) return;
     if (onlyTheDrink(entry, c.food, portions[c.key])) { excluded.push(c.phrase); return; }
-    const macros = componentMacros(c.phrase, c.food, portions[c.key], scale);
+    const macros = componentMacros(c.phrase, c.food, portions[c.key], scale, entry.plate);
     if (!macros) { excluded.push(c.phrase); return; }
     counted++;
     addMacros(totals, macros);
@@ -9894,7 +9952,7 @@ function diaryRow(e, nutri, macroText) {
     h('span', { class: 'entry-time', text: fmtTime(entryDate(e)) }),
     h('div', { class: 'entry-main' },
       h('div', { class: 'entry-title', text: e.note || 'Food' }),
-      h('div', { class: 'entry-sub', text: [quantityText(e) || e.amount, e.detail, 'by ' + (e.addedBy || 'unknown')].filter(Boolean).join(' · ') }),
+      h('div', { class: 'entry-sub', text: [quantityText(e) || e.amount, e.detail, whoBy(e)].filter(Boolean).join(' · ') }),
       nutri && nutri.tags.length ? h('div', { class: 'tags' }, ...nutri.tags.map((t) => h('span', { class: 'tag is-' + NUTRI_GROUP[t], text: t }))) : null,
       macroText ? h('div', { class: 'macros', text: macroText }) : null,
       nutri && !nutri.matches.length ? h('div', { class: 'unmatched', text: 'Not in the food table yet' })
@@ -10022,7 +10080,7 @@ const SEND_KINDS = {
     name: () => (state.customPdf && state.customPdf.title) || 'Report',
     subject: (range) => `Daybook report, ${range}`,
     named: (who, range) => `Daybook report: ${who}, ${range}`,
-    words: (range, n) => { const w = nrSectionWords((n.spec && n.spec.sections) || []); return `Here is ${n.spec && n.spec.detail === 'full' ? 'my report' : 'a short summary'} from Daybook for ${range}, covering ${w === 'everything' ? 'everything I keep in it' : w}.`; },
+    words: (range, n) => { if (n.spec && n.spec.detail === 'full') return `Here are my full reports from Daybook for ${range}: ${nrFullWords(n.spec.sections)}.`; const w = nrSectionWords((n.spec && n.spec.sections) || []); return `Here is a short summary from Daybook for ${range}, covering ${w === 'everything' ? 'everything I keep in it' : w}.`; },
     attached: (range) => `Attached: ${(state.customPdf && state.customPdf.title) || 'Daybook report'}, ${range}.`,
     check: ' It is the report you looked at.'
   },
@@ -10310,7 +10368,7 @@ function nrSectionWords(list) {
 }
 function templateWords(t) {
   const c = nrContact(t);
-  return [capFirst(nrSectionWords(t.sections)), nrRangeWords(t), c ? 'to ' + c.label : t.role || ''].filter(Boolean).join(' · ');
+  return [t.detail === 'full' ? 'Full reports: ' + nrFullWords(t.sections) : capFirst(nrSectionWords(t.sections)), nrRangeWords(t), c ? 'to ' + c.label : t.role || ''].filter(Boolean).join(' · ');
 }
 function renderReportTemplates(again) {
   const box = $('rep-templates');
@@ -10360,21 +10418,29 @@ function openNewReport(start, step, title) {
   const steps = {
     what: () => {
       const list = h('div', { class: 'see-list nr-ticks', role: 'group', 'aria-label': 'What goes in' });
+      let sayFull = () => {};
       const boxes = nrSections().map(([k, label, sub]) => {
         const cb = h('input', { type: 'checkbox', checked: spec.sections.includes(k) });
-        cb.addEventListener('change', () => markMissing(list, false));
+        cb.addEventListener('change', () => { markMissing(list, false); sayFull(); });
         list.append(h('label', { class: 'see-row' }, cb, h('span', { class: 'see-txt' }, h('b', { text: label }), h('span', { text: sub }))));
         return [k, cb];
       });
-      const fullHint = h('p', { class: 'hint', text: 'Full reports: Notes for the team holds the symptoms, readings, calendar, notes and questions together.', hidden: spec.detail !== 'full' });
+      const topHint = h('p', { class: 'hint' }), fullHint = h('p', { class: 'hint', role: 'status' });
+      sayFull = () => {
+        const full = spec.detail === 'full', w = nrFullWords(boxes.filter(([, cb]) => cb.checked).map(([k]) => k));
+        topHint.textContent = full ? 'Untick anything they do not need.' : 'Untick anything they do not need. Only what is ticked goes in.';
+        fullHint.textContent = 'Full reports go whole.' + (w ? ' In this one: ' + w + '.' : '');
+        fullHint.hidden = !full;
+      };
+      sayFull();
       body.replaceChildren(
         h('p', { class: 'wiz-q', text: 'What goes in?' }),
-        h('p', { class: 'hint', text: 'Untick anything they do not need. Only what is ticked goes in.' }),
+        topHint,
         list,
         h('p', { class: 'wiz-q', text: 'How much?' }),
         h('div', { role: 'radiogroup', 'aria-label': 'How much', class: 'nr-opts' },
-          radio('nr-detail', 'summary', 'A short summary', 'About a page, for someone with ten minutes', spec.detail === 'summary', () => { spec.detail = 'summary'; fullHint.hidden = true; }),
-          radio('nr-detail', 'full', 'The full reports', 'Every page of each report ticked, in one PDF', spec.detail === 'full', () => { spec.detail = 'full'; fullHint.hidden = false; })),
+          radio('nr-detail', 'summary', 'A short summary', 'About a page, for someone with ten minutes', spec.detail === 'summary', () => { spec.detail = 'summary'; sayFull(); }),
+          radio('nr-detail', 'full', 'The full reports', 'Every page of each report ticked, in one PDF', spec.detail === 'full', () => { spec.detail = 'full'; sayFull(); })),
         fullHint,
         nav(null, () => {
           spec.sections = boxes.filter(([, cb]) => cb.checked).map(([k]) => k);
@@ -10504,7 +10570,7 @@ async function previewNewReport(body, spec, change, pickWho) {
   });
   body.replaceChildren(
     h('p', { class: 'nr-what', text: n.title + ', ' + fmtDayNum(n.from) + ' to ' + fmtDayNum(n.to) }),
-    h('p', { class: 'hint', text: 'In it: ' + nrSectionWords(spec.sections) + '. Only these parts are included.' }),
+    h('p', { class: 'hint', text: spec.detail === 'full' ? 'Full reports go whole. In this one: ' + nrFullWords(spec.sections) + '.' : 'In it: ' + nrSectionWords(spec.sections) + '. Only these parts are included.' }),
     ...(send ? [send] : []),
     h('div', { class: 'btnrow viewer-btns' }, print, save),
     say, pages,
@@ -10527,12 +10593,14 @@ async function previewNewReport(body, spec, change, pickWho) {
   } catch (e) { console.error(e); say.textContent = 'The pages could not be drawn here (' + errText(e) + '). Save as PDF to look at them.'; }
 }
 const NR_FULL = { meds: ['medlist', 'meds'], symptoms: ['notes'], calendar: ['notes'], notes: ['notes'], pain: ['pain'], food: ['food'], mood: ['mood'], exercise: ['exrep'], ibd: ['ibd'] };
+function nrFullKinds(list) { return NR_FULL_ORDER.filter((k) => (list || []).some((s) => (NR_FULL[s] || []).includes(k))); }
+function nrFullWords(list) { return nrFullKinds(list).map((k) => REPORT_NAMES[k]).join(', '); }
 const NR_FULL_ORDER = ['medlist', 'meds', 'notes', 'pain', 'ibd', 'food', 'mood', 'exrep'];
 async function makeNewReport(spec, from, to) {
   if (!reportModule) reportModule = await import('./report.js?v=' + APP_VERSION);
   const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || '';
   if (spec.detail === 'full') {
-    const kinds = NR_FULL_ORDER.filter((k) => spec.sections.some((s) => (NR_FULL[s] || []).includes(k)));
+    const kinds = nrFullKinds(spec.sections);
     const render = { notes: renderNotesReport, food: renderFoodDiary, mood: renderMoodReport, pain: renderPainReport, exrep: renderExReport, ibd: renderIbdReport };
     const parts = [];
     for (const kind of kinds) {
@@ -10720,7 +10788,7 @@ async function openSentReports() {
         h('p', { class: 'sentrow-sub', text: 'To ' + (e.toName || e.to) + (e.role ? ', ' + e.role : '') + ' · ' + e.to }),
         h('p', { class: 'sentrow-sub', text: fmtDayNum(e.day) + (isNaN(d) ? '' : ', ' + showClock(hhmm(d))) + (e.addedBy ? ' · sent by ' + e.addedBy : '') }),
         e.from && e.upTo ? h('p', { class: 'sentrow-sub', text: 'Covering ' + fmtDayNum(e.from) + ' to ' + fmtDayNum(e.upTo) }) : null,
-        Array.isArray(e.sections) && e.sections.length ? h('p', { class: 'sentrow-sub', text: 'Parts: ' + joinAnd(sectionNames(e.sections)) + (e.detail === 'full' ? ', full reports' : ', short summary') }) : null);
+        Array.isArray(e.sections) && e.sections.length ? h('p', { class: 'sentrow-sub', text: e.detail === 'full' ? 'Full reports: ' + nrFullWords(e.sections) : 'Parts: ' + joinAnd(sectionNames(e.sections)) + ', short summary' }) : null);
     })) : h('p', { class: 'empty', 'data-art': 'call', text: 'Nothing sent from Daybook yet.' }),
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Close'));
 }
@@ -11537,12 +11605,14 @@ function buildFoodReport(n) {
   const partial = D.find((d) => d.partial);
   const avg = (list, k) => (list.length ? list.reduce((t, d) => t + d[k], 0) / list.length : null);
   const avgP = avg(usable, 'p'), avgK = avg(usable, 'k');
-  const met = target ? usable.filter((d) => d.p >= target) : [];
-  const near = target ? usable.filter((d) => d.p < target && d.p >= target - 10) : [];
+  const capped = Boolean(target) && proteinIsLimit(), protOk = (p) => (capped ? p <= target : p >= target);
+  const met = target ? usable.filter((d) => protOk(d.p)) : [];
+  const near = target && !capped ? usable.filter((d) => d.p < target && d.p >= target - 10) : [];
+  const flL = fluidLimit() / 1000, manyL = (l) => (flL ? l > flL + 0.0001 : l >= 4), flText = flL ? Math.round(flL * 100) / 100 + ' L' : '';
   const drinkDays = complete.filter((d) => d.drinks);
   const avgL = avg(drinkDays, 'l');
-  const high = drinkDays.filter((d) => d.l >= 4), low = drinkDays.filter((d) => d.l < 1);
-  let streak = 0; for (let i = complete.length - 1; i >= 0 && complete[i].l != null && complete[i].l >= 4; i--) streak++;
+  const high = drinkDays.filter((d) => manyL(d.l)), low = flL ? [] : drinkDays.filter((d) => d.l < 1);
+  let streak = 0; for (let i = complete.length - 1; i >= 0 && complete[i].l != null && manyL(complete[i].l); i--) streak++;
   const tagDays = (t) => D.filter((d) => d.tags.has(t)).length;
   const period = first ? rPeriod(first, last) : rPeriod(n.from, n.to);
   const uDays = complete.filter((d) => d.u > 0);
@@ -11551,18 +11621,19 @@ function buildFoodReport(n) {
   const span = usable.length ? `Based on complete days from ${rDay(usable[0].day)} to ${rDay(usable[usable.length - 1].day)}${leftOut.length ? ', leaving out ' + joinAnd(leftOut.map((d) => rDay(d.day))) + ' (see Points to discuss)' : ''}.${partial ? ' ' + rDay(partial.day) + ' is still in progress.' : ''}` : '';
   const banner = !D.length ? { when1: 'Food', when2: 'nothing logged', title: 'Nothing logged in this period.', text: 'Food and drinks logged on Today appear here.' }
     : !usable.length ? { when1: 'Protein', when2: 'not tracked', title: 'No protein figures in this period.', text: 'Switch on the calorie and macro estimates under More > Settings, or add day totals from a food app.' }
+    : capped ? { when1: 'Protein', when2: `limit ${target} g`, title: `Within the limit on ${met.length} of ${usable.length} days. Average ${Math.round(avgP)} g a day.`, text: span }
     : target ? { when1: 'Protein', when2: `target ${target} g`, title: `Met on ${met.length} of ${usable.length} days. Average ${Math.round(avgP)} g a day.`, text: span }
     : { when1: 'Protein', when2: 'no target set', title: `Average ${Math.round(avgP)} g a day over ${plural(usable.length, 'day')}.`, text: span + ' A target from the dietitian can be set under More > Settings > Food.' };
 
   const tiles = [];
   if (avgP == null) tiles.push({ k: 'Protein, daily average', v: 'None', note: 'No protein figures in this period.', tone: '' });
-  else if (target) tiles.push({ k: 'Protein, daily average', v: String(Math.round(avgP)), unit: 'g', note: (avgP < target ? `${Math.round(target - avgP)} g under the ${target} g target on average.` : `At or above the ${target} g target on average.`) + ` Average of ${plural(usable.length, 'day')}.`, tone: avgP < target ? 'amber' : 'green' });
+  else if (target) tiles.push({ k: 'Protein, daily average', v: String(Math.round(avgP)), unit: 'g', note: (capped ? (avgP <= target ? `Within the ${target} g limit on average.` : `${Math.round(avgP - target)} g over the ${target} g limit on average.`) : avgP < target ? `${Math.round(target - avgP)} g under the ${target} g target on average.` : `At or above the ${target} g target on average.`) + ` Average of ${plural(usable.length, 'day')}.`, tone: protOk(avgP) ? 'green' : 'amber' });
   else tiles.push({ k: 'Protein, daily average', v: String(Math.round(avgP)), unit: 'g', note: 'No target set.', tone: '' });
   if (avgK == null) tiles.push({ k: 'Energy, daily average', v: 'None', note: 'No calorie figures in this period.', tone: '' });
   else tiles.push({ k: 'Energy, daily average', v: fmtKcal(avgK), unit: 'kcal', note: (usable.every((d) => d.source !== 'estimate') ? 'From the food app.' : uDays.length ? 'An estimate. Likely to be low where items had no data.' : 'An estimate from typical portions.') + (advNow ? ` Advised ${fmtKcal(advNow.kcal)} a day${advNow.by ? ' by ' + advNow.by : ''}, since ${rDay(advNow.from)}.` : ''), tone: '' });
   if (avgL == null) tiles.push({ k: 'Drinks, daily average', v: 'None', note: 'No drinks logged in this period.', tone: '' });
-  else tiles.push({ k: 'Drinks, daily average', v: fmtLitres(avgL), unit: 'litres', note: 'Average of ' + plural(drinkDays.length, 'day') + '.',
-    tone: avgL >= 4 || avgL < 1 ? 'amber' : 'green' });
+  else tiles.push({ k: 'Drinks, daily average', v: fmtLitres(avgL), unit: 'litres', note: flL ? `Within the ${flText} limit on ${drinkDays.length - high.length} of ${plural(drinkDays.length, 'day')}.` : 'Average of ' + plural(drinkDays.length, 'day') + '.',
+    tone: manyL(avgL) || (!flL && avgL < 1) ? 'amber' : 'green' });
   if (!index || !D.length) tiles.push({ k: 'Fruit and veg, fibre', v: 'None', note: 'No foods matched the food table.', tone: '' });
   else {
     const fv = tagDays('Fruit and veg'), wg = tagDays('Wholegrain'), fb = tagDays('Fibre');
@@ -11590,8 +11661,9 @@ function buildFoodReport(n) {
 
   const points = [];
   if (advIn.length) points.push('Advised calorie intake: ' + advIn.slice().reverse().map((x, i) => `${i ? 'before that, ' : ''}${fmtKcal(x.kcal)} kcal a day from ${rDay(x.from)}${x.by ? ' (' + x.by + ')' : ''}`).join('; ') + '. Each day\'s total is shown beside it on the energy chart and in the week by week lines.');
-  if (target && usable.length) points.push(`Protein target met on ${met.length} of ${usable.length} days with usable totals.${near.length ? ` Another ${near.length === 1 ? 'day' : numberWord(near.length) + ' days'} came within 10 g.` : ''}`);
-  if (high.length) points.push(`Drinks were 4 L or more on ${high.length} of ${drinkDays.length} days${streak >= 3 ? `, including each of the last ${numberWord(streak)} complete days (${rRange(complete[complete.length - streak].day, complete[complete.length - 1].day)})` : streak === 2 ? ', including the last two complete days' : ''}.`);
+  if (capped && usable.length) points.push(`Protein was within the ${target} g limit on ${met.length} of ${usable.length} days with usable totals.`);
+  else if (target && usable.length) points.push(`Protein target met on ${met.length} of ${usable.length} days with usable totals.${near.length ? ` Another ${near.length === 1 ? 'day' : numberWord(near.length) + ' days'} came within 10 g.` : ''}`);
+  if (high.length) points.push(`Drinks were ${flL ? 'over the ' + flText + ' limit' : '4 L or more'} on ${high.length} of ${drinkDays.length} days${streak >= 3 ? `, including each of the last ${numberWord(streak)} complete days (${rRange(complete[complete.length - streak].day, complete[complete.length - 1].day)})` : streak === 2 ? ', including the last two complete days' : ''}.`);
   if (low.length) points.push(`Drinks were under 1 litre on ${plural(low.length, 'day')}: ${joinAnd(low.map((d) => rDay(d.day)))}.`);
   if (noFood.length) points.push(`Nothing eaten was logged on ${plural(noFood.length, 'day')}: ${joinAnd(noFood.map((d) => rDay(d.day)))}.`);
   if (uDays.length) points.push(`Totals may be low on ${plural(uDays.length, 'day')}, where some items had no nutrition data.`);
@@ -11623,7 +11695,7 @@ function buildFoodReport(n) {
     const names = foodNames(d.foods, 99);
     parts.push(names ? names + '.' : 'No food logged.');
     if (d.u > 0 && !d.partial) parts.push(`${d.u === 1 ? 'One item' : capFirst(numberWord(d.u)) + ' items'} not counted.`);
-    if (d.l != null && d.l >= 4 && !d.partial) parts.push(`Drinks ${fmtLitres(d.l)} L.`);
+    if (d.l != null && manyL(d.l) && !d.partial) parts.push(`Drinks ${fmtLitres(d.l)} L${flL ? ', over the limit' : ''}.`);
     return parts.join(' ');
   };
   const weeks = blocks.map((w, wi) => {
@@ -11631,8 +11703,8 @@ function buildFoodReport(n) {
     const wu = wd.filter((d) => !d.partial && d.p != null), wc = wd.filter((d) => !d.partial && d.drinks);
     const wP = avg(wu, 'p'), wK = avg(wu, 'k'), wL = avg(wc, 'l');
     const pills = [wP != null ? `Protein ${Math.round(wP)} g` : null, wK != null ? `${fmtKcal(wK)} kcal` : null, wL != null ? `Drinks ${fmtLitres(wL)} L` : null].filter(Boolean);
-    const wMet = target ? wu.filter((d) => d.p >= target).length : 0, wHigh = wc.filter((d) => d.l >= 4).length;
-    const theme = !wd.length ? '' : (wP != null ? `Protein averaged ${Math.round(wP)} g${!target ? ' a day' : wMet ? `, with the target met on ${wMet} of ${plural(wu.length, 'day')}` : `, below the target on all ${plural(wu.length, 'day')}`}.` : `${plural(wd.length, 'day')} logged.`) + (wHigh ? ` Drinks were 4 L or more on ${plural(wHigh, 'day')}.` : '');
+    const wMet = target ? wu.filter((d) => protOk(d.p)).length : 0, wHigh = wc.filter((d) => manyL(d.l)).length;
+    const theme = !wd.length ? '' : (wP != null ? `Protein averaged ${Math.round(wP)} g${!target ? ' a day' : capped ? `, within the limit on ${wMet} of ${plural(wu.length, 'day')}` : wMet ? `, with the target met on ${wMet} of ${plural(wu.length, 'day')}` : `, below the target on all ${plural(wu.length, 'day')}`}.` : `${plural(wd.length, 'day')} logged.`) + (wHigh ? ` Drinks were ${flL ? 'over the limit' : '4 L or more'} on ${plural(wHigh, 'day')}.` : '');
     const low = wu.length > 2 ? wu.reduce((a, b) => (b.p < a.p ? b : a)) : null, high = wu.length > 2 ? wu.reduce((a, b) => (b.p > a.p ? b : a)) : null;
     const chips = [];
     for (let day = w.from; day <= w.to; day = addDays(day, 1)) {
@@ -11642,7 +11714,7 @@ function buildFoodReport(n) {
       else if (d.leftOut) chips.push({ top, val: '?', cls: 'na' });
       else if (d.p == null) chips.push({ top, val: 'n/a', cls: 'na' });
       else if (d.partial) chips.push({ top, val: d.p + ' g', cls: 'part' });
-      else chips.push({ top, val: d.p + ' g', cls: target && d.p >= target ? 'met' : target && d.p >= target - 10 ? 'near' : '' });
+      else chips.push({ top, val: d.p + ' g', cls: target && protOk(d.p) ? 'met' : target && !capped && d.p >= target - 10 ? 'near' : '' });
     }
     const entries = wd.filter((d) => d.e || d.leftOut).map((d) => ({ when: rDay(d.day), text: dayEntry(d, low, high) }));
     if (wi === 0) {
@@ -11664,7 +11736,7 @@ function buildFoodReport(n) {
   return {
     docTitle: `Food diary, ${patient}, ${period}`,
     patient, period, logged: first ? `${period} (${plural(D.length, 'day')})` : 'nothing in this period', prepared: rDayYear(today),
-    banner, tiles, days: D, target, pMax, pTicks, callout, lMax, lTicks, grid, points, charts, weeks,
+    banner, tiles, days: D, target, capped, fluidLimit: flL, pMax, pTicks, callout, lMax, lTicks, grid, points, charts, weeks,
     questions: (n.questions || []).map((q) => ({ text: capFirst(fixMedWords(q.text || '').trim()), by: `Asked by ${q.who}, ${rDay(q.day)}` })), more: 0, extraQ: [], extraPts: [], weeksPage3: false,
     caveat: (detailedNutritionOn() ? 'Calorie and macro figures are estimates from typical portion sizes, scaled by how much was eaten, or entered from the packet.' : 'Calorie and macro estimates are off in Settings.') + (D.some((d) => d.source === 'Apple Health' || d.source === 'food app') ? ' Days with food-app totals use those instead.' : '') + ' Not medical advice.'
   };
@@ -12983,6 +13055,23 @@ function dayPainFigure(entries, d) {
   const r = c.length ? c : entries.filter((e) => e.type === 'pain' && e.day === d).map((e) => num(e.value)).filter((v) => v != null);
   return r.length ? Math.round(r.reduce((t, v) => t + v, 0) / r.length * 10) / 10 : null;
 }
+function carerWroteIt(e) {
+  if (!e || !e.addedBy) return false;
+  if (e.carerWrote) return true;
+  const n = patientFullName();
+  return Boolean(n) && !state.demo && n.split(/\s+/)[0].toLowerCase() !== String(e.addedBy).trim().split(/\s+/)[0].toLowerCase();
+}
+function painWrittenLine(list) {
+  const by = new Map();
+  list.filter(carerWroteIt).forEach((e) => by.set(e.addedBy, (by.get(e.addedBy) || 0) + 1));
+  return by.size ? joinAnd([...by].map(([who, n]) => plural(n, 'score') + ' written down by ' + who)) + '.' : '';
+}
+function patientsMood(e) { return Boolean(e) && e.type === 'mood' && !isCarerMood(e) && !ownsCheckin(e) && isCarerUser(); }
+function changedMark(id) {
+  const e = [...(state.recentEntries || []), ...(state.dayEntries || [])].find((x) => x.id === id);
+  return e && e.addedBy && state.name && e.addedBy !== state.name ? { changedBy: state.name } : {};
+}
+function whoBy(e) { return 'by ' + (e.addedBy || 'unknown') + (e.changedBy && e.changedBy !== e.addedBy ? ', changed by ' + e.changedBy : ''); }
 function isCarerMood(e) { return Boolean(e) && e.type === 'mood' && e.view === 'carer'; }
 function isPatientMood(e) { return Boolean(e) && e.type === 'mood' && e.view !== 'carer'; }
 function isPatientCheckin(e) { return e.type === 'checkin' && e.slot !== 'carer' && e.slot !== 'weekcarer' && !isCarerDaySlot(e.slot) && !isForSlot(e.slot); }
@@ -13843,6 +13932,9 @@ function renderFlareRow() {
     const start = flareStart(day), n = dayGap(start, day) + 1;
     const by = flareMarkedBy(start);
     sub.textContent = (n === 1 ? 'Flare day' : 'Flaring since ' + fmtDayShort(start) + ', day ' + n) + (by ? ', marked by ' + by : '') + '. Tap for the 7-day summary, the plan and your calls.';
+  } else if (day === todayStr() && isFlareDay(addDays(day, -1))) {
+    row.querySelector('.checkin-title').textContent = 'Still flaring today?';
+    sub.textContent = 'Yesterday was marked as a flare day. Tap to mark today as one too.';
   } else sub.textContent = 'Tap if things are flaring: a 7-day summary to read out or send, what the team told you to do, and a log of your calls.';
 }
 $('flare-row').addEventListener('click', () => openFlareSheet($('flare-row').dataset.day || state.selectedDay));
@@ -13971,7 +14063,7 @@ async function openFlareSheet(day) {
     calls.length ? h('ul', { class: 'flare-calllist' }, ...calls.map((c) => h('li', null, h('b', { text: fmtDayShort(c.day) + ' ' + fmtTime(entryDate(c)) + (c.who ? ', ' + c.who : '') }), c.note ? h('span', { text: ' ' + c.note }) : null))) : h('p', { class: 'hint hint-small', text: 'No calls logged yet. Each one goes on the timeline too.' }));
   const body = h('div', { class: 'flare-sheet' },
     h('label', { class: 'check' }, tick, h('span', { text: (day === today ? 'Today' : fmtDayShort(day)) + ' is a flare day' })),
-    h('p', { class: 'hint', text: 'Flare days are marked on the Treatment calendar and counted on the report. Untick it when it settles.' }),
+    h('p', { class: 'hint', text: (day === today ? 'Marks today only.' : 'Marks ' + fmtDayShort(day) + ' only.') + ' Flare days show on the Treatment calendar and are counted on the report.' }),
     planBox, lineBox, sumBox, callBox,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Close'));
   if (state.readOnly) tick.disabled = true;
@@ -14079,6 +14171,23 @@ const RESULT_TESTS = [
   { key: 'mg', name: 'Magnesium', unit: 'mmol/L', match: /magnesium/i },
   { key: 'druglevel', name: 'Drug level', unit: 'mg/L', packs: ['ibd'], hint: 'Adalimumab or infliximab trough level', match: /trough|(adalimumab|infliximab|humira|remicade|vedolizumab|ustekinumab) ?level|drug level/i }
 ];
+const RESULT_LOOKALIKE_RE = /a1c|glycated|glycosylated|\bmean\b|\bmc(h|hc|v)\b|\bmpv\b|ratio|urin|%|percent|reticulocyte|carboxy|\bmet-?ha?emo|f(o)?etal|red cell|volume|width|distribution|clearance|kinase|micro-?albumin|pre-?albumin|\bdirect\b|conjugated|\bacr\b|antibod/i;
+const RESULT_UNITS = {
+  calprotectin: ['ug/g', 'mg/kg'], crp: ['mg/l'], esr: ['mm/hr', 'mm/h', 'mm/1hr', 'mm/hour', 'mm'], hb: ['g/l'], neut: ['10e9/l', 'k/ul', '10e3/ul'], wcc: ['10e9/l', 'k/ul', '10e3/ul'], plt: ['10e9/l', 'k/ul', '10e3/ul'],
+  ferritin: ['ug/l', 'ng/ml'], b12: ['ng/l', 'pg/ml'], folate: ['ug/l', 'ng/ml'], vitd: ['nmol/l'], albumin: ['g/l'], alt: ['u/l', 'iu/l'], bili: ['umol/l'], creat: ['umol/l'], egfr: ['ml/min/1.73m2', 'ml/min/1.73', 'ml/min', 'ml/min/1.73sqm'],
+  k: ['mmol/l', 'meq/l'], na: ['mmol/l', 'meq/l'], mg: ['mmol/l'], druglevel: ['mg/l', 'ug/ml']
+};
+function plainUnit(u) {
+  return String(u || '').toLowerCase().replace(/\s+/g, '').replace(/[\u00b5\u03bc]/g, 'u').replace(/^mcg/, 'ug').replace(/litre|liter/g, 'l')
+    .replace(/\u2070/g, '0').replace(/\u00b2/g, '2').replace(/\u00b3/g, '3').replace(/\u2079/g, '9').replace(/[()]/g, '')
+    .replace(/^[x\u00d7*]+/, '').replace(/^10[\^*e]*([39])/, '10e$1').replace(/^bil(lion)?\//, '10e9/').replace(/^units\//, 'u/');
+}
+function printedTest(name, unit) {
+  const t = RESULT_LOOKALIKE_RE.test(name) || RESULT_LOOKALIKE_RE.test(unit) ? null : RESULT_TESTS.find((x) => x.match.test(name));
+  if (!t) return null;
+  const u = plainUnit(unit);
+  return !u || (RESULT_UNITS[t.key] || []).includes(u) ? t : null;
+}
 function resultTests(existing) {
   const have = new Set((existing || []).map((e) => e.test));
   const list = RESULT_TESTS.filter((t) => !t.packs || t.packs.some(packOn) || have.has(t.key));
@@ -14236,6 +14345,7 @@ function openResultsSheet(opts = {}) {
     const el = h('div', { class: 'resrow', 'data-row': id },
       h('div', { class: 'resrow-head' }, h('span', { class: 'resrow-name', text: t.key === 'other' ? 'Something else' : t.name }),
         edit ? null : h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Remove ' + (t.name || 'this test'), onclick: () => { rows.delete(id); el.remove(); const c = chipFor.get(t.key); if (c && t.key !== 'other') c.setAttribute('aria-pressed', 'false'); } }, 'Remove')),
+      vals && vals.printed ? h('p', { class: 'hint res-printed', text: vals.printed }) : null,
       nameIn ? h('div', { class: 'field-row' }, field('Name of the test', nameIn), field('Unit', unitIn)) : null,
       h('div', { class: 'field-row' }, field('Result' + (t.unit ? ' (' + t.unit + ')' : ''), value), field('Range as given (optional)', range)));
     rows.set(id, { t, value, range, nameIn, unitIn });
@@ -14265,14 +14375,14 @@ function openResultsSheet(opts = {}) {
     }
     if (!out.length) { const first = [...rows.values()][0]; missing(first ? first.value : date, 'Type at least one result, or leave the others blank'); return; }
     const at = parseDay(d); at.setHours(12, 0, 0, 0);
-    if (edit) { await updateEntry(edit.id, { ...out[0], day: d, at }); toast(out[0].name + ' changed'); }
+    if (edit) { await updateEntry(edit.id, { ...out[0], ...changedMark(edit.id), day: d, at }); toast(out[0].name + ' changed'); }
     else { for (const o of out) await addEntry({ ...o, day: d, at }); toast(plural(out.length, 'result') + ' saved for ' + resDay(d)); }
     closeSheet();
     if (!$('view-results').hidden) renderResults();
     if (!$('view-notes').hidden) renderNotesReport();
   };
   const body = h('div', null,
-    h('p', { class: 'hint', text: edit ? 'Change it to what the sheet says. Daybook records results, it does not judge them.' : pre ? 'Read from the photo. Check every number against the sheet before saving: it can misread a digit.' : 'Type them exactly as the team gave them, with the lab\'s range where it is printed. Leave blank any you do not have.' }),
+    h('p', { class: 'hint', text: edit ? 'Change it to what the sheet says. Daybook records results, it does not judge them.' : pre ? 'Read from the photo. Check every name, number and unit against the sheet before saving: it can misread them.' : 'Type them exactly as the team gave them, with the lab\'s range where it is printed. Leave blank any you do not have.' }),
     h('div', { class: 'field-row' }, field('Date of the sample', date), field('Who gave them', source)), srcPresets,
     chips, rowsEl,
     field('Note', note), speakButton(note) || '',
@@ -14297,12 +14407,15 @@ function readResultsPhoto(onRead, onCancel) {
       const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) t = t.slice(a, b + 1);
       let d = {}; try { d = JSON.parse(t); } catch (e) { d = {}; }
       const str = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
+      const used = new Set();
       const rows = (Array.isArray(d.results) ? d.results : []).map((r) => {
-        const name = str(r.test, 40);
-        const t2 = RESULT_TESTS.find((x) => x.match.test(name));
+        const name = str(r.test, 40), unit = str(r.unit, 16);
+        let t2 = printedTest(name, unit);
         const v = readResultValue({ value: str(r.value, 20) });
         if (v.empty || v.value == null) return null;
-        return { key: t2 ? t2.key : 'other', name: t2 ? t2.name : name, unit: t2 ? t2.unit : str(r.unit, 16), value: (v.below ? '<' : v.above ? '>' : '') + fmtResultNum(v.value), range: str(r.range, 40) };
+        if (t2 && used.has(t2.key)) t2 = null;
+        if (t2) used.add(t2.key);
+        return { key: t2 ? t2.key : 'other', name: t2 ? t2.name : name, unit: t2 ? t2.unit : unit, printed: 'On the sheet: ' + (name || 'no name') + ', ' + str(r.value, 20) + (unit ? ' ' + unit : ', no unit printed'), value: (v.below ? '<' : v.above ? '>' : '') + fmtResultNum(v.value), range: str(r.range, 40) };
       }).filter(Boolean).slice(0, 20);
       if (!rows.length) { toast('Could not read any results in that. Type them in instead.'); onCancel(); return; }
       onRead({ day: /^\d{4}-\d{2}-\d{2}$/.test(str(d.day, 10)) && str(d.day, 10) <= todayStr() ? str(d.day, 10) : '', source: str(d.source, 60), rows });
@@ -15214,7 +15327,7 @@ function buildPainReport(n) {
   const prnDays = new Set(prnDoses.map((e) => e.day)).size;
   const reliefNote = relief.filter((r) => r.n && r.kind !== 'Regular').map((r) => `${r.name.split(/\s+/)[0]} on ${plural(r.days, 'day')}`).slice(0, 3).join(', ');
   const sleepAvg = nights.length ? avg(nights.map((d) => d.sleep)) : null;
-  const forPainLine = filledForLine(entries, (e) => e.pain, from, to, 'average');
+  const forPainLine = [painWrittenLine(entries.filter((e) => e.type === 'pain' && e.day >= from && e.day <= to && !isNaN(Number(e.value)))), filledForLine(entries, (e) => e.pain, from, to, 'average')].filter(Boolean).join(' ');
   const tiles = [
     mean != null ? { k: 'Average pain', v: String(mean), unit: 'out of 10', tone: mean >= 7 ? 'red' : mean >= 4 ? 'amber' : 'green',
       n: `From ${plural(nowAll.length, 'score')} over the ${days.length} days: morning check-in ${avg(mornings) ?? 'none'}, evening check-in ${avg(evenings) ?? 'none'}${readingsAll.length ? ', between check-ins ' + avg(readingsAll) : ''}.` + (forPainLine ? ' ' + forPainLine : '') }
@@ -15518,7 +15631,9 @@ function buildIbdReport(n) {
   const worstBlood = bloodDays.length ? Math.max(...real.map(bloodGradeOf)) : 0;
   const rush = real.filter((e) => Number(e.urgency) === 2 || (e.urgency == null && e.urgent && !e.accident)).length;
   const rushDays = dayList((e) => Number(e.urgency) === 2 || (e.urgency == null && e.urgent && !e.accident));
-  const accidents = real.filter((e) => e.accident).length, nightN = real.filter((e) => e.night).length, nightDays = dayList((e) => e.night);
+  const accidents = real.filter((e) => e.accident).length, nightN = real.filter((e) => e.night).length;
+  const nightsN = new Set(real.filter((e) => e.night).map((e) => (entryDate(e).getHours() < 12 ? addDays(e.day, -1) : e.day))).size;
+  const nightLog = nightN ? plural(nightN, 'time') + ' at night, on ' + plural(nightsN, 'night') : '';
   const wateryDays = dayList((e) => e.stoma && e.output === 'watery');
   const looseN = stoma ? 0 : real.filter(isLoose).length;
   const counts = logged.map((d) => byDay[d].length);
@@ -15543,6 +15658,7 @@ function buildIbdReport(n) {
   const gutPains = ci.filter((e) => e.slot === 'evening' && e.gutPain != null && e.gutPain !== '').map((e) => Number(e.gutPain));
   const gutStops = ci.filter((e) => e.slot === 'evening' && e.gutStop != null), gutStopBad = gutStops.filter((e) => Number(e.gutStop) >= 2);
   const nightAsked = ci.filter((e) => e.slot === 'morning' && e.nightToilet != null), nightUp = nightAsked.filter((e) => Number(e.nightToilet) >= 1), nightTwice = nightAsked.filter((e) => Number(e.nightToilet) >= 2);
+  const nightMorn = nightAsked.length ? ' Morning check-ins: up in the night on ' + nightUp.length + ' of ' + nightAsked.length + '.' : '';
   const outside = ci.filter((e) => e.slot === 'evening' && Array.isArray(e.outside)).sort((a, b) => a.day.localeCompare(b.day));
   const fasts = fastTally(ci.filter((e) => e.slot === 'morning' && e.day >= from && e.day <= to));
   const sessions = Object.keys(state.days || {}).filter((d) => state.days[d].chemo && isRepeat(treatmentOf(state.days[d]))).sort();
@@ -15563,7 +15679,7 @@ function buildIbdReport(n) {
       n: bloodDays.length ? `Worst ${bloodWord(worstBlood)}, on ${bloodDays.slice(0, 3).map(rDay).join(', ')}${bloodDays.length > 3 ? ' and ' + (bloodDays.length - 3) + ' more' : ''}.${blackDays.length ? ' Black or tarry on ' + plural(blackDays.length, 'day') + '.' : ''}` : 'No blood logged.' + (twDays.length ? '' : '') }
       : { k: 'Blood', v: 'None', unit: '', tone: '', n: 'Nothing logged.' },
     logged.length ? { k: stoma ? 'Leaks and nights' : 'Urgency', v: String(stoma ? accidents : rush), unit: stoma ? plural(accidents, 'leak').replace(/^\d+\s/, '') : 'straight away', tone: rush || accidents || nightN ? 'amber' : 'green',
-      n: [stoma ? '' : (rush ? 'Had to go straight away ' + plural(rush, 'time') : 'Never had to go straight away'), stoma ? '' : accidents ? plural(accidents, 'accident or leak') : 'no accidents', nightAsked.length ? 'up in the night on ' + nightUp.length + ' of ' + plural(nightAsked.length, 'morning') : nightN ? plural(nightN, 'time') + ' at night' : 'none at night', wateryDays.length ? 'watery output on ' + plural(wateryDays.length, 'day') : ''].filter(Boolean).join(', ') + '.' }
+      n: [stoma ? '' : (rush ? 'Had to go straight away ' + plural(rush, 'time') : 'Never had to go straight away'), stoma ? '' : accidents ? plural(accidents, 'accident or leak') : 'no accidents', nightLog || (nightAsked.length ? '' : 'none at night'), wateryDays.length ? 'watery output on ' + plural(wateryDays.length, 'day') : ''].filter(Boolean).join(', ') + '.' + nightMorn }
       : { k: 'Urgency', v: 'None', unit: '', tone: '', n: 'Nothing logged.' },
     { k: 'Flare days', v: flareDays.length ? String(flareDays.length) : 'None', unit: flareDays.length ? 'of ' + days.length : '', tone: flareDays.length ? 'amber' : '',
       n: flareDays.length ? `Marked as flaring ${runs.map(runText).join('; ')}.${calls.length ? ' ' + plural(calls.length, 'call') + ' to the advice line.' : ''}` : 'No day marked as a flare day' + (calls.length ? '; ' + plural(calls.length, 'call') + ' to the advice line.' : '.') }
@@ -15598,7 +15714,7 @@ function buildIbdReport(n) {
   if (resLatest) strip.push({ head: 'Results, as the team gave them', text: resLatest + '.' });
   const brief = [];
   brief.push({ head: what, text: logged.length ? `About ${one(mean)} a day on the ${plural(logged.length, 'day')} logged${usual ? `, against ${patient}'s usual ${usual}` : ' (no usual number set in Settings)'}; most ${most} on ${rDay(mostDay)}.` + (looseN ? ` Loose (type 6 or 7) ${plural(looseN, 'time')}.` : '') + (noneDays.size ? ` None on ${plural(noneDays.size, 'day')}.` : '') : 'No bowel movements were logged in this period.' });
-  brief.push({ head: 'Blood and urgency', text: logged.length ? [bloodDays.length ? `Blood on ${plural(bloodDays.length, 'day')}, ${bloodWord(worstBlood)} at worst` : 'No blood logged', blackDays.length ? `black or tarry on ${plural(blackDays.length, 'day')}` : '', rush ? `had to go straight away ${plural(rush, 'time')} on ${plural(rushDays.length, 'day')}` : 'never had to go straight away', accidents ? plural(accidents, stoma ? 'bag leak' : 'accident or leak') : '', nightN && !nightAsked.length ? `up at night ${plural(nightN, 'time')}` : ''].filter(Boolean).join('; ') + '.' + (twDays.length ? ` Six or more with blood on ${twDays.map(rDay).join(', ')}.` : '') : 'Nothing logged.' });
+  brief.push({ head: 'Blood and urgency', text: logged.length ? [bloodDays.length ? `Blood on ${plural(bloodDays.length, 'day')}, ${bloodWord(worstBlood)} at worst` : 'No blood logged', blackDays.length ? `black or tarry on ${plural(blackDays.length, 'day')}` : '', rush ? `had to go straight away ${plural(rush, 'time')} on ${plural(rushDays.length, 'day')}` : 'never had to go straight away', accidents ? plural(accidents, stoma ? 'bag leak' : 'accident or leak') : '', nightLog].filter(Boolean).join('; ') + '.' + nightMorn + (twDays.length ? ` Six or more with blood on ${twDays.map(rDay).join(', ')}.` : '') : 'Nothing logged.' });
   { const c = stoolColourCounts(real); if (c) brief.push({ head: 'Colour', text: 'Colour as logged: ' + c.replace(/^colour: /, '') + '.' }); }
   brief.push({ head: 'Flares and treatment', text: (flareDays.length ? `Marked as flaring on ${plural(flareDays.length, 'day')}${runs.length === 1 ? ` (${runText(runs[0])})` : ''}.` : 'No flare days marked.') + (calls.length ? ` ${plural(calls.length, 'call')} to the advice line, listed below.` : '') + (steroids.length ? ` On ${steroids.map((m) => m.name).join(' and ')} in this period.` : '') + (sessLine ? ' ' + sessLine.charAt(0).toUpperCase() + sessLine.slice(1) : '') });
   brief.push({ head: 'Body', text: [ws.length ? `Weight ${fmtKg(wLast.value)} on ${rDay(wLast.day)}` + (wChange != null && Math.abs(wChange) >= 0.1 ? `, ${wChange < 0 ? 'down' : 'up'} ${Math.round(weightNum(Math.abs(wChange)) * 10) / 10} ${weightUnit()} since ${rDay(wFirst.day)}` : '') : 'No weight logged', temps.length ? `temperature highest ${fmtTemp(tempHi.value)} on ${rDay(tempHi.day)}` : '', gutPains.length ? `tummy pain or cramps averaged ${avg(gutPains)}/10, up to ${Math.max(...gutPains)}` : '', pains.length ? `pain up to ${Math.max(...pains)}/10` : '', gutStops.length ? `the gut stopped ${patient.split(/\s+/)[0]} doing something quite a bit or a lot on ${gutStopBad.length} of ${plural(gutStops.length, 'evening')}` : '', nightAsked.length ? `up in the night for the toilet on ${nightUp.length} of ${plural(nightAsked.length, 'morning')}${nightTwice.length ? ', twice or more on ' + nightTwice.length : ''}` : '', energy.length ? `energy averaged ${avg(energy)}/10 in the evening check-ins` : '', outside.length ? `outside the gut: ${outside.map((e) => (e.outside.length ? outsideText(e.outside).toLowerCase() : 'none of the usual') + ' (week to ' + rDay(e.day) + ')').join('; ')}` : ''].filter(Boolean).join('; ') + '.' });
@@ -16223,10 +16339,10 @@ function renderRxNote() {
   box.hidden = !due.length && !ask.length;
   box.replaceChildren(...ask.map(everyCheckNote), ...due.map((m) => {
     const rx = m.rx, left = rxLeft(rx), id = 'rxnote-' + m.id;
-    const title = left > 0 ? m.name + ': about ' + left + (left === 1 ? ' day' : ' days') + ' left' : m.name + ': may have run out';
     const what = rx.qty ? fmtQtyNumber(rx.qty) + (rx.unit ? ' ' + rx.unit : '') : '';
     const they = rx.qty ? 'they' : 'it', last = rxDay(addDays(rxRunsOut(rx), -1));
-    const text = (rx.qty ? what + ' collected ' : 'Collected ') + rxDay(rx.on) + '. By Daybook\'s count ' + they + (left > 0 ? (rx.qty ? ' last' : ' lasts') + ' to about ' + last : ' ran out after about ' + last) + '. You might want to order more.';
+    const title = m.name + ': your prescription ' + (left > 0 ? 'is' : 'was') + ' due to expire on ' + last;
+    const text = (rx.qty ? what + ' collected ' : 'Collected ') + rxDay(rx.on) + '. By Daybook\'s count ' + they + (left > 0 ? (rx.qty ? ' last' : ' lasts') + ' to about ' + last : ' ran out after about ' + last) + '.';
     return h('section', { class: 'whatsnew rxnote', 'aria-labelledby': id },
       h('h2', { class: 'whatsnew-title', id, text: title }),
       h('p', { class: 'whatsnew-p', text }),
@@ -16455,7 +16571,7 @@ function openDoseEdit(e) {
       if (at > new Date()) { missing(time, 'That time is still to come. Choose the time it was taken.', CHECK); return; }
       closeSheet();
       try {
-        await updateEntry(e.id, { day: dateIn.value, dose: amount.value.trim(), note: note.value.trim(), at, ...(use ? { forUse: use.value() || null } : {}) });
+        await updateEntry(e.id, { ...changedMark(e.id), day: dateIn.value, dose: amount.value.trim(), note: note.value.trim(), at, ...(use ? { forUse: use.value() || null } : {}) });
         syncMedWater(e, amount.value.trim(), dateIn.value, at);
         toast((e.medName || 'Dose') + ' now at ' + fmtTime(at) + (dateIn.value === todayStr() ? '' : ' on ' + fmtDayShort(dateIn.value)));
       } catch (err) { console.error(err); toast('Could not save'); }
@@ -16906,11 +17022,25 @@ async function swapFcmToken(token) {
   if (!old || !token || old === token || !state.household) return;
   try {
     const snap = await getDoc(hdoc('pushSubs', pushSubId('fcm:' + old)));
+    if (!snap.exists() && !remCircles().includes(state.household)) { rememberFcmToken(token); return; }
     const keep = snap.exists() ? snap.data() : {};
     await setDoc(hdoc('pushSubs', pushSubId('fcm:' + token)), { ...keep, kind: 'fcm', token, platform: window.Capacitor.getPlatform(), addedAt: serverTimestamp() }, { merge: true });
     await deleteDoc(hdoc('pushSubs', pushSubId('fcm:' + old))).catch(() => {});
     rememberFcmToken(token); touchReminderPlan();
   } catch (e) { console.warn(e); }
+}
+const REM_ON_KEY = 'daybook.reminders.circles';
+function remCircles() { try { const v = JSON.parse(localStorage.getItem(REM_ON_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function markRemCircle(on) { try { const v = remCircles().filter((x) => x !== state.household); if (on) v.push(state.household); localStorage.setItem(REM_ON_KEY, JSON.stringify(v)); } catch (e) {  } }
+async function remindersOnHere(sub) {
+  if (!sub) return false;
+  try {
+    const snap = await getDoc(hdoc('pushSubs', sub.id));
+    if (snap.exists()) { markRemCircle(true); return true; }
+    if (snap.metadata && snap.metadata.fromCache) return remCircles().includes(state.household);
+    if (!nativeApp()) markRemCircle(false);
+    return false;
+  } catch (e) { return remCircles().includes(state.household); }
 }
 async function reassertFcm() {
   if (!nativeApp() || !state.household || state.demo || state.demoLive || state.readOnly || state.viewer) return;
@@ -16924,6 +17054,8 @@ async function reassertFcm() {
     const now = storedFcmToken();
     const ref = hdoc('pushSubs', pushSubId('fcm:' + now));
     const snap = await getDoc(ref);
+    if (snap.exists()) markRemCircle(true);
+    else if (!remCircles().includes(state.household)) return;
     if (!snap.exists()) { await setDoc(ref, { kind: 'fcm', token: now, platform: window.Capacitor.getPlatform(), private: true, addedBy: state.name, uid: state.user ? state.user.uid : null, agent: navigator.userAgent.slice(0, 120), addedAt: serverTimestamp(), forName: circleForName() }, { merge: true }); touchReminderPlan(); }
     else if ((snap.data().forName || '') !== circleForName()) await setDoc(ref, { kind: 'fcm', token: now, forName: circleForName() }, { merge: true });
   } catch (e) { console.warn(e); }
@@ -16954,7 +17086,8 @@ async function syncReminders() {
   if (!pushSupported()) { box.checked = false; box.disabled = true; hint.textContent = standalone || nativeApp() ? 'This phone cannot show notifications.' : 'On iPhone, add Daybook to the Home Screen first (Share, then Add to Home Screen), then turn this on from there.'; state.pushEnabled = false; return; }
   box.disabled = false;
   try {
-    const sub = await currentPushSub();
+    const phone = await currentPushSub();
+    const sub = await remindersOnHere(phone) ? phone : null;
     state.pushEnabled = Boolean(sub);
     box.checked = Boolean(sub);
     await syncPrivate(sub);
@@ -16971,8 +17104,8 @@ async function setReminders(on) {
       const old = storedFcmToken();
       if (!on) {
         if (old) await deleteDoc(hdoc('pushSubs', pushSubId('fcm:' + old))).catch(() => {});
-        await plugin.deleteToken().catch(() => {});
-        rememberFcmToken('');
+        markRemCircle(false);
+        if (!remCircles().length) { await plugin.deleteToken().catch(() => {}); rememberFcmToken(''); }
         toast('Reminders off on this phone'); touchReminderPlan();
       } else {
         const perm = await plugin.requestPermissions();
@@ -16982,13 +17115,14 @@ async function setReminders(on) {
         if (old && old !== token) await deleteDoc(hdoc('pushSubs', pushSubId('fcm:' + old))).catch(() => {});
         rememberFcmToken(token);
         await setDoc(hdoc('pushSubs', pushSubId('fcm:' + token)), { kind: 'fcm', token, platform: window.Capacitor.getPlatform(), ...who }, { merge: true });
+        markRemCircle(true);
         toast('Reminders on for this phone'); touchReminderPlan();
       }
     } else {
       const reg = await navigator.serviceWorker.ready;
       const existing = await reg.pushManager.getSubscription();
       if (!on) {
-        if (existing) { await deleteDoc(hdoc('pushSubs', pushSubId(existing.endpoint))).catch(() => {}); await existing.unsubscribe(); }
+        if (existing) { await deleteDoc(hdoc('pushSubs', pushSubId(existing.endpoint))).catch(() => {}); markRemCircle(false); if (!remCircles().length) await existing.unsubscribe(); }
         toast('Reminders off on this phone'); touchReminderPlan();
       } else {
         const perm = await Notification.requestPermission();
@@ -16996,6 +17130,7 @@ async function setReminders(on) {
         const sub = existing || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(PUSH.publicKey) });
         const j = sub.toJSON();
         await setDoc(hdoc('pushSubs', pushSubId(sub.endpoint)), { endpoint: sub.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth }, ...who }, { merge: true });
+        markRemCircle(true);
         toast('Reminders on for this phone'); touchReminderPlan();
       }
     }
@@ -17130,7 +17265,7 @@ function openHospitalDose(edit, prefill) {
       const at = atFromInputs(dateIn.value, time.value);
       closeSheet();
       if (edit) {
-        try { await updateEntry(edit.id, { ...data, day: dateIn.value, at }); toast('Updated'); } catch (e) { console.error(e); toast('Could not save'); }
+        try { await updateEntry(edit.id, { ...data, ...changedMark(edit.id), day: dateIn.value, at }); toast('Updated'); } catch (e) { console.error(e); toast('Could not save'); }
         return;
       }
       const id = await addEntry({ ...data, at });

@@ -415,3 +415,17 @@ test('the profile cannot be deleted and a medicine id has a length', async () =>
   await assertFails(setDoc(doc(as(PAT), `households/${A}/medicines/${'m'.repeat(65)}`), { name: 'Creon' }));
   await assertSucceeds(setDoc(doc(as(PAT), `households/${A}/medicines/${'m'.repeat(64)}`), { name: 'Creon' }));
 });
+
+test('a mood is changed only by the person who logged it, or the patient', async () => {
+  const p = (id) => `households/${A}/entries/${id}`;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, p('mood1')), { type: 'mood', value: 4, day: '2026-09-29', addedBy: 'Sam', uid: PAT });
+    await setDoc(doc(db, p('mood2')), { type: 'mood', value: 5, day: '2026-09-29', addedBy: 'Alex', uid: ALEX, view: 'carer' });
+    await setDoc(doc(db, p('pain1')), { type: 'pain', value: 5, day: '2026-09-29', addedBy: 'Sam', uid: PAT });
+  });
+  await assertFails(updateDoc(doc(as(ALEX), p('mood1')), { value: 9 }));
+  await assertSucceeds(updateDoc(doc(as(PAT), p('mood1')), { value: 6 }));
+  await assertSucceeds(updateDoc(doc(as(ALEX), p('mood2')), { value: 7 }));
+  await assertSucceeds(updateDoc(doc(as(ALEX), p('pain1')), { value: 6, changedBy: 'Alex' }));
+});
