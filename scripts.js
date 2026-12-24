@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '611';
+const APP_VERSION = '612';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -611,6 +611,8 @@ function enhanceTextareas(root) {
   for (const el of root.querySelectorAll ? root.querySelectorAll('textarea') : []) {
     if (el.dataset.big || el.readOnly || el.closest('.bigedit')) continue;
     el.dataset.big = '1';
+    const named = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') ? '' : boxLabelOf(el);
+    if (named) el.setAttribute('aria-label', named);
     el.addEventListener('input', () => growBox(el));
     requestAnimationFrame(() => growBox(el));
     const open = h('button', { class: 'btn-link bigedit-open', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openBigEdit(el) }, icon('expand'), ' Open full screen');
@@ -646,6 +648,10 @@ function sentenceSpans(t) {
 }
 function shortSpans(t, a, b) {
   const out = [];
+  if (b - a > 170 && !/[A-Za-z0-9]/.test(t.slice(0, a))) {
+    const x = t.slice(a, a + 150), cut = [...x.matchAll(/[,;:](?=\s)|\s(?=(?:and|but|then|so|because)\s)/g)].map((m) => m.index + 1).filter((i) => i > 50).pop();
+    if (cut) { out.push([a, a + t.slice(a, a + cut).trimEnd().length]); a += cut; while (a < b && /\s/.test(t[a])) a++; }
+  }
   while (b - a > 240) {
     const x = t.slice(a, a + 220), soft = [...x.matchAll(/[,;:](?=\s)|\s(?=(?:and|but|then|so|because)\s)/g)].map((m) => m.index + 1).filter((i) => i > 80).pop();
     const cut = soft || x.lastIndexOf(' ') + 1 || 220;
@@ -979,14 +985,16 @@ function checkMail(input) {
   if (old) old.remove();
   if (!better) return;
   const i = better.lastIndexOf('@') + 1;
-  const note = h('div', { class: 'kindnote mailslip', role: 'status', 'data-better': better },
+  const note = h('div', { class: 'kindnote mailslip', 'data-better': better },
     h('p', { class: 'kindnote-title', text: 'Did you mean ' + better.slice(i) + '?' }),
     h('p', { class: 'mailslip-address' }, better.slice(0, i), h('b', { text: better.slice(i) })),
     h('div', { class: 'mailslip-choice' },
       h('button', { class: 'btn-link', type: 'button', onclick: () => { note.remove(); input.value = better; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); input.focus({ preventScroll: true }); } }, 'Yes, change it'),
       h('button', { class: 'btn-link', type: 'button', onclick: () => { input._mailLeft = typed; try { localStorage.setItem(MAIL_LEFT_KEY, JSON.stringify([...mailLeft(), mailMark(typed)].slice(-20))); } catch (e) {  } note.remove(); input.focus({ preventScroll: true }); } }, 'No, leave it')));
   holder.after(note);
+  speakNote('Did you mean ' + better.slice(i) + '?');
 }
+function speakNote(t) { const s = $('said'); s.textContent = ''; setTimeout(() => { s.textContent = t; }, 60); }
 const mailTimers = new WeakMap();
 for (const type of ['input', 'focusout']) document.addEventListener(type, (ev) => {
   const el = ev.target;
@@ -5216,6 +5224,10 @@ function lastNightPanel(tracker, w, from, weekShown) {
   return box;
 }
 
+function entryMenuName(e) {
+  const t = e.type === 'checkin' ? 'check-in' : (h('div', {}, ...entryTitle(e)).textContent || '').trim();
+  return 'Entry options, ' + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, '') : t) + ', ' + fmtTime(entryDate(e));
+}
 function renderEntry(e) {
   const d = entryDate(e);
   const lvl = entryLevel(e);
@@ -5224,7 +5236,7 @@ function renderEntry(e) {
     return h('li', { class: cls + ' has-card' },
       h('span', { class: 'entry-time', text: fmtTime(d) }),
       h('div', { class: 'entry-main' }, checkinCard(e, true)),
-      state.readOnly ? null : h('button', { class: 'entry-menu', type: 'button', 'aria-label': 'Entry options', onclick: () => entryOptions(e) }, '⋯'));
+      state.readOnly ? null : h('button', { class: 'entry-menu', type: 'button', 'aria-label': entryMenuName(e), onclick: () => entryOptions(e) }, '⋯'));
   }
   return h('li', { class: cls },
     h('span', { class: 'entry-time', text: fmtTime(d) }),
@@ -5232,7 +5244,7 @@ function renderEntry(e) {
       h('div', { class: 'entry-title' }, ...entryTitle(e)),
       h('div', { class: 'entry-sub', text: entrySub(e) })
     ),
-    state.readOnly ? null : h('button', { class: 'entry-menu', type: 'button', 'aria-label': 'Entry options', onclick: () => entryOptions(e) }, '⋯')
+    state.readOnly ? null : h('button', { class: 'entry-menu', type: 'button', 'aria-label': entryMenuName(e), onclick: () => entryOptions(e) }, '⋯')
   );
 }
 
@@ -9231,6 +9243,22 @@ const FOOD_ALIASES = {
   'chicken pie': [[/^pie, chicken, individual, baked/i]],
   'quiche': [[/^quiche, lorraine, homemade/i]],
   'macaroni cheese': [[/^macaroni cheese, homemade/i]],
+  '~worcester sauce': [[/^worcestershire sauce/i]],
+  '~worcestershire sauce': [[/^worcestershire sauce/i]],
+  '~double cream': [[/^cream, fresh, double/i]],
+  '~single cream': [[/^cream, fresh, single/i]],
+  '~whipping cream': [[/^cream, fresh, whipping/i]],
+  '~clotted cream': [[/^cream, fresh, clotted/i]],
+  '~full fat milk': [[/^milk, whole, pasteurised, average/i]],
+  '~soup': [[/^soup, vegetable, canned/i]],
+  '~vegetable soup': [[/^soup, vegetable, canned/i]],
+  '~lentil soup': [[/^soup, lentil, canned/i]],
+  '~tomato soup': [[/^soup, cream of tomato, canned/i]],
+  '~minestrone soup': [[/^soup, minestrone, canned/i]],
+  '~mushroom soup': [[/^soup, mushroom, cream of, canned/i]],
+  '~oxtail soup': [[/^soup, oxtail, canned/i]],
+  '~potato leek soup': [[/^soup, potato and leek/i]],
+  '~pea soup': [[/^soup, pea and ham/i]],
   'soya milk': [[/^milk, soya, .*unsweetened/i]],
   'soy milk': [[/^milk, soya, .*unsweetened/i]],
   'stew': [[/^beef stew, homemade|^stew, beef/i, /^casserole, beef/i]],
@@ -9369,7 +9397,7 @@ function buildFoodIndex(table) {
     if (hits.length) alias.set(phrase, hits);
   });
   ADDED_FOODS.forEach((f) => { (f.aliases || []).forEach((phrase) => alias.set(phrase, [f])); });
-  const keys = [...alias.keys(), ...byHead.keys()];
+  const keys = [...[...alias.keys()].filter((k) => k[0] !== '~'), ...byHead.keys()];
   return { foods: [...foods, ...ADDED_FOODS], byHead, alias, keys, find };
 }
 
@@ -9412,6 +9440,7 @@ function searchFoodTable(index, query, limit) {
   const out = new Map();
   const push = (f, score) => { const cur = out.get(f.c); if (!cur || score < cur.score) out.set(f.c, { f, score }); };
   index.alias.forEach((foods, k) => {
+    if (k[0] === '~') return;
     if (k === rawPhrase || k === rawS || k === phrase || k === phraseS) foods.forEach((f) => push(f, 0));
     else if (rawPhrase.includes(' ') && rawPhrase.length >= 5 && (k.startsWith(rawPhrase) || k.startsWith(rawS))) foods.forEach((f) => push(f, 1));
   });
@@ -9485,11 +9514,14 @@ function matchFoodText(index, text, plate) {
     const re = new RegExp('(^| )' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( |$)');
     if (re.test(clean)) { customHits.push({ row, key }); clean = clean.replace(re, ' , ').replace(/\s+/g, ' ').trim(); }
   });
+  if (plate) clean = clean.replace(/\b(?:leek and potato|potato and leek|leek potato) soup\b/g, 'potato leek soup');
   const raw = clean.split(/\s+(?:and|with|on|in|plus|or)\s+|,|;|\/|&|\+/).map((p) => p.trim()).filter(Boolean);
   const phrases = [];
   const seenRaw = new Set();
   const pre = [];
   for (const p of raw) {
+    const now = plate ? '~' + p.replace(/^(?:(?:a|an|some|small|large|big|half|homemade|tinned|canned|bowl|cup|mug|tin|glass|splash|dash|drizzle|spoon|spoonful|tablespoon|teaspoon|tbsp|tsp|of|the|\d+)s? )+/, '') : '';
+    if (now && index.alias.has(now)) { pre.push(now); continue; }
     if (index.alias.has(p) && (plate || !/^soya? milk$/.test(p))) { pre.push(p); continue; }
     const stripped = p.split(' ').filter((w, i, all) => (w === 'hot' && all[i + 1] === 'chocolate') || !FOOD_STOP.has(w) && !COOKING_WORDS.has(w) || ['peas', 'oats', 'beans', 'nuts', 'roast', 'whole'].includes(w)).join(' ').trim();
     if (stripped && !seenRaw.has(stripped)) { seenRaw.add(stripped); phrases.push(stripped); }
@@ -9499,7 +9531,7 @@ function matchFoodText(index, text, plate) {
   const unmatched = [];
   const take = (foods, phrase) => { foods.forEach((f) => { if (!seen.has(f.c)) { seen.add(f.c); matches.push({ phrase, food: f }); } }); };
   customHits.forEach(({ row, key }) => take([row], key));
-  pre.forEach((p) => take(index.alias.get(p), p));
+  pre.forEach((p) => take(index.alias.get(p), p.replace(/^~/, '')));
   for (let phrase of phrases) {
     const plant = plate && phrase.match(PLANT_MILK_RE);
     if (plant) { unmatched.push(plant[0]); phrase = phrase.replace(plant[0], ' ').replace(/\s+/g, ' ').trim(); if (!phrase) continue; }
@@ -9632,6 +9664,8 @@ const DISH_RE = /^(beef bourguignon|beef stroganoff|beef, (mince|stir-fried)|bir
 function portionGroupFor(food, plate) {
   const g = (food && food.g) || '', n = ((food && food.n) || '').toLowerCase();
   if (plate && /^(MR|JR|DR|AD)/.test(g) && DISH_RE.test(n)) return { label: 'A made dish, by the plateful', sizes: [200, 300, 400] };
+  if (plate && /^cream, (?!of tartar|crackers)/.test(n)) return { label: 'Cream', sizes: [15, 30, 60] };
+  if (plate && /^worcestershire/.test(n)) return { label: 'A dash of sauce', sizes: [5, 10, 20] };
   if (plate && /^AI/.test(g) && /^porridge|made up with/.test(n)) return { label: 'Porridge, made up', sizes: [110, 160, 210] };
   if (dryDrinkPowder(food)) return { label: 'Milk and milk-based drinks (nearest match, other drinks)', sizes: [15, 25, 40] };
   if (/^(AF|AG)/.test(g)) return { label: 'Bread and rolls', sizes: [36, 72, 108] };
@@ -9702,12 +9736,16 @@ function pieceInfo(phrase, food) {
   for (const t of texts) for (const k of PIECE_KEYS) if (t.includes(' ' + k.split(' ').map(singular).join(' ') + ' ')) { const [each, one, many] = PIECE_WEIGHTS[k]; return { key: k, each, one, many, tiny: each < 5 }; }
   return null;
 }
+const MEASURE_G = { handful: 30, spoonful: 45, tablespoon: 45, tablespoonful: 45, tbsp: 45, teaspoon: 10, teaspoonful: 10, tsp: 10, bite: 10, mouthful: 15, forkful: 20 };
+const MEASURE_RE = /(?:\b(\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|half an?|few|couple of|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+)?(?:(?:small|large|big|heaped)\s+)?\b(handful|spoonful|tablespoonful|tablespoon|tbsp|teaspoonful|teaspoon|tsp|bite|mouthful|forkful)s?\b/i;
 function defaultQty(phrase, food, text) {
   if (food && String(food.c || '').startsWith('custom:')) return packQty(food.n);
   const p = pieceInfo(phrase, food);
   if (!p) return null;
   const typed = String(text || '').split(/[,;+]|\band\b|\bwith\b/i).find((x) => typedGrams(x) && foodClean(x).split(' ').map(singular).join(' ').includes(singular(p.key)));
   if (typed) return { unit: 'g', n: typedGrams(typed), name: p.many };
+  const measured = String(text || '').split(/[,;+]|\band\b|\bwith\b/i).map((x) => ({ m: MEASURE_RE.exec(x), x })).find(({ m, x }) => m && x.toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).map(singular).join(' ').includes(p.key.split(' ').map(singular).join(' ')));
+  if (measured) return { unit: 'g', n: Math.max(5, Math.round((/few|couple/i.test(measured.m[1] || '') ? 3 : countOf(measured.m[1] || 'a') || 1) * MEASURE_G[measured.m[2].toLowerCase()])), name: p.many };
   if (p.tiny) return { unit: 'g', n: 30, name: p.many };
   return { unit: 'piece', n: countInText(text || '', p.key) || 1, each: p.each, name: p.one, many: p.many };
 }
@@ -10093,7 +10131,7 @@ function diaryRow(e, nutri, macroText) {
       nutri && !nutri.matches.length ? h('div', { class: 'unmatched', text: 'Not in the food table yet' })
         : nutri && nutri.unmatched.length ? h('div', { class: 'unmatched', text: 'Not recognised: ' + nutri.unmatched.join(', ') }) : null
     ),
-    state.readOnly ? null : h('button', { class: 'entry-menu', type: 'button', 'aria-label': 'Entry options', onclick: () => entryOptions(e) }, '⋯')
+    state.readOnly ? null : h('button', { class: 'entry-menu', type: 'button', 'aria-label': entryMenuName(e), onclick: () => entryOptions(e) }, '⋯')
   );
 }
 
@@ -12065,7 +12103,7 @@ async function openReportViewer(kind, printNow) {
   body.replaceChildren(h('div', { class: 'btnrow viewer-btns' }, print, save), zoomBar, frame,
     h('p', { class: 'hint', text: 'Exactly as it prints, ' + pagesWord + '. Pinch or double tap the pages to zoom in on the report alone.' }));
   frame.addEventListener('load', () => {
-    try { frame.contentDocument.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); closeSheet(); } }); } catch (e) {  }
+    try { frame.contentDocument.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); closeSheet(); } else if (ev.key === 'Tab') { ev.preventDefault(); (ev.shiftKey ? zoomFit : $('sheet').querySelector('.sheet-close') || print).focus(); } }); } catch (e) {  }
     try { viewerZoom(frame, { zoomOut, zoomIn, zoomFit, zoomNow }); } catch (e) { console.error(e); }
     if (printNow) setTimeout(doPrint, 400);
   }, { once: true });
@@ -12254,10 +12292,12 @@ function summaryRows(entries, from, to) {
   checkins.forEach((e) => { if (e.pain != null) painScores.push({ v: Number(e.pain), day: e.day }); if (e.worstPain != null) painScores.push({ v: Number(e.worstPain), day: e.day }); });
   entries.filter((e) => e.type === 'pain' && e.value != null).forEach((e) => painScores.push({ v: Number(e.value), day: e.day }));
   if (painScores.length) {
+    const painDays = [...new Set(painScores.map((s) => s.day))].map((d) => ({ day: d, v: dayPainFigure(entries, d) })).filter((s) => s.v != null);
+    const painMean = painDays.length ? painDays : painScores;
     const worst = maxBy(painScores, (s) => s.v);
     const highDays = new Set(painScores.filter((s) => s.v >= 4).map((s) => s.day)).size;
-    const mean = avg(painScores.map((s) => s.v));
-    const t = trend(painScores, true);
+    const mean = avg(painMean.map((s) => s.v));
+    const t = trend(painMean, true);
     if (worst.v >= 4) {
       let text = t && t.word === 'worse' ? `Pain has increased, from about ${one(t.a)}/10 in the first half of the period to ${one(t.b)}/10 in the second`
         : t && t.word === 'better' ? `Pain has eased, from about ${one(t.a)}/10 in the first half of the period to ${one(t.b)}/10 in the second`

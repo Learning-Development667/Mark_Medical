@@ -12,10 +12,18 @@ const relation = (r) => (['patient', 'carer'].includes(r) ? r : '');
 const hidden = (s) => (s ? String(s).slice(0, 2) + '***' : '');
 const sa = loadServiceAccount('FIREBASE_SERVICE_ACCOUNT');
 const fs = await connect(sa);
+const shown = (id) => (id ? String(id).slice(0, 5) + '***' : '');
+const asked = env('HOUSEHOLD_ID').replace(/\*+$/, '');
+if (asked && !(await fs.get('households/' + asked))) {
+  const same = asked.length < 5 ? [] : (await fs.list('households')).filter((h) => h.id.startsWith(asked));
+  if (same.length !== 1) { console.error(same.length ? 'More than one household starts like that' : 'No household starts like that'); process.exit(1); }
+  process.env.HOUSEHOLD_ID = same[0].id;
+  console.log('::add-mask::' + same[0].id);
+} else if (asked) process.env.HOUSEHOLD_ID = asked;
 
 async function household(hid) {
   const h = await fs.get('households/' + hid);
-  if (!h) { console.error('No household ' + hid); process.exit(1); }
+  if (!h) { console.error('No household ' + shown(hid)); process.exit(1); }
   return h;
 }
 async function addMember(hid, uid, name, role, rel, move) {
@@ -24,11 +32,11 @@ async function addMember(hid, uid, name, role, rel, move) {
   if (!['family', 'readonly', 'viewer'].includes(role)) { console.error('ROLE must be family, readonly or viewer'); process.exit(1); }
   const pointer = await fs.get('users/' + uid);
   const current = pointer && fieldString(pointer, 'household');
-  if (current && current !== hid && !move) { console.error(`This sign-in already belongs to household ${current}. Set MOVE=yes to move it.`); process.exit(1); }
-  if (current && current !== hid) { await fs.deleteMany([`${fs.root}/households/${current}/members/${uid}`]); console.log(`Removed from household ${current}`); }
+  if (current && current !== hid && !move) { console.error(`This sign-in already belongs to household ${shown(current)}. Set MOVE=yes to move it.`); process.exit(1); }
+  if (current && current !== hid) { await fs.deleteMany([`${fs.root}/households/${current}/members/${uid}`]); console.log(`Removed from household ${shown(current)}`); }
   await fs.set(`households/${hid}/members/${uid}`, { name: str(name), role: str(role), relation: str(rel), addedBy: str('workflow'), addedAt: ts() });
   await fs.merge('users/' + uid, { household: str(hid) });
-  console.log(`households/${hid}: member ${hidden(uid)} saved, ${role}${rel ? ', ' + rel : ''}`);
+  console.log(`households/${shown(hid)}: member ${hidden(uid)} saved, ${role}${rel ? ', ' + rel : ''}`);
 }
 
 if (action === 'create') {
@@ -36,7 +44,7 @@ if (action === 'create') {
   if (!name) { console.error('HOUSEHOLD_NAME is required'); process.exit(1); }
   const hid = newId();
   await fs.set('households/' + hid, { name: str(name), owner: str(uid), createdAt: ts() });
-  console.log(`Created household ${hid}`);
+  console.log(`Created household ${shown(hid)}`);
   await addMember(hid, uid, env('OWNER_NAME'), 'family', relation(env('OWNER_RELATION')), false);
 } else if (action === 'add-member') {
   const hid = env('HOUSEHOLD_ID');
@@ -46,7 +54,7 @@ if (action === 'create') {
   const hid = env('HOUSEHOLD_ID'), uid = env('USER_UID');
   await household(hid);
   await fs.deleteMany([`${fs.root}/households/${hid}/members/${uid}`, `${fs.root}/users/${uid}`]);
-  console.log(`Removed member ${hidden(uid)} from household ${hid}`);
+  console.log(`Removed member ${hidden(uid)} from household ${shown(hid)}`);
 } else if (action === 'new-key') {
   const hid = env('HOUSEHOLD_ID');
   await household(hid);
@@ -55,7 +63,7 @@ if (action === 'create') {
   if (old && fieldString(old, 'key')) await fs.deleteMany([`${fs.root}/healthKeys/${sha256Hex(fieldString(old, 'key'))}`]);
   await fs.set('healthKeys/' + sha256Hex(key), { household: str(hid), label: str('Made by the workflow'), createdAt: ts() });
   await fs.set(`households/${hid}/private/health`, { key: str(key), createdAt: ts() });
-  console.log(`New inbox key for household ${hid} (hash ${sha256Hex(key).slice(0, 8)}...). Read it in the app under More > Settings > Apple Health.`);
+  console.log(`New inbox key for household ${shown(hid)} (hash ${sha256Hex(key).slice(0, 8)}...). Read it in the app under More > Settings > Apple Health.`);
 } else if (action === 'beta-code') {
   const code = env('CODE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24), label = env('LABEL'), off = env('OFF') === 'yes';
   if (code.length < 4) { console.error('CODE must be at least four letters or digits'); process.exit(1); }
@@ -96,17 +104,17 @@ if (action === 'create') {
     const code = fieldString(h.fields, 'betaCode') || (all ? 'no Beta code' : '');
     if (all) {
       const who = (await fs.list(`households/${h.id}/members`)).length;
-      console.log(`--- ${h.id}  ${who} member${who === 1 ? '' : 's'}`);
-      if (h.id === keep) { console.log(`${h.id}: left alone (HOUSEHOLD_ID)`); continue; }
+      console.log(`--- ${shown(h.id)}  ${who} member${who === 1 ? '' : 's'}`);
+      if (h.id === keep) { console.log(`${shown(h.id)}: left alone (HOUSEHOLD_ID)`); continue; }
     }
-    if (!code) { console.log(`${h.id}: no Beta code, left alone`); continue; }
+    if (!code) { console.log(`${shown(h.id)}: no Beta code, left alone`); continue; }
     const meds = await fs.list(`households/${h.id}/medicines`);
     const copies = meds.filter((m) => SEED[m.id] && fieldString(m.fields, 'name') === SEED[m.id]);
-    if (!copies.length) { console.log(`${h.id}: none`); continue; }
+    if (!copies.length) { console.log(`${shown(h.id)}: none`); continue; }
     const dosed = new Set((await fs.list(`households/${h.id}/entries`)).filter((e) => fieldString(e.fields, 'type') === 'med').map((e) => fieldString(e.fields, 'medId')));
     const go = copies.filter((m) => !dosed.has(m.id));
     const kept = copies.filter((m) => dosed.has(m.id)).map((m) => m.id);
-    console.log(`${h.id}: ${go.length} starter medicines to ${apply ? 'delete' : 'remove'}${kept.length ? '; ' + kept.length + ' kept, doses logged' : ''}`);
+    console.log(`${shown(h.id)}: ${go.length} starter medicines to ${apply ? 'delete' : 'remove'}${kept.length ? '; ' + kept.length + ' kept, doses logged' : ''}`);
     if (apply && go.length) await fs.deleteMany(go.map((m) => `${fs.root}/households/${h.id}/medicines/${m.id}`));
     total += go.length;
   }
@@ -121,7 +129,7 @@ if (action === 'create') {
   const es = all.filter((e) => fieldString(e.fields, 'day') >= since || tsv(e.fields, 'createdAt').slice(0, 10) >= since);
   const byDay = {};
   for (const e of es) { const d = fieldString(e.fields, 'day'), t = fieldString(e.fields, 'type'); byDay[d] = byDay[d] || {}; byDay[d][t] = (byDay[d][t] || 0) + 1; }
-  console.log(`Circle ${hid}: ${all.length} entries in all; ${all.filter((e) => fieldString(e.fields, 'type') === 'food').length} food entries on any day.`);
+  console.log(`Circle ${shown(hid)}: ${all.length} entries in all; ${all.filter((e) => fieldString(e.fields, 'type') === 'food').length} food entries on any day.`);
   for (const d of Object.keys(byDay).sort()) console.log(`  ${d}: ${Object.entries(byDay[d]).map(([t, n]) => t + ' ' + n).join(', ')}`);
   console.log(`Saved meals: ${(await fs.list(`households/${hid}/meals`)).length}.`);
 } else if (action === 'dose-use-check' || action === 'dose-use') {
@@ -137,7 +145,7 @@ if (action === 'create') {
   await household(hid);
   const meds = (await fs.list(`households/${hid}/medicines`)).filter((x) => fieldString(x.fields, 'name').toLowerCase().includes(medWord.toLowerCase()));
   const medIds = new Set(meds.map((x) => x.id));
-  console.log(`Circle ${hid}: ${meds.length} matching medicine${meds.length === 1 ? '' : 's'}.`);
+  console.log(`Circle ${shown(hid)}: ${meds.length} matching medicine${meds.length === 1 ? '' : 's'}.`);
   const tsv = (f, k) => (f && f[k] && f[k].timestampValue) || '';
   const doses = (await fs.list(`households/${hid}/entries`)).filter((e) => fieldString(e.fields, 'type') === 'med'
     && (medIds.has(fieldString(e.fields, 'medId')) || fieldString(e.fields, 'medName').toLowerCase().includes(medWord.toLowerCase())));
@@ -165,7 +173,7 @@ if (action === 'create') {
   const c = h && h.consent && h.consent.mapValue ? h.consent.mapValue.fields : null;
   if (!c || fieldString(c, 'status') !== 'authority') { console.error('That circle has no legal authority recorded.'); process.exit(1); }
   await fs.merge('households/' + hid, { consent: { mapValue: { fields: { ...c, authorityChecked: { booleanValue: true }, authorityCheckedAt: ts() } } } });
-  console.log(`Authority marked as checked for household ${hid}`);
+  console.log(`Authority marked as checked for household ${shown(hid)}`);
 } else if (action === 'checkin-parts-check' || action === 'checkin-parts') {
   const apply = action === 'checkin-parts';
   const WELL = ['mood', 'moodNote', 'lookingForward', 'wb', 'journal', 'goodThing', 'noticed'];
@@ -318,7 +326,7 @@ if (action === 'create') {
     const via = [fieldString(h.fields, 'betaCode'), fieldString(h.fields, 'heardFrom')].filter(Boolean);
     const ms = await fs.list(`households/${h.id}/members`);
     const cs = h.fields && h.fields.consent && h.fields.consent.mapValue ? fieldString(h.fields.consent.mapValue.fields, 'status') : '';
-    console.log(`${h.id}  ${ms.length} member${ms.length === 1 ? '' : 's'}${via.length ? '  (Beta code ' + hidden(via[0]) + ')' : ''}  consent: ${cs || 'not yet asked'}`);
+    console.log(`${shown(h.id)}  ${ms.length} member${ms.length === 1 ? '' : 's'}${via.length ? '  (Beta code ' + hidden(via[0]) + ')' : ''}  consent: ${cs || 'not yet asked'}`);
     for (const m of ms) console.log(`   ${hidden(m.id)}  ${fieldString(m.fields, 'role')}${fieldString(m.fields, 'relation') ? ', ' + fieldString(m.fields, 'relation') : ''}`);
   }
   if (!hs.length) console.log('No households yet.');

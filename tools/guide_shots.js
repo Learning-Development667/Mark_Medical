@@ -178,7 +178,7 @@ const QUALITY = 0.8;
 
   begin('reports', 'Reports, and emailing them', 'Notes for the team, the Food diary, Mood and wellbeing, Pain, and the charts.', 'Each report is a page or two for one person on the team, made from what is already logged.');
   await tab('vitals');
-  await shot('The Reports tab: Notes for the team first, then Pain, the Food diary, Mood and wellbeing, Documents and Results. Trends, at the top, switches to your readings.', '#reports-show-trends');
+  await shot('The Reports tab: New report first, then Notes for the team, Pain, Exercise, the Food diary, Mood and wellbeing, Documents, Sent reports and Results. Trends, at the top, switches to your readings.', '#reports-show-trends');
   await page.click('#reports-show-trends'); await settle(900);
   for (let i = 1; i <= 3; i++) { await page.clock.setFixedTime(new Date(Date.parse(CLOCK) + i * 4000)); await settle(250); }
   await shot('Trends: every chart as a small card, this week against the week before. The bar at the top jumps to Body, How you feel, Sleep or Food.', '#trends-overview .ov-card');
@@ -320,8 +320,8 @@ const QUALITY = 0.8;
   await shot('Water and 200 ml are already chosen. Drinks you typed before come first, and come up as you type, with last time\'s amount. Then Save.', '#sheet-body .btn-primary');
   await closeSheet();
 
-  begin('mood', 'How you feel', 'Mood is asked in the check-ins; the Mood tile logs it at any other time.', 'Mood is 0 to 10, with your own words if you want them. The team sees the chart; the words stay yours unless you share them.');
-  await shot('Mood is asked morning and evening in the check-ins, 0 to 10. For any other time, tap Mood.', '.qa[data-add="mood"]');
+  begin('mood', 'How you feel', 'Mood is asked in the check-ins; the Mood tile logs it at any other time.', 'Mood is 1 to 10, with your own words if you want them. The team sees the chart; the words stay yours unless you share them.');
+  await shot('Mood is asked morning and evening in the check-ins, 1 to 10. For any other time, tap Mood.', '.qa[data-add="mood"]');
   await page.click('.qa[data-add="mood"]'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await slider('#sheet-body input[type="range"]', 7);
   await shot('Slide to the number, and add a word or two about what is behind it if you want. Then Save.', '#sheet-body .btn-primary');

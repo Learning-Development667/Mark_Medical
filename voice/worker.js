@@ -14,6 +14,10 @@ const kept = async (mode, key, value) => {
   const db = await store; if (!db) return null;
   return new Promise((ok) => { const t = setTimeout(() => ok(null), 4000), end = (v) => { clearTimeout(t); ok(v); }; try { const o = db.transaction('parts', mode).objectStore('parts'), q = value ? o.put(value, key) : o.get(key); q.onsuccess = () => end(q.result || null); q.onerror = () => end(null); } catch (e) { end(null); } });
 };
+const forget = async () => {
+  const db = await store; if (!db) return;
+  await new Promise((ok) => { const t = setTimeout(ok, 4000), end = () => { clearTimeout(t); ok(); }; try { const o = db.transaction('parts', 'readwrite'); o.objectStore('parts').clear(); o.oncomplete = end; o.onerror = end; o.onabort = end; } catch (e) { end(); } });
+};
 async function part(url, onBytes) {
   for (let go = 1; ; go++) {
     const stop = new AbortController(); let timer; const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 20000); };
@@ -33,7 +37,7 @@ function voice() {
     const tell = (o) => self.postMessage({ job: 'all', ...o });
     const man = await (await fetch('files.json')).json(), web = from === './', all = new Uint8Array(man.bytes);
     const want = web ? [man.engine, ...man.parts] : man.parts, total = want.reduce((t, x) => t + x[1], 0);
-    let at = 0, done = 0, engine = null;
+    let at = 0, done = 0, engine = null, reused = false;
     for (const [name, size] of want) {
       const key = man.v + ':' + name; let got = await kept('readonly', key);
       if (!got || got.length !== size) {
@@ -41,14 +45,15 @@ function voice() {
         got = await part(from + name, (n) => tell({ type: 'progress', got: done + n, total }));
         if (got.length !== size) throw new Error('The voice did not arrive whole. Try again.');
         await kept('readwrite', key, got);
-      }
+      } else reused = true;
       if (name === man.engine[0]) engine = got; else { all.set(got, at); at += got.length; }
       done += size; tell({ type: 'progress', got: done, total });
     }
     if (at !== man.bytes) throw new Error('The voice did not arrive whole. Try again.');
     if (engine) ort.env.wasm.wasmBinary = engine.buffer;
     tell({ type: 'opening' });
-    current = await ort.InferenceSession.create(all, { executionProviders: ['wasm'] });
+    try { current = await ort.InferenceSession.create(all, { executionProviders: ['wasm'] }); }
+    catch (e) { if (!reused) throw e; await forget(); throw new Error('need'); }
     tell({ type: 'ready' });
   })().catch((e) => { loading = null; throw e; });
   return loading;

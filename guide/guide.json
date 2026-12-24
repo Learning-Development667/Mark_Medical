@@ -147,11 +147,11 @@
    "key": "mood",
    "title": "How you feel",
    "sub": "Mood is asked in the check-ins; the Mood tile logs it at any other time.",
-   "intro": "Mood is 0 to 10, with your own words if you want them. The team sees the chart; the words stay yours unless you share them.",
+   "intro": "Mood is 1 to 10, with your own words if you want them. The team sees the chart; the words stay yours unless you share them.",
    "steps": [
     {
      "file": "mood-1.webp",
-     "caption": "Mood is asked morning and evening in the check-ins, 0 to 10. For any other time, tap Mood.",
+     "caption": "Mood is asked morning and evening in the check-ins, 1 to 10. For any other time, tap Mood.",
      "tap": {
       "x": 0.813,
       "y": 0.434
@@ -603,7 +603,7 @@
    "steps": [
     {
      "file": "reports-1.webp",
-     "caption": "The Reports tab: Notes for the team first, then Pain, the Food diary, Mood and wellbeing, Documents and Results. Trends, at the top, switches to your readings.",
+     "caption": "The Reports tab: New report first, then Notes for the team, Pain, Exercise, the Food diary, Mood and wellbeing, Documents, Sent reports and Results. Trends, at the top, switches to your readings.",
      "tap": {
       "x": 0.737,
       "y": 0.104
