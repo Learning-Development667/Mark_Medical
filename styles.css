@@ -2867,3 +2867,4 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 #settings-rem-phones { margin-top: var(--s-4); }
 .counted .btn { margin-top: var(--s-2); }
 .wiz-q + .hint + .field { margin-top: var(--s-4); }
+#signup-carer-hint { margin-bottom: var(--s-4); }

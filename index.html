@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=615">
+  <link rel="stylesheet" href="styles.css?v=616">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -150,21 +150,19 @@
       <p id="signup-intro" class="muted">Your own Daybook, for you and the people you invite.</p>
       <form id="signup-form" autocomplete="on">
         <div id="signup-who" class="signup-who" role="group" aria-labelledby="signup-who-q">
-          <h2 class="fieldlabel signup-who-q" id="signup-who-q">Are you the patient or a carer?</h2>
-          <button class="preset signup-who-btn" type="button" data-who="patient" aria-pressed="false"><b>I'm the patient</b><span>Set up your own Daybook and invite the people you choose.</span></button>
-          <button class="preset signup-who-btn" type="button" data-who="carer" aria-pressed="false"><b>I'm a carer</b><span>Join the person you look after, with the code they sent you.</span></button>
+          <h2 class="fieldlabel signup-who-q" id="signup-who-q">How are you starting?</h2>
+          <button class="preset signup-who-btn" type="button" data-who="patient" aria-pressed="false"><b>I'm the patient</b><span>Start my own Daybook.</span></button>
+          <button class="preset signup-who-btn" type="button" data-who="carer" aria-pressed="false"><b>Someone sent me an invite</b><span>For carers and family, or if a carer has set yours up.</span></button>
+          <button class="preset signup-who-btn" type="button" data-who="setup" aria-pressed="false"><b>I'm setting it up for someone else</b><span>For someone who cannot do it themselves.</span></button>
         </div>
         <div id="signup-rest" hidden>
-        <button id="signup-patient-invite" class="btn btn-link btn-block" type="button" hidden>Did someone send you an invite?</button>
         <label class="field" id="signup-code-field">
-          <span id="signup-code-label">The code your patient sent you</span>
-          <input id="signup-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600">
+          <span>Your invite link</span>
+          <input id="signup-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600" placeholder="Paste it here">
         </label>
-        <p class="hint" id="signup-patient-hint" hidden>A carer may have set up your Daybook already. With their code you join it, instead of making a new one.</p>
-        <p class="hint" id="signup-carer-hint" hidden>No code yet? Ask them to invite you from Daybook: More, Your care circle, Invite someone.</p>
-        <button id="signup-setup" class="btn btn-link btn-block" type="button" hidden>Setting it up for someone who cannot do it themselves?</button>
+        <p class="hint" id="signup-carer-hint" hidden>Copy the message they sent you and paste all of it here. No invite yet? Ask them to send one from their Daybook: More, Your care circle, Invite someone.</p>
         <label class="field">
-          <span>Your first name</span>
+          <span>Your own first name</span>
           <input id="signup-name" type="text" autocomplete="given-name" maxlength="40" required>
         </label>
         <p class="fieldlabel" id="signup-relation-label">Who is Daybook for?</p>
@@ -209,7 +207,7 @@
       <p class="muted" id="nohousehold-who">This sign-in is not in a care circle yet.</p>
       <form id="nohousehold-form">
         <label class="field">
-          <span>Your first name</span>
+          <span>Your own first name</span>
           <input id="nohousehold-name" type="text" autocomplete="given-name" maxlength="40" required>
         </label>
         <p class="fieldlabel">Who is Daybook for?</p>
@@ -231,7 +229,7 @@
           <input id="nohousehold-heard" type="text" autocomplete="off" maxlength="80">
         </label>
         <label class="field">
-          <span>Invite code (only if someone in a circle sent you one)</span>
+          <span>Invite link (only if someone sent you one)</span>
           <input id="nohousehold-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600">
         </label>
         <p id="nohousehold-error" class="error" role="alert" hidden></p>
@@ -1553,6 +1551,6 @@
   </div>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=615"></script>
+  <script type="module" src="scripts.js?v=616"></script>
 </body>
 </html>

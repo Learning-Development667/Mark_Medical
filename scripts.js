@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '615';
+const APP_VERSION = '616';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -1458,14 +1458,13 @@ const COMMON_PASSWORDS = ['password', 'passw0rd', 'qwerty', 'letmein', 'welcome'
 function passwordProblem(pw, email) {
   const p = String(pw || ''), low = p.toLowerCase(), user = String(email || '').toLowerCase().split('@')[0];
   if (p.length < 10) return 'Choose a password of at least 10 characters. Three random words work well.';
-  if (/^(.)\1+$/.test(p) || /^(0123456789|1234567890|9876543210)+/.test(p)) return 'That password is too easy to guess. Three random words work well.';
-  if (user.length >= 4 && low.includes(user)) return 'Choose a password that is not your email. Three random words work well.';
+  if (/^(.)\1+$/.test(p) || /^(0123456789|1234567890|9876543210)+/.test(p)) return 'This password is easy to guess, because it is a run of numbers or one character repeated. Try three random words instead.';
+  if (user.length >= 4 && low.includes(user)) return 'This password is easy to guess, because it has the start of your email in it. Try three random words instead.';
   const bare = low.replace(/[^a-z]/g, '');
-  if (COMMON_PASSWORDS.some((w) => bare === w || (bare.length <= w.length + 2 && bare.startsWith(w)))) return 'That password is one people try first. Three random words work well.';
+  if (COMMON_PASSWORDS.some((w) => bare === w || (bare.length <= w.length + 2 && bare.startsWith(w)))) return 'This password is easy to guess, because it is a very common word with little added. Numbers and symbols do not hide it. Try three random words instead.';
   return '';
 }
 let signupWho = '';
-let signupPatientCode = false;
 function drawSignupWho() {
   const invite = !!state.pendingInvite;
   const who = invite ? 'invite' : signupWho;
@@ -1473,20 +1472,15 @@ function drawSignupWho() {
   $('signup-who').querySelectorAll('[data-who]').forEach((b) => { const on = b.dataset.who === signupWho; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   $('signup-rest').hidden = !who;
   const carerJoin = who === 'carer', setup = who === 'setup';
-  const patientCode = who === 'patient' && signupPatientCode;
-  $('signup-code-field').hidden = !(carerJoin || invite || patientCode);
-  $('signup-code-label').textContent = invite ? 'Invite code' : patientCode ? 'Your invite code' : 'The code your patient sent you';
-  $('signup-patient-invite').hidden = who !== 'patient' || signupPatientCode;
-  $('signup-patient-hint').hidden = !patientCode;
+  $('signup-code-field').hidden = !(carerJoin || invite);
   $('signup-relation-label').hidden = true; $('signup-relation').hidden = true;
   $('signup-for-field').hidden = !setup;
   if (who === 'patient' || setup) signupRelation.set(setup ? 'carer' : 'patient');
-  signupRelation.showBoxes((who === 'patient' && !(patientCode && $('signup-code').value.trim())) || setup);
-  $('signup-setup').hidden = who !== 'carer';
+  signupRelation.showBoxes(who === 'patient' || setup);
   $('signup-carer-hint').hidden = who !== 'carer';
   $('signup-heard-field').hidden = true;
   $('signup-intro').hidden = !who;
-  $('signup-intro').textContent = invite ? 'Create a sign-in to join the care circle you were invited to.' : who === 'carer' ? 'Join the care circle of the person you look after.' : setup ? 'Set up a care circle for someone who cannot do it themselves.' : who === 'patient' ? 'Your own Daybook, for you and the people you choose: your care circle.' : 'Your companion between appointments.';
+  $('signup-intro').textContent = invite ? 'Create a sign-in to join the care circle you were invited to.' : who === 'carer' ? 'Join the Daybook you were invited to.' : setup ? 'Set up a care circle for someone who cannot do it themselves.' : who === 'patient' ? 'Your own Daybook, for you and the people you choose: your care circle.' : 'Your companion between appointments.';
 }
 function showSignup() {
   $('signin').hidden = true; $('nohousehold').hidden = true;
@@ -1500,9 +1494,6 @@ function showSignup() {
   if (first) first.focus();
 }
 $('signup-who').querySelectorAll('[data-who]').forEach((b) => b.addEventListener('click', () => { signupWho = b.dataset.who; drawSignupWho(); $(signupWho === 'carer' ? 'signup-code' : 'signup-name').focus(); }));
-$('signup-setup').addEventListener('click', () => { signupWho = 'setup'; drawSignupWho(); $('signup-name').focus(); });
-$('signup-patient-invite').addEventListener('click', () => { signupPatientCode = true; drawSignupWho(); $('signup-code').focus(); });
-$('signup-code').addEventListener('input', () => { if (signupWho === 'patient') drawSignupWho(); });
 $('signup-code').addEventListener('change', () => { if (state.pendingInvite && !$('signup-code').value.trim()) { state.pendingInvite = null; dropLink('invite'); drawSignupWho(); } });
 const betaPayload = (beta, heard) => (APP_STAGE ? { betaCode: $(beta).value.trim(), heardFrom: $(heard).value.trim() } : {});
 $('signup-button').addEventListener('click', showSignup);
@@ -1524,9 +1515,9 @@ $('signup-form').addEventListener('submit', async (ev) => {
   const btn = $('signup-submit'), err = $('signup-error');
   err.hidden = true; btn.disabled = true; btn.textContent = 'Creating';
   const name = $('signup-name').value.trim(), code = inviteCodeFrom($('signup-code').value);
-  const joining = !!state.pendingInvite || signupWho === 'carer' || (signupWho === 'patient' && signupPatientCode && !!code);
-  if (!state.pendingInvite && !signupWho) { missing($('signup-who'), 'Are you the patient or a carer?'); btn.disabled = false; btn.textContent = 'Create my account'; return; }
-  if (joining && !code) { missing($('signup-code'), 'Type the code the patient sent you'); btn.disabled = false; btn.textContent = 'Create my account'; return; }
+  const joining = !!state.pendingInvite || signupWho === 'carer';
+  if (!state.pendingInvite && !signupWho) { missing($('signup-who'), 'Choose how you are starting'); btn.disabled = false; btn.textContent = 'Create my account'; return; }
+  if (joining && !code) { missing($('signup-code'), 'Paste the link they sent you'); btn.disabled = false; btn.textContent = 'Create my account'; return; }
   if (!joining && circleSetupError(null, signupRelation)) { btn.disabled = false; btn.textContent = 'Create my account'; return; }
   const pwProblem = passwordProblem($('signup-password').value, $('signup-email').value);
   if (pwProblem) { missing($('signup-password'), pwProblem, CHECK); btn.disabled = false; btn.textContent = 'Create my account'; return; }
@@ -1574,7 +1565,7 @@ function showNoHousehold(user, message) {
   if (state.household && state.user && user && state.user.uid === user.uid) return;
   $('app').hidden = true; $('signin').hidden = true; $('signup').hidden = true;
   $('nohousehold').hidden = false;
-  $('nohousehold-who').textContent = (user && user.email ? user.email + ' is signed in, but' : 'This sign-in is') + ' not in a care circle yet. Set up your own, or paste the invite code someone sent you.';
+  $('nohousehold-who').textContent = (user && user.email ? user.email + ' is signed in, but' : 'This sign-in is') + ' not in a care circle yet. Set up your own, or paste the invite link someone sent you.';
   if (!$('nohousehold-name').value) $('nohousehold-name').value = (user && user.displayName) || $('signup-name').value || '';
   if (signupWho) {
     nohouseholdRelation.set(signupWho === 'patient' ? 'patient' : 'carer');
@@ -1866,7 +1857,7 @@ async function enterApp(user) {
       dropLink('invite');
     }
     showNoHousehold(user);
-    { const gone = leftWords(); if (gone) $('nohousehold-who').textContent = gone + ' You can set up your own, or paste an invite code someone sent you. Signed in as ' + (user.email || 'this account') + '.'; }
+    { const gone = leftWords(); if (gone) $('nohousehold-who').textContent = gone + ' You can set up your own, or paste an invite link someone sent you. Signed in as ' + (user.email || 'this account') + '.'; }
     return;
   }
   if (user && account && account.error) {
@@ -5697,6 +5688,7 @@ const WHATS_NEW = [
     { tag: 'improved', text: 'The report for the GP now has weight, energy, naps and the things you track. The cancer report shows the highest temperature, and why a session was not given. A chart line now stops where nothing was logged.' },
     { tag: 'improved', text: 'Your own words are printed exactly as you typed them. If Tap to speak hears a medicine wrong, Daybook asks if you meant the right name, and you choose.' },
     { tag: 'new', text: 'Food says what it is counted as before you save, with a way to say that is not right. A big pack asks how much of it was eaten.' },
+    { tag: 'improved', text: 'Creating an account is clearer: say how you are starting, and only people with an invite are asked for it. A password that is easy to guess now says why.' },
     { tag: 'improved', text: 'Many small messages are plainer, and stay on the screen for as long as you need them.' }
   ] },
   { id: '2026-12-23', items: [
@@ -17492,7 +17484,7 @@ function openAddCircle() {
   openSheet('Add a care circle', h('div', null, h('p', { class: 'hint', text: 'How are you joining?' }),
     opt('Set one up for someone I look after', 'You start it. They agree to Daybook keeping their health information, or you show your legal authority.', openSetUpCircle),
     opt('Ask to join someone\'s circle', 'Daybook makes a link for you to send them. They open it and say yes or no.', askToJoin),
-    opt('I have an invite', 'Paste the link or code they sent you.', openHaveInvite)));
+    opt('I have an invite', 'Paste the link they sent you.', openHaveInvite)));
 }
 function openSetUpCircle() {
   const forIn = h('input', { class: 'input', type: 'text', id: 'circle-for', maxlength: '40', autocomplete: 'off' });
@@ -17536,11 +17528,11 @@ function openHaveInvite() {
   const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Join this care circle');
   go.addEventListener('click', () => withBusy(go, 'Joining', async () => {
     const code = inviteCodeFrom(box.value);
-    if (!code) { missing(box, 'Paste the link or code'); return; }
+    if (!code) { missing(box, 'Paste the link they sent you'); return; }
     try { await joinCircle(code, state.name); closeSheet({ force: true }); toast('Joined. Switching to it now.'); setTimeout(() => location.reload(), 700); }
     catch (e) { toast(e.message || 'Could not join'); }
   }));
-  openSheet('I have an invite', h('div', null, field('The invite link or code', box), go));
+  openSheet('I have an invite', h('div', null, field('Your invite link', box), go));
 }
 async function answerAsk(code) {
   let info = null;
