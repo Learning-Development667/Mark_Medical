@@ -1192,7 +1192,7 @@ const relationOf = (r) => (['patient', 'carer'].includes(r) ? r : '');
 const INVITE_DAYS = 7;
 const BETA_TRIES_A_DAY = 8;
 const HOUSEHOLDS_A_DAY = 2000;
-const HOUSEHOLDS_IP_A_DAY = 20;
+const HOUSEHOLDS_IP_A_DAY = 100;
 const HOUSEHOLDS_WARN = 500;
 function randomCode() { const b = new Uint8Array(18); crypto.getRandomValues(b); return b64url(b); }
 async function memberOf(fs, uid) {
@@ -1487,7 +1487,7 @@ async function circleContacts(fs, hid) {
 const SEND_FROM = 'reporting@mymedicaldaybook.co.uk';
 const SEND_A_DAY = 20;
 const SEND_FIRST_DAY = 3;
-const SEND_ALL_A_DAY = 80;
+const SEND_ALL_A_DAY = 10000;
 const SEND_PDF_CHARS = 8000000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 async function handleSendReport(request, env) {
@@ -1730,7 +1730,7 @@ async function handleAccountDelete(request, env) {
 }
 
 const VERIFY_A_DAY = 5;
-const VERIFY_ALL_A_DAY = 150;
+const VERIFY_ALL_A_DAY = 10000;
 const EMAIL_LOGO_JPG = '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';
 async function handleVerifyEmail(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
@@ -1799,8 +1799,8 @@ async function handleVerifyEmail(request, env) {
   return json({ ok: true, to: who.email });
 }
 const RESET_A_DAY = 3;
-const RESET_IP_A_DAY = 30;
-const RESET_ALL_A_DAY = 40;
+const RESET_IP_A_DAY = 300;
+const RESET_ALL_A_DAY = 10000;
 const RESET_NEVER = ['support@mymedicaldaybook.co.uk', 'info@mark1apps.co.uk', 'reporting@mymedicaldaybook.co.uk'];
 const RESET_WORDS = 'Someone asked to reset the password for your Daybook sign-in. To choose a new password, open the link below. It works once, for an hour.';
 const RESET_IGNORE = 'If you did not ask for this, ignore this email: your password stays as it is and nobody can use this link but you.';
@@ -1809,7 +1809,7 @@ function netOf(ip) {
   const [head, tail] = ip.split('::');
   const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
   const all = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
-  return all.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':');
+  return all.slice(0, 3).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':');
 }
 async function countToday(request, fs, name, limit, day) {
   try {
@@ -2455,7 +2455,6 @@ async function aiUsage(env) {
   return { month, households: households.length, active: rows.length, calls, tokensIn: tin, tokensOut: tout, pence: Math.round((tin * AI_PENCE_PER_MTOK_IN + tout * AI_PENCE_PER_MTOK_OUT) / 1e6), limitPerHousehold: EXPLAIN_LIMIT_MONTH, rows };
 }
 const USAGE_PATH = 'bridge/usage';
-const USAGE_AT = 3 * 60 + 30;
 const USAGE_HISTORY_DAYS = 90;
 const USAGE_WEEK = 7;
 const USAGE_MAX_ROWS = 2000;
@@ -2654,7 +2653,6 @@ async function aiBasis(fs, hid, uid) {
   if (c && f(c, 'status') === 'authority' && f(c, 'by') === uid) return 'authority';
   return me.fields.aiDecides && me.fields.aiDecides.mapValue ? 'delegated' : '';
 }
-async function aiAgreesForCircle(fs, hid, uid) { return !!(await aiBasis(fs, hid, uid)); }
 function memberMayUseAi(memFields) {
   if (f(memFields, 'relation') === 'patient' || (memFields.aiDecides && memFields.aiDecides.mapValue)) return true;
   return f(memFields, 'ai') !== false;

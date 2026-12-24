@@ -1,7 +1,6 @@
 (function (root) {
   const MP = { A: 'eɪ', I: 'aɪ', W: 'aʊ', Y: 'ɔɪ', Q: 'əʊ', O: 'əʊ', 'ʤ': 'dʒ', 'ʧ': 'tʃ', 'ᵊ': 'ə', 'ᵻ': 'ɪ' };
   const WEAK = { you: 'juː', your: 'jɔː', if: 'ɪf', that: 'ðˈæt', which: 'wˌɪtʃ', a: 'ɐ', the: 'ðə', and: 'ænd', of: 'ɒv', or: 'ɔː', for: 'fə', to: 'tə', in: 'ɪn', is: 'ɪz', was: 'wɒz', at: 'æt', by: 'baɪ', my: 'maɪ', i: 'aɪ', so: 'səʊ', it: 'ɪt', where: 'wˌeə', are: 'ɑː' };
-  const OWN = {};
   const LET = Object.fromEntries('ˈeɪ bˈiː sˈiː dˈiː ˈiː ˈɛf dʒˈiː ˈeɪtʃ ˈaɪ dʒˈeɪ kˈeɪ ˈɛl ˈɛm ˈɛn ˈəʊ pˈiː kjˈuː ˈɑː ˈɛs tˈiː jˈuː vˈiː dˈʌbəljuː ˈɛks wˈaɪ zˈɛd'.split(' ').map((v, i) => [String.fromCharCode(97 + i), v]));
   const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = 'x x twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
   const num = (n) => n < 20 ? ONES[n] : n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '') : n < 1000 ? ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' and ' + num(n % 100) : '') : n < 1e6 ? num(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? (n % 1000 < 100 ? ' and ' : ' ') + num(n % 1000) : '') : String(n).split('').map((d) => ONES[d]).join(' ');

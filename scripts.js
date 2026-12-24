@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '618';
+const APP_VERSION = '619';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -925,15 +925,38 @@ function ownDraft(key, r) {
   return uid ? uid === myUid() : !(r && r.by) || r.by === state.name;
 }
 function draftKeys(slot, day) {
-  const all = (state.profile && state.profile.checkinDrafts) || {};
+  const all = allDrafts();
   return [...new Set([progDraftKey(slot, day), slot + ':' + day])].filter((k) => all[k] && ownDraft(k, all[k]));
+}
+function allDrafts() { return { ...((state.profile && state.profile.checkinDrafts) || {}), ...(state.drafts || {}) }; }
+function watchDrafts() {
+  if (state.readOnly || state.viewer) return;
+  state.unsub.drafts = onSnapshot(hcol('drafts'), (snap) => {
+    state.drafts = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+    if (state.recentLoaded) renderToday();
+  }, (e) => console.error(e));
+}
+let draftsMoving = false;
+async function moveSharedDrafts() {
+  const old = state.profile && state.profile.checkinDrafts;
+  if (draftsMoving || state.demo || state.demoLive || state.readOnly || state.viewer || !old || !Object.keys(old).length || !state.drafts) return;
+  draftsMoving = true;
+  try {
+    for (const [k, d] of Object.entries(old)) {
+      if (/\//.test(k)) continue;
+      const there = state.drafts[k];
+      if (d && d.answers && (!there || (Number(there.at) || 0) < (Number(d.at) || 0))) await setDoc(hdoc('drafts', k), d);
+    }
+    await setDoc(hdoc('profile', 'main'), { checkinDrafts: deleteField() }, { merge: true });
+  } catch (e) { console.error(e); }
+  draftsMoving = false;
 }
 const PROG_DAYS = 90;
 function readProgress(slot, day) {
   const cut = Date.now() - PROG_DAYS * 86400000;
   let local = null; try { local = JSON.parse(progStore().getItem(progKey(slot, day)) || 'null'); } catch (e) { local = null; }
   let remote = null;
-  const r = draftKeys(slot, day).map((k) => state.profile.checkinDrafts[k]).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0];
+  const r = draftKeys(slot, day).map((k) => allDrafts()[k]).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0];
   if (r && r.answers) { try { remote = { answers: JSON.parse(r.answers), step: Number(r.step) || 0, at: Number(r.at) || 0, by: r.by || '' }; } catch (e) { remote = null; } }
   return [local, remote].filter((x) => x && x.answers && typeof x.answers === 'object' && x.at > cut).sort((a, b) => b.at - a.at)[0] || null;
 }
@@ -944,16 +967,19 @@ function writeProgress(slot, day, answers, step) {
   clearTimeout(progTimer);
   progTimer = setTimeout(() => {
     progWritten = true;
-    setDoc(hdoc('profile', 'main'), { checkinDrafts: { [progDraftKey(slot, day)]: { answers: JSON.stringify(answers), step, at: rec.at, by: rec.by } } }, { merge: true }).catch((e) => console.error(e));
+    setDoc(hdoc('drafts', progDraftKey(slot, day)), { answers: JSON.stringify(answers), step, at: rec.at, by: rec.by }).catch((e) => console.error(e));
   }, 1500);
 }
 function clearProgress(slot, day) {
   try { progStore().removeItem(progKey(slot, day)); } catch (e) {  }
   clearTimeout(progTimer);
   const had = draftKeys(slot, day);
-  if (had.length) { const d = { ...state.profile.checkinDrafts }; had.forEach((k) => delete d[k]); state.profile = { ...state.profile, checkinDrafts: d }; }
+  const old = (state.profile && state.profile.checkinDrafts) || {}, inOld = had.filter((k) => old[k]);
+  if (inOld.length) { const d = { ...old }; inOld.forEach((k) => delete d[k]); state.profile = { ...state.profile, checkinDrafts: d }; }
+  if (state.drafts) { const d = { ...state.drafts }; had.forEach((k) => delete d[k]); state.drafts = d; }
   if (state.demo || state.readOnly || state.viewer || !state.household) return;
-  if (had.length || progWritten) { progWritten = false; setDoc(hdoc('profile', 'main'), { checkinDrafts: Object.fromEntries([...new Set([progDraftKey(slot, day), ...had])].map((k) => [k, deleteField()])) }, { merge: true }).catch((e) => console.error(e)); }
+  if (had.length || progWritten) { progWritten = false; [...new Set([progDraftKey(slot, day), ...had])].forEach((k) => deleteDoc(hdoc('drafts', k)).catch((e) => console.error(e))); }
+  if (inOld.length) setDoc(hdoc('profile', 'main'), { checkinDrafts: Object.fromEntries(inOld.map((k) => [k, deleteField()])) }, { merge: true }).catch((e) => console.error(e));
 }
 function keptCheckins() {
   const cut = Date.now() - PROG_DAYS * 86400000, out = {};
@@ -966,7 +992,7 @@ function keptCheckins() {
       if (p && p.at > cut) out[k.slice(progHome().length)] = { at: p.at, by: p.by || '', local: true };
     }
   } catch (e) {  }
-  const remote = (state.profile && state.profile.checkinDrafts) || {};
+  const remote = allDrafts();
   for (const full of Object.keys(remote)) { if (!ownDraft(full, remote[full])) continue; const k = full.split(':').slice(0, 2).join(':'), rec = remote[full]; const at = Number(rec && rec.at) || 0; if (at > cut && at > ((out[k] && out[k].at) || 0)) out[k] = { at, by: (rec && rec.by) || '', local: false }; }
   return Object.keys(out).map((k) => { const [slot, day] = k.split(':'); return { slot, day, at: out[k].at, by: out[k].by, local: out[k].local }; }).sort((a, b) => b.at - a.at);
 }
@@ -1401,8 +1427,7 @@ function countryChoice() {
 const relationChips = (holder, prefix) => {
   let value = 'patient';
   const where = countryChoice();
-  const forField = $(prefix + '-for-field'), agreeField = $(prefix + '-agree-field');
-  if (agreeField) agreeField.remove();
+  const forField = $(prefix + '-for-field');
   const mine = patientConsent(), theirs = carerConsent();
   const forIn = $(prefix + '-for');
   if (forIn) forIn.addEventListener('input', () => theirs.setName(forIn.value));
@@ -2242,6 +2267,8 @@ async function startData() {
 function stopData() {
   for (const k of Object.keys(state.unsub)) { try { state.unsub[k](); } catch (e) {  } }
   state.unsub = {};
+  state.drafts = null;
+  clearTimeout(partsTimer);
   state.recentFrom = null;
   state.recentEntries = [];
   state.recentLoaded = false;
@@ -2804,7 +2831,6 @@ const SEE_GROUPS = [
 ];
 const SEE_KEYS = SEE_GROUPS.map((g) => g[0]);
 const VIEWER_TYPES = ['med', 'medskip', 'temp', 'vitals', 'weight', 'sleep', 'drink'];
-const NO_DOCS = { docs: [], empty: true, size: 0, forEach() {} };
 function setSeeFrom(account) {
   state.see = null; state.seeTypes = null; state.seeCols = null;
   if (!account) { applySeeToReports(); return; }
@@ -2919,19 +2945,61 @@ function watchDocuments() {
   }, (e) => console.error(e));
 }
 
+const PROFILE_PARTS = {
+  basic: ['country', 'timeZone', 'weekEnd', 'reportName', 'remindersOff'],
+  medicines: ['limits'],
+  treatment: ['packs'],
+  readings: ['limits', 'hideExercise', 'programme', 'physio', 'exerciseGoals'],
+  pain: ['packs', 'ibd', 'bowelUsual', 'customSymptoms', 'tracks'],
+  food: ['detailedNutrition', 'foodStats', 'drinkNames', 'proteinTarget', 'proteinIsLimit', 'fluidLimit', 'advisedKcal', 'customFoods'],
+  wellbeing: ['packs', 'moodWordsToTeam']
+};
+const sortedJson = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) && typeof x.toMillis !== 'function' ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
+const partsSent = {};
+async function shareProfileParts() {
+  if (state.demo || state.demoLive || state.readOnly || state.viewer || !state.household || !state.profile || !navigator.onLine) return;
+  const hid = state.household, p = state.profile;
+  try {
+    for (const [part, keys] of Object.entries(PROFILE_PARTS)) {
+      const data = Object.fromEntries(keys.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])), now = sortedJson(data), at = hid + part;
+      if (partsSent[at] === now) continue;
+      if (partsSent[at] === undefined) { const s = await getDoc(hdoc('profileParts', part)); if (hid !== state.household) return; if (s.exists() && sortedJson(s.data()) === now) { partsSent[at] = now; continue; } }
+      partsSent[at] = now;
+      await setDoc(hdoc('profileParts', part), data);
+    }
+  } catch (e) { console.error(e); }
+}
+function watchProfileParts() {
+  const got = {}, names = ['basic', ...(state.see || []).filter((g) => PROFILE_PARTS[g])];
+  names.forEach((part) => {
+    state.unsub['part-' + part] = onSnapshot(hdoc('profileParts', part), (snap) => {
+      got[part] = snap.exists() ? snap.data() : {};
+      if (names.every((n) => got[n])) takeProfile({ calls: [], ...Object.assign({}, ...names.map((n) => got[n])) });
+    }, (e) => console.error(e));
+  });
+}
+let partsTimer = null;
+function takeProfile(data) {
+  const was = country();
+  state.profile = data;
+  state.profileLoaded = true;
+  if (country() !== was) redrawForCountry();
+  renderCalls();
+  renderExercise();
+  syncSettings();
+  syncPaused();
+  renderDueNow();
+  renderMeds();
+  renderWhatsNew();
+}
 function watchProfile() {
+  if (state.seeTypes) { watchProfileParts(); return; }
+  watchDrafts();
   state.unsub.profile = onSnapshot(hdoc('profile', 'main'), (snap) => {
-    const was = country();
-    state.profile = snap.exists() ? snap.data() : { calls: [] };
-    state.profileLoaded = true;
-    if (country() !== was) redrawForCountry();
-    renderCalls();
-    renderExercise();
-    syncSettings();
-    syncPaused();
-    renderDueNow();
-    renderMeds();
-    renderWhatsNew();
+    takeProfile(snap.exists() ? snap.data() : { calls: [] });
+    if (snap.metadata.hasPendingWrites || snap.metadata.fromCache) return;
+    clearTimeout(partsTimer);
+    partsTimer = setTimeout(() => { moveSharedDrafts(); shareProfileParts(); }, 2500);
   }, (e) => console.error(e));
 }
 
@@ -3949,6 +4017,8 @@ async function syncRecordsCard() {
   $('more-records').hidden = !show;
   $('more-delete').hidden = !show || !BRIDGE;
   if (!show) return;
+  $('settings-export').hidden = !!state.seeTypes;
+  $('settings-export-said').textContent = state.seeTypes ? 'You see part of the records, so the full download is not offered here. The patient can send it to you.' : $('settings-export-said').textContent;
   const del = $('settings-delete');
   del.replaceChildren();
   $('settings-consent').hidden = !state.consent;
@@ -4010,7 +4080,7 @@ async function exportRecords() {
     const taken = new Set();
     const fresh = (name) => { let n = name, i = 2; while (taken.has(n.toLowerCase())) n = name + ' (' + i++ + ')'; taken.add(n.toLowerCase()); return n; };
     const counts = {};
-    for (const c of ['entries', 'medicines', 'profile', 'days', 'daymood', 'exercise', 'meals', 'nutrition']) {
+    for (const c of ['entries', 'medicines', 'profile', 'days', 'daymood', 'exercise', 'meals', 'nutrition', ...(state.readOnly ? [] : ['drafts'])]) {
       const rows = await read(c); counts[c] = rows.length;
       zip.file('records/' + c + '.json', JSON.stringify(rows, null, 2));
       if (c === 'entries') {
@@ -5107,7 +5177,7 @@ function packMore(pk) {
     ...(pk.more || []).map((t) => h('p', { text: t })), ...links);
 }
 function conditionWords() { return packOn('general') && state.profile && state.profile.condition ? String(state.profile.condition).trim().slice(0, 60) : ''; }
-function packs() { const p = state.profile && state.profile.packs; return p && typeof p === 'object' ? p : { cancer: true }; }
+function packs() { const p = state.profile && state.profile.packs; return p && typeof p === 'object' ? p : state.seeTypes && !state.viewer ? { general: true } : { cancer: true }; }
 function packOn(k) { return Boolean(packs()[k]); }
 function ibdInfo() { return (state.profile && state.profile.ibd) || {}; }
 function ibdStoma() { const s = ibdInfo().stoma; return s === 'ileostomy' || s === 'colostomy' ? s : ''; }
@@ -5192,6 +5262,12 @@ function remindersPaused() { const x = state.profile && state.profile.remindersO
 async function setRemindersPaused(on) {
   const x = on ? { since: todayStr(), by: state.name || '' } : null;
   if (state.demo) { state.profile = { ...state.profile, remindersOff: x }; renderDueNow(); toast(on ? 'Reminders paused' : 'Reminders are back on'); return true; }
+  planOwed(true);
+  if (!navigator.onLine) {
+    setDoc(hdoc('profile', 'main'), { remindersOff: x || deleteField() }, { merge: true }).catch((e) => { console.error(e); toast('Could not change this setting'); });
+    toast(on ? 'No signal. Reminders will be paused as soon as this phone is back online. Until then they may still arrive.' : 'No signal. Reminders will come back on as soon as this phone is back online.', { label: 'OK', onClick() {} });
+    return true;
+  }
   try { await setDoc(hdoc('profile', 'main'), { remindersOff: x || deleteField() }, { merge: true }); touchReminderPlan(); toast(on ? 'Reminders paused for the whole circle' : 'Reminders are back on'); return true; }
   catch (e) { console.error(e); toast('Could not change this setting'); return false; }
 }
@@ -6577,10 +6653,7 @@ function speakButton(target) {
   return btn;
 }
 
-const SPEAK_CHECK_KEY = 'daybook.speak.check';
-const SPEAK_CHECK_HINT = 'Optional. Before a note is saved, Daybook shows the words it heard, with a button to read them out, so a misheard word can be put right. Leave it off if you would rather trust the words as they come; you can always change them in the box.';
 function speakCheckOn() { return false; }
-function setSpeakCheck(on) { try { localStorage.setItem(SPEAK_CHECK_KEY, on ? '1' : '0'); } catch (e) {  } syncSpeakCheck(); }
 function syncSpeakCheck() {  }
 function markSpoken(t) { t.dataset.spoken = '1'; delete t.dataset.spokenSeen; }
 function uncheckedSpoken() {
@@ -11354,14 +11427,12 @@ function reportDays(from, to) {
   const labels = days.map((d, i) => (i === 0 || i === days.length - 1 || d.endsWith('-01') ? rDay(d) : String(Number(d.slice(8)))));
   return { days, labels };
 }
-const R_TONE = { red: 'red', amber: 'amber', green: 'green' };
 const toneOf = (red, amber) => (red ? 'red' : amber ? 'amber' : 'green');
 
 function twoPageCharts(entries, days) {
   const by = (pred) => days.map((d) => entries.filter((e) => e.day === d && pred(e)));
   const maxOf = (list, f) => (list.length ? Math.max(...list.map(f)) : null);
   const minOf = (list, f) => (list.length ? Math.min(...list.map(f)) : null);
-  const avgOf = (list, f) => (list.length ? Math.round(list.reduce((t, e) => t + f(e), 0) / list.length * 10) / 10 : null);
   const ink = REPORT_INK, teal = REPORT_TEAL, amber = REPORT_AMBER, red = REPORT_RED;
   const vals = (d) => d.filter((v) => v != null);
   const charts = [];
@@ -12731,7 +12802,7 @@ function summaryRows(entries, from, to) {
     if (overDays.length) push('amber', 'Drinks', `Drinks over the ${fmtMl(limit)} limit on ${overDays.length} of the ${plural(drinkDays.length, 'logged day')} (${listDays(overDays)}); averaging ${mean} a day.`, overDays.length === 1 ? `drinks over the ${fmtMl(limit)} limit on ${fmtDayShort(overDays[0])}` : null, `Drinks over the ${fmtMl(limit)} limit on ${plural(overDays.length, 'day')}`);
     else if (limit) fine.push(`drinks (${mean} a day, within the ${fmtMl(limit)} limit)`);
     else if (low) push('amber', 'Drinks', `Under 1 litre of drinks on ${low} of the ${plural(drinkDays.length, 'logged day')}; averaging ${mean} a day.`, low === 1 ? `under 1 litre of drinks on ${fmtDayShort(lowDays[0])}` : null, `Under 1 litre of drinks on ${plural(low, 'day')}`);
-    else fine.push(`drinks (${mean} a day)`);
+    else push('teal', 'Drinks', `Drinks averaged ${mean} a day over the ${plural(drinkDays.length, 'day')} they were logged. No fluid limit or target is set in Daybook.`, null, `Drinks: ${mean} a day as logged`);
   }
   if (loggedDays.length) {
     const anyFood = loggedDays.some((d) => byDay[d].some((e) => e.type === 'food') || loggedTotals(d));
@@ -12957,11 +13028,6 @@ function summaryRows(entries, from, to) {
   return sorted;
 }
 
-function docSummary(d) {
-  let t = (d.explanation || '').trim();
-  if (/^=+\s*CARE LOG DOCUMENT/i.test(t)) { const i = t.indexOf('Explanation:'); if (i >= 0) t = t.slice(i + 'Explanation:'.length).trim(); }
-  return t;
-}
 
 function noteContext(e) {
   switch (e.type) {
@@ -13402,11 +13468,6 @@ function fxText(v) {
   if (bits.length) return bits.join(' \u00b7 ');
   return Object.values(v.grades).some((g) => g === 0) ? 'None of these' : 'Skipped';
 }
-function fxWorst(v) {
-  if (!v || !v.grades) return null;
-  const g = Object.values(v.grades).filter((x) => x != null);
-  return g.length ? Math.max(...g) : null;
-}
 function fxEntryId(day, slot, i) { return day + '_' + slot + '_fx_' + i; }
 async function syncFxEntries(slot, day, v, at, addedBy) {
   const ses = v && v.session ? { day: v.session, type: TREATMENTS.find((t) => t.key === v.treatment) || TREATMENTS[0] } : null;
@@ -13593,7 +13654,6 @@ function checkinDue() {
   if (hr < 6) { const y = new Date(now); y.setDate(y.getDate() - 1); return { slot: 'evening', day: dayStr(y), late: true }; }
   return { slot: hr < 18 ? 'morning' : 'evening', day: todayStr(), late: false };
 }
-function dueSlot() { return checkinDue().slot; }
 function checkinRowDay(slot) {
   const d = checkinDue();
   if (slot === 'evening' && d.late && state.selectedDay === todayStr() && !findCheckin(d.day, 'evening')) return d.day;
@@ -15021,7 +15081,6 @@ function nextTreatmentWindow(m, day) {
   chemoDays().filter(isTreatmentDay).forEach((s) => { if (on) cands.push(s); for (let k = 1; k <= after; k++) cands.push(addDays(s, k)); });
   return cands.filter((d) => d > day).sort()[0] || null;
 }
-function nextTreatmentDay(day) { return chemoDays().find((k) => k > day && !state.days[k].notGiven) || null; }
 function everyDaysOf(m) {
   const n = Math.round(Number(m && m.everyDays) || 0);
   return m && m.kind === 'scheduled' && !onTreatmentDays(m) && n >= 2 && /^\d{4}-\d{2}-\d{2}$/.test(m.everyFrom || '') ? n : 0;
@@ -16206,7 +16265,6 @@ function buildIbdReport(n) {
   const ibdMeds = meds.filter((m) => /crohn|colitis|\bibd\b|\bsteroid\b(?! course)|biologic|anti-tnf|infliximab|adalimumab|vedolizumab|ustekinumab|azathioprine|mercaptopurine|methotrexate|mesalazine|budesonide|prednisolone|tofacitinib|upadacitinib|risankizumab|mirikizumab|filgotinib|golimumab/i.test((m.name || '') + ' ' + (m.purpose || '')) || medClass(m) === "Crohn's or colitis" || medClass(m) === 'Steroid');
   const results = sortResults((n.results || []).filter((e) => e.day >= from && e.day <= to));
   const patient = (state.profile && state.profile.reportName) || state.patientName || state.name || 'The patient';
-  const tone = twDays.length || blackDays.length || worstBlood >= 3 ? 'red' : above || bloodDays.length || rush || accidents || nightN || wateryDays.length >= 2 ? 'amber' : logged.length ? 'green' : '';
   const tiles = [
     logged.length ? { k: what + ' a day', v: one(mean), unit: usual ? 'average, usual ' + usual : 'average', tone: usual && mean >= usual + 3 ? 'amber' : !usual || logged.length * 2 < days.length ? '' : 'green', n: logged.length * 2 < days.length ? `Logged on ${logged.length} of ${days.length} days; the average is of those.` : `Average of the ${plural(logged.length, 'day')} logged.` }
       : { k: what + ' a day', v: 'None', unit: '', tone: '', n: 'No bowel movements logged in this period.' },
@@ -16912,36 +16970,6 @@ function renderRxNote() {
   }));
 }
 
-const UNCOUNTED_NAME_RE = /inject|cream|ointment|\bgel\b|patch|spray|inhaler|drops|solution|liquid|syrup|suspension|lotion|shampoo|infusion|drip/i;
-function needsDoseForm(m) {
-  if (!m || m.doseForm || m.hospital || state.readOnly || state.viewer) return false;
-  if (splitDose(m).form !== 'none') return false;
-  return !!parseStrength(m.dose) && !UNCOUNTED_NAME_RE.test(m.name || '');
-}
-function askDoseForm(m) {
-  return new Promise((resolve) => {
-    let result = null;
-    const c = doseControls({ form: 'tablet', count: 1, strength: (m.dose || '').trim() }, { id: 'ask-strength', ask: m.kind === 'prn' });
-    const body = h('div', { class: 'askdose' },
-      h('p', { class: 'wiz-hint', text: `Asked once. Saved as "${m.dose}" so far. How do you take it, and how many this time? Saved on the medicine, so this is not asked again. Tick Ask how many each time if the number changes.` }),
-      h('p', { class: 'fieldlabel', text: 'How is it taken?' }), c.formChips,
-      c.countField, c.doseField, c.dosePreview, c.ivHint, c.askField,
-      h('p', { class: 'hint', text: 'Change it any time in Manage medicines, Edit. A different amount one day: use Other time, or change the dose afterwards from its "..." menu.' }),
-      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
-        const data = c.result();
-        if (!data.dose) { missing(c.dose, 'Please type the dose'); return; }
-        const updated = { ...m, ...data };
-        try {
-          if (state.demo) Object.assign(state.medicines.find((x) => x.id === m.id) || {}, data);
-          else { await setDoc(hdoc('medicines', m.id), data, { merge: true }); touchReminderPlan(); }
-          Object.assign(m, data);
-        } catch (e) { console.error(e); toast('Could not save the dose'); return; }
-        result = updated; closeSheet();
-      } }, 'Save and log the dose'),
-      h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Cancel'));
-    openSheet('How do you take ' + m.name + '?', body, () => resolve(result));
-  });
-}
 
 function asksEachTime(m) {
   if (!m || m.hospital || !doseFormOf(splitDose(m).form)) return false;
@@ -17671,6 +17699,7 @@ async function drawReminderPhones(here) {
 }
 async function removeReminderPhone(d, here) {
   if (!await confirmSheet('Stop reminders on this phone?', phoneName(d) + ' will get no more reminders from this circle. They can be turned on again from that phone.', 'Remove it', true)) return;
+  if (!navigator.onLine) { toast('No signal. Connect to the internet to remove a phone.', { label: 'OK', onClick() {} }); return; }
   try { await updateDoc(hdoc('pushSubs', d.id), { offAt: serverTimestamp() }); touchReminderPlan(); toast('Removed. That phone gets no more reminders.'); }
   catch (e) { console.error(e); toast('Could not remove it. Check the connection and try again.'); }
   await drawReminderPhones(here);
@@ -17910,6 +17939,14 @@ function readMedicinePhoto(onRead, onCancel) {
   });
   openPicker(input);
 }
+function labelStrength(name, amount) {
+  const plain = { name, amount }, got = splitDose({ dose: amount });
+  if (got.form === 'none' || got.form === 'iv') return plain;
+  const inName = name.match(/^(.*[a-z)])\s+(\d[\d.,]*)\s*(mg|micrograms?|mcg|g|units?)((?:\s*\/\s*|\s+in\s+)[\d.]*\s*ml)?(?:\s+(?:tablets?|capsules?|caplets?|oral (?:solution|suspension)))?$/i);
+  const each = got.strength.match(/^(?:each\s+)?(.*?)(?:\s+each)?$/i)[1];
+  const strength = inName ? inName[2] + ' ' + inName[3] + (inName[4] || '') : got.count > 1 && got.form !== 'ml' && !/\beach\b/i.test(got.strength) ? '' : each;
+  return { name: inName ? inName[1] : name, amount, doseForm: got.form, doseCount: got.count, strength };
+}
 function parseMedReply(text) {
   let t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -18032,7 +18069,7 @@ function doseControls(parts, opts = {}) {
     doseLabel.textContent = !f ? 'Dose' : f.key === 'ml' ? 'Strength (optional, as on the bottle)' : `Strength of one ${f.one} (optional, as on the box)`;
     dose.placeholder = formIn.value === 'iv' ? 'e.g. 260 mg, 7,500 units or 1000 ml' : !f ? 'e.g. apply to skin, or 1 patch' : f.key === 'ml' ? 'e.g. 10 mg in 5 ml' : f.key === 'sachet' ? 'e.g. in 250 ml water' : f.key === 'gel' ? 'e.g. 0.75 mg' : 'e.g. 500 mg';
     const text = composeDose(count.value(), formIn.value, dose.value);
-    dosePreview.textContent = text ? 'Each dose is logged as ' + text + '.' : '';
+    dosePreview.textContent = f && /^[\d.,\s]+$/.test(dose.value) && dose.value.trim() ? 'Add what the strength is measured in, such as mg or micrograms.' : text ? 'Each dose is logged as ' + text + '.' : '';
   };
   formChips.addEventListener('click', () => setTimeout(syncDose, 0));
   dose.addEventListener('input', syncDose);
@@ -18048,19 +18085,23 @@ function loadDmd() {
   if (!dmdLoading) dmdLoading = fetch('data/dmd.json').then((r) => (r.ok ? r.json() : { names: [] })).then((d) => (dmdNames = Array.isArray(d.names) ? d.names : [])).catch(() => (dmdNames = []));
   return dmdLoading;
 }
-function dmdMatches(q, n) {
-  const starts = [], words = [];
+const DMD_RE = /^(.+?)\s(\d[\d.,]*\s?(?:mg|micrograms?|nanograms?|g|ml|units?|%)(?:\/\d*[\d.,]*\s?(?:mg|micrograms?|g|ml|doses?|units?|actuation))*)(?:\s(.*))?$/i;
+function dmdGroups(q) {
+  const groups = new Map();
   for (const nm of dmdNames || []) {
     if (nm.length > 120) continue;
-    const l = nm.toLowerCase();
-    if (l.startsWith(q)) { starts.push(nm); if (starts.length >= 200) break; } else if (words.length < 200 && l.includes(' ' + q)) words.push(nm);
+    const l = nm.toLowerCase(), at = l.startsWith(q) ? 0 : l.includes(' ' + q) ? 1 : -1;
+    if (at < 0) continue;
+    const m = / \/ /.test(nm) ? null : nm.match(DMD_RE);
+    const form = m ? (m[3] || '').replace(/\b(sugar free|gluten free|lactose free|film coated|sugar coated|paediatric|preservative free)\b/gi, '').replace(/\s+/g, ' ').trim() : '';
+    const label = m ? (m[1] + ' ' + form).trim() : nm, key = label.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { label, base: m ? m[1].toLowerCase() : l, form: form.toLowerCase(), at, nm });
   }
-  const solid = (nm) => (/\b(tablets?|capsules?)\b/i.test(nm) ? 0 : 1);
-  const order = (list) => list.map((nm, i) => [nm, i]).sort((a, b) => solid(a[0]) - solid(b[0]) || a[1] - b[1]).map((x) => x[0]);
-  return [...order(starts), ...order(words)].slice(0, n);
+  const rank = (g) => { const f = g.form || g.label.toLowerCase(); return / \/ /.test(g.label) ? 6 : /^(tablets?|capsules?)$/.test(f) ? 0 : /tablets?|capsules?|caplets?/.test(f) ? 1 : /^oral|syrup|liquid|sachets|granules/.test(f) ? 2 : /inhaler|drops|cream|gel|ointment|patch|spray/.test(f) ? 3 : 4; };
+  return [...groups.values()].sort((a, b) => a.at - b.at || Number(a.base !== q) - Number(b.base !== q) || rank(a) - rank(b) || (a.base === b.base ? 0 : a.base.localeCompare(b.base)) || a.label.length - b.label.length || a.label.localeCompare(b.label));
 }
 function splitDmd(nm) {
-  const m = String(nm).match(/^(.+?)\s(\d[\d.,]*\s?(?:mg|micrograms?|nanograms?|g|ml|units?|%)(?:\/\d*[\d.,]*\s?(?:mg|micrograms?|g|ml|doses?|units?|actuation))*)(?:\s(.*))?$/i);
+  const m = String(nm).match(DMD_RE);
   if (!m) return { name: nm, strength: '', form: '' };
   const rest = (m[3] || '').toLowerCase();
   const form = /injection|infusion/.test(rest) ? 'iv' : /tablet/.test(rest) ? 'tablet' : /capsule/.test(rest) ? 'capsule' : /sachet|granules/.test(rest) ? 'sachet'
@@ -18091,6 +18132,7 @@ function openEditMed(m, prefill) {
   m = m || { name: pf.name || '', dose: pf.amount || pf.dose || '', how: pf.how || '', purpose: pf.purpose || '',
     kind: pf.whenNeeded ? 'prn' : 'scheduled', perDay: pf.perDay || 1, maxPerDay: pf.maxPerDay || null, minGapHours: pf.minGapHours || null, active: true,
     hospital: pf.hospital === true || pf.route === 'drip', route: pf.route || null,
+    ...(pf.doseForm ? { doseForm: pf.doseForm, doseCount: pf.doseCount, strength: pf.strength } : {}),
     ...(Array.isArray(pf.steps) && pf.steps.length > 1 && !pf.whenNeeded ? { steps: pf.steps, courseStart: todayStr() } : {}),
     ...(pf.everyDays && !pf.whenNeeded ? { everyDays: pf.everyDays, everyFrom: todayStr() } : {}) };
   const opened = isNew ? null : JSON.parse(JSON.stringify(m));
@@ -18106,15 +18148,21 @@ function openEditMed(m, prefill) {
       if (q.length < 3) { medSuggest.hidden = true; medSuggest.replaceChildren(); return; }
       await loadDmd();
       if (name.value.trim().toLowerCase() !== q) return;
-      const hits = dmdMatches(q, 6);
-      medSuggest.replaceChildren(...hits.map((nm) => h('button', { class: 'preset', type: 'button', text: nm, onclick: () => {
-        const sp = splitDmd(nm);
-        name.value = sp.name;
-        if (dose.value.trim() !== sp.strength) { dose.value = sp.strength; dose.dispatchEvent(new Event('input', { bubbles: true })); }
-        if (sp.form && formIn.value !== sp.form) { const chip = formChips.querySelector(`[data-value="${sp.form}"]`); if (chip) chip.click(); }
-        medSuggest.hidden = true; medSuggest.replaceChildren();
-        name.focus();
-      } })));
+      showGroups(dmdGroups(q), 6);
+    };
+    let picked = '';
+    const take = (g) => {
+      const sp = splitDmd(g.nm), wrote = sp.strength && name.value.toLowerCase().includes(sp.strength.replace(' ', '').toLowerCase()) ? sp.strength : '';
+      name.value = sp.name;
+      if (wrote || (picked && picked !== g.label && dose.value)) { dose.value = wrote; dose.dispatchEvent(new Event('input', { bubbles: true })); }
+      picked = g.label;
+      if (sp.form && formIn.value !== sp.form) { const chip = formChips.querySelector(`[data-value="${sp.form}"]`); if (chip) chip.click(); }
+      medSuggest.hidden = true; medSuggest.replaceChildren();
+      name.focus();
+    };
+    const showGroups = (hits, n) => {
+      medSuggest.replaceChildren(...hits.slice(0, n).map((g) => h('button', { class: 'preset', type: 'button', text: g.label, onclick: () => take(g) })),
+        hits.length > n ? h('button', { class: 'preset', type: 'button', text: 'Show more', onclick: () => showGroups(hits, n + 12) }) : '');
       medSuggest.hidden = !hits.length;
     };
     name.addEventListener('input', draw);
@@ -18390,7 +18438,7 @@ function openEditMed(m, prefill) {
   sync();
 
   const body = h('div', null,
-    isNew && explainAvailable() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => readMedicinePhoto((data) => openEditMed(null, data), () => openEditMed(null, pf)) }, 'Read it from a photo') : null,
+    isNew && explainAvailable() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => readMedicinePhoto((data) => openEditMed(null, { ...data, ...labelStrength(data.name, data.amount) }), () => openEditMed(null, pf)) }, 'Read it from a photo') : null,
     isNew && pf.fromPhoto ? h('p', { class: 'hint med-photo-read', role: 'status', text: 'Filled in from the photo. Check each box against the label before adding.' }) : null,
     isNew && explainAvailable() ? h('p', { class: 'hint', text: "A photo of one medicine at a time: its box or its pharmacy label. Daybook Assistant (AI from Anthropic, in the US) reads it, and the details fill in below. It can misread a label, so check the name and dose before adding." }) : null,
     field('Name', name), medSuggest, ...sayBits,
@@ -20205,7 +20253,6 @@ async function copyText(text) {
   }
 }
 
-function slug(s) { return (s || 'document').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'document'; }
 
 async function docPdfBlob(d) {
   if (state.currentDoc && state.currentDoc.loading) await state.currentDoc.loading;
@@ -20456,7 +20503,6 @@ function cycleInfo(day) {
     session: sessions.indexOf(day) + 1, restFrom: restFrom && (!end || restFrom < end) ? restFrom : null, rest
   };
 }
-function cycleFor(day) { const c = cycleInfo(day); return c ? { start: c.start, type: c.type, n: c.n } : null; }
 function cycleWords(c) { return 'Cycle ' + c.index + (c.session ? ', session ' + c.session + ' of ' + c.sessions.length : ''); }
 function latestTreatmentKey() {
   const days = Object.keys(state.days || {}).filter((d) => state.days[d] && state.days[d].chemo && !state.days[d].notGiven && d <= todayStr()).sort();
@@ -21212,7 +21258,9 @@ function defaultProgrammeItems() {
 }
 function programmeItems() {
   const p = state.profile && state.profile.programme;
-  return p && Array.isArray(p.items) ? p.items : defaultProgrammeItems();
+  if (p && Array.isArray(p.items)) return p.items;
+  const had = new Set(Object.values(state.exercise || {}).flatMap((d) => Object.keys((d && d.done) || {}).filter((k) => d.done[k])));
+  return defaultProgrammeItems().filter((it) => had.has(it.id));
 }
 function physioPlan() { return (state.profile && state.profile.physio) || {}; }
 function itemDue(item, day) {
@@ -21427,7 +21475,6 @@ function swipeToRemove(wrap, item) {
   wrap.addEventListener('touchcancel', () => { x0 = null; if (dragging) { dragging = false; wrap.style.transition = ''; set(open ? -96 : 0); shell.classList.remove('is-dragging'); } }, { passive: true });
   return shell;
 }
-function stretchItems() { return programmeItems().filter((it) => it.section === 'stretch'); }
 function countedItems() { return programmeItems().filter((it) => it.section !== 'stretch'); }
 function libToItem(ex) {
   const t = ex.target;
@@ -22065,7 +22112,7 @@ function renderCalls() {
         c.role ? h('span', { class: 'contact-role', text: c.role }) : null),
       act);
   }));
-  if (!calls.length) wrap.append(h('p', { class: 'empty', 'data-art': 'call', text: packOn('cancer') ? 'No contacts saved yet. Add the ward, your nurse, the hospice or GP so they are one tap away.' : "No contacts saved yet. Add your nurse, your team's advice line or your GP so they are one tap away." }));
+  if (!calls.length) wrap.append(h('p', { class: 'empty', 'data-art': 'call', text: state.seeTypes ? 'Contacts are not shared with you.' : packOn('cancer') ? 'No contacts saved yet. Add the ward, your nurse, the hospice or GP so they are one tap away.' : "No contacts saved yet. Add your nurse, your team's advice line or your GP so they are one tap away." }));
   $('calls-edit').hidden = !calls.length;
   $('calls-hint').hidden = !calls.length;
   syncCallsFold();

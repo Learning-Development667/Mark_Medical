@@ -1,7 +1,7 @@
 """Builds data/cofid.json from the official UK food composition dataset (CoFID, McCance and
 Widdowson, Open Government Licence). Run by .github/workflows/build-cofid.yml, because the
 gov.uk download is easiest from a GitHub runner. Output is one compact row per food:
-  { c: food code, n: name, g: group code, kcal, prot, fat, sat, carb, sugar, starch, fibre, salt }
+  { c: food code, n: name, g: group code, kcal, prot, fat, sat, carb, sugar, fibre, salt }
 All per 100 g. Missing values are null. "Tr" (trace) counts as 0. """
 import io, json, os, re, sys, urllib.request
 
@@ -69,11 +69,11 @@ print('proximates headers:', list(hm.keys()))
 ci = {
     'code': col(hm, 'food code'), 'name': col(hm, 'food name'), 'group': col(hm, 'group'),
     'kcal': col(hm, 'energy', 'kcal'), 'prot': col(hm, 'protein'), 'fat': col(hm, 'fat (g)'),
-    'carb': col(hm, 'carbohydrate'), 'sugar': col(hm, 'total sugars'), 'starch': col(hm, 'starch'),
+    'carb': col(hm, 'carbohydrate'), 'sugar': col(hm, 'total sugars'),
     'fibre': col(hm, 'aoac'), 'nsp': col(hm, 'nsp'), 'sat': col(hm, 'satd', '100g fd') or col(hm, 'saturated', 'fd'),
 }
 print('column picks:', ci)
-missing = [k for k, v in ci.items() if v is None and k not in ('sat', 'starch', 'nsp')]
+missing = [k for k, v in ci.items() if v is None and k not in ('sat', 'nsp')]
 if missing: sys.exit('Missing columns: ' + ', '.join(missing))
 
 foods = {}
@@ -85,7 +85,7 @@ for row in prox.iter_rows(min_row=hrow + 1, values_only=True):
     name = row[ci['name']]
     if not name: continue
     rec = {'c': code, 'n': str(name).strip(), 'g': (str(row[ci['group']]).strip() if row[ci['group']] else None)}
-    for k in ('kcal', 'prot', 'fat', 'sat', 'carb', 'sugar', 'starch', 'fibre', 'nsp'):
+    for k in ('kcal', 'prot', 'fat', 'sat', 'carb', 'sugar', 'fibre', 'nsp'):
         j = ci[k]
         rec[k] = num(row[j]) if j is not None else None
     rec['salt'] = None

@@ -160,7 +160,6 @@ function latestHtml(L, attrs) {
     + (L.who ? `<p class="who">${esc(L.who)}</p>` : '') + (L.text ? `<p class="words">${esc(L.text)}</p>` : '')
     + ((L.readings || []).length ? `<p class="near">Readings near then: ${esc(L.readings.join('. '))}.</p>` : '') + '</div></div>';
 }
-const num = (v) => (Math.round(v * 10) / 10).toString();
 
 function lineBreaks(arr) {
   const at = arr.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0);

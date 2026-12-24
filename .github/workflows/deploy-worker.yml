@@ -49,7 +49,7 @@ jobs:
 
       - name: Deploy to Cloudflare
         if: steps.check.outputs.ready == 'true'
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -65,7 +65,7 @@ jobs:
 
       - name: Set the push key
         if: steps.check.outputs.ready == 'true' && env.VAPID != ''
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
         env:
           VAPID: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
@@ -80,7 +80,7 @@ jobs:
 
       - name: Set the US food key
         if: steps.check.outputs.ready == 'true' && env.FDC != ''
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
         env:
           FDC: ${{ secrets.FDC_API_KEY }}
           FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
@@ -95,7 +95,7 @@ jobs:
 
       - name: Set the Beta phone number
         if: steps.check.outputs.ready == 'true' && env.PHONE != ''
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
         env:
           PHONE: ${{ secrets.BETA_PHONE }}
           BETA_PHONE: ${{ secrets.BETA_PHONE }}
@@ -110,7 +110,7 @@ jobs:
 
       - name: Set the email sending key
         if: steps.check.outputs.ready == 'true' && env.RESEND != ''
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
         env:
           RESEND: ${{ secrets.RESEND_API_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
@@ -125,7 +125,7 @@ jobs:
 
       - name: Set the AI key
         if: steps.check.outputs.ready == 'true' && env.AIKEY != ''
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
         env:
           AIKEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

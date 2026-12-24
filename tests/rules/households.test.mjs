@@ -2,7 +2,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, query, where } from 'firebase/firestore';
 
 const A = 'houseA', B = 'houseB';
 const PAT = 'uid-pat', ALEX = 'uid-alex', PRIYA = 'uid-priya', VIV = 'uid-viv', JANE = 'uid-jane', SAM = 'uid-sam', OLLIE = 'uid-ollie', PIP = 'uid-pip';
@@ -178,7 +178,7 @@ test('a read-only member with chosen groups sees only those, and the check-in wi
   await assertFails(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'food']))));
   await assertSucceeds(read(OLLIE, `households/${A}/medicines/m1`));
   await assertSucceeds(read(OLLIE, `households/${A}/days/2026-09-29`));
-  await assertSucceeds(read(OLLIE, `households/${A}/profile/main`));
+  await assertFails(read(OLLIE, `households/${A}/profile/main`));
   await assertFails(read(OLLIE, `households/${A}/documents/d1`));
   await assertFails(read(OLLIE, `households/${A}/documents/d1/pages/1`));
   await assertFails(read(OLLIE, `households/${A}/meals/meal1`));
@@ -446,4 +446,49 @@ test('a mood is changed only by the person who logged it, or the patient', async
   await assertSucceeds(updateDoc(doc(as(PAT), p('mood1')), { value: 6 }));
   await assertSucceeds(updateDoc(doc(as(ALEX), p('mood2')), { value: 7 }));
   await assertSucceeds(updateDoc(doc(as(ALEX), p('pain1')), { value: 6, changedBy: 'Alex' }));
+});
+
+test('someone who sees only part of the records cannot read the profile, contacts or unfinished check-ins', async () => {
+  const h = `households/${A}`;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `${h}/drafts/morning:2026-09-29`), { answers: '{}', step: 1, at: 1, by: 'Pat' });
+    for (const x of ['basic', 'medicines', 'readings', 'food', 'wellbeing']) await setDoc(doc(db, `${h}/profileParts/${x}`), { weekEnd: 0 });
+  });
+  for (const uid of [OLLIE, PIP]) {
+    await assertFails(read(uid, `${h}/profile/main`));
+    await assertFails(list(uid, `${h}/profile`));
+    await assertFails(read(uid, `${h}/drafts/morning:2026-09-29`));
+    await assertFails(list(uid, `${h}/profileParts`));
+    await assertSucceeds(read(uid, `${h}/profileParts/basic`));
+    await assertFails(read(uid, `${h}/profileParts/food`));
+    await assertFails(write(uid, `${h}/profileParts/basic`, { weekEnd: 1 }));
+  }
+  await assertSucceeds(read(OLLIE, `${h}/profileParts/medicines`));
+  await assertFails(read(OLLIE, `${h}/profileParts/wellbeing`));
+  await assertSucceeds(read(PIP, `${h}/profileParts/wellbeing`));
+  await assertSucceeds(read(PRIYA, `${h}/profile/main`));
+  await assertFails(read(PRIYA, `${h}/drafts/morning:2026-09-29`));
+  await assertFails(read(VIV, `${h}/profileParts/basic`));
+  await assertFails(read(JANE, `${h}/profileParts/basic`));
+  await assertFails(read(JANE, `${h}/drafts/morning:2026-09-29`));
+  await assertSucceeds(list(ALEX, `${h}/drafts`));
+  await assertSucceeds(write(ALEX, `${h}/drafts/evening:2026-09-29`, { answers: '{}', step: 0, at: 1, by: 'Alex' }));
+  await assertFails(write(ALEX, `${h}/drafts/evening:2026-09-29`, { answers: '{}', step: 0, at: 1, by: 'Alex', extra: 1 }));
+  await assertSucceeds(deleteDoc(doc(as(PAT), `${h}/drafts/morning:2026-09-29`)));
+  await assertSucceeds(write(ALEX, `${h}/profileParts/basic`, { weekEnd: 0 }));
+  await assertFails(write(ALEX, `${h}/profileParts/basic`, { condition: 'x' }));
+  await assertFails(write(ALEX, `${h}/profileParts/other`, { weekEnd: 0 }));
+});
+
+test('unfinished check-ins can be taken out of the profile but not put in', async () => {
+  const p = `households/${A}/profile/main`;
+  const w = (data) => setDoc(doc(as(ALEX), p), data, { merge: true });
+  await assertFails(w({ checkinDrafts: { 'morning:2026-09-29': { answers: '{}' } } }));
+  await assertSucceeds(w({ weekEnd: 6 }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), p), { calls: [], checkinDrafts: { a: { answers: '1' }, b: { answers: '2' } } }));
+  await assertSucceeds(w({ weekEnd: 0 }));
+  await assertFails(w({ checkinDrafts: { a: { answers: '3' } } }));
+  await assertSucceeds(w({ checkinDrafts: { a: deleteField() } }));
+  await assertSucceeds(w({ checkinDrafts: deleteField() }));
 });

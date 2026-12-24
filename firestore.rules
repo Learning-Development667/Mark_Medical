@@ -129,13 +129,32 @@ service cloud.firestore {
           return get(memberPath(hid)).data.get('relation', '') != 'carer'
             || get(/databases/$(database)/documents/households/$(hid)).data.get('owner', '') == request.auth.uid;
         }
-        allow read: if canRead(hid);
+        allow read: if canRead(hid) && !limited(hid);
+        function noNewDrafts() {
+          let now = request.resource.data.get('checkinDrafts', {});
+          let was = resource == null ? {} : resource.data.get('checkinDrafts', {});
+          return now == was || now.diff(was).affectedKeys() == now.diff(was).removedKeys();
+        }
         allow delete: if false;
         function setUpOnly() {
           return (resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
             .hasOnly(['packs', 'condition', 'reportName', 'calls', 'setupDone', 'country', 'timeZone', 'weekEnd', 'foodStats', 'detailedNutrition', 'hideExercise', 'moodWordsToTeam', 'stretchNudge', 'healthSource', 'updatedAt']);
         }
-        allow create, update: if isFamily(hid) && ((moodWordsSame() && limitsSame()) || mayMoodWords()) && (notWaiting(hid) || setUpOnly());
+        allow create, update: if isFamily(hid) && noNewDrafts() && ((moodWordsSame() && limitsSame()) || mayMoodWords()) && (notWaiting(hid) || setUpOnly());
+      }
+
+      match /profileParts/{part} {
+        allow read: if canRead(hid) && (!limited(hid) || part == 'basic' || part in memberData(hid).get('see', []));
+        allow create, update: if isFamily(hid) && part in ['basic', 'medicines', 'treatment', 'readings', 'pain', 'food', 'wellbeing']
+          && !('condition' in request.resource.data) && !('calls' in request.resource.data) && !('checkinDrafts' in request.resource.data);
+        allow delete: if false;
+      }
+
+      match /drafts/{draftId} {
+        allow read, delete: if isFamily(hid);
+        allow create, update: if isFamily(hid) && notWaiting(hid) && draftId.size() <= 200
+          && request.resource.data.keys().hasOnly(['answers', 'step', 'at', 'by'])
+          && request.resource.data.answers is string && request.resource.data.answers.size() < 200000;
       }
 
       match /days/{dayId} {

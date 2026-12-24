@@ -82,7 +82,7 @@ jobs:
         run: node tools/release_notes.mjs "$RUNNER_TEMP/notes"
       - name: Upload to Google Play internal testing
         if: env.HAS_PLAY_KEY == 'true'
-        uses: r0adkll/upload-google-play@935ef9c68bb393a8e6116b1575626a7f5be3a7fb # v1.1.3
+        uses: r0adkll/upload-google-play@935ef9c68bb393a8e6116b1575626a7f5be3a7fb
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: uk.co.mark1apps.daybook
