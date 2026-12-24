@@ -127,6 +127,8 @@ async function handleHealthApp(request, env) {
   const { who, fs } = a;
   const me = await memberOf(fs, who.uid);
   if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Only family members can bring in health readings.' }, 403);
+  const circle = await circleOf(fs, me.hid);
+  if (me.relation === 'carer' || (circle.patientUid && circle.patientUid !== who.uid)) return json({ error: 'patient-only', message: 'Only the patient\'s own phone can bring in health readings.' }, 403);
   const body = await readJson(request);
   if (!body || !body.data) return json({ error: 'Expected JSON' }, 400);
   return json(await ingestHealth(fs, me.hid, body, body.source === 'health-connect' ? 'health-connect' : 'apple-health-app'));
@@ -583,7 +585,7 @@ function taperDose(fl, day) {
     if (left <= d) return f(s, 'dose') || null;
     left -= d;
   }
-  return null;
+  return Number(f(fl, 'thenCount')) > 0 ? f(fl, 'thenDose') || null : null;
 }
 function planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions) {
   sessions = sessions || new Set();
@@ -1086,7 +1088,7 @@ const EXPLAIN_SYSTEM = {
   sessions: 'You read a treatment plan, a schedule or an appointment letter (chemotherapy, radiotherapy, immunotherapy, injections, infusions or clinic appointments) from photos or pasted text, for a patient putting the dates on a calendar in an app. ' +
     'Reply with JSON only, no prose and no code fence, in exactly this shape: {"from": string or null, "kind": "chemo" or "radio" or "immuno" or "inject" or "infuse" or "appt" or null, "name": string or null, "days": ["YYYY-MM-DD"]}. ' +
     '"from" is who issued it (a hospital, a unit, a team), "kind" the kind of treatment the dates are for ("appt" for clinic appointments, null if it is not clear), "name" the medicine or regimen named for them (as printed, for example FOLFIRINOX or Adalimumab), or null, and "days" every treatment or appointment date in the document, in order, each once. ' +
-    'Use the year printed; if a date has no year, take the next one after the document date. Copy only what the document says: never work out dates the document does not list, never add advice, and leave out any date you cannot read clearly. No em dashes.',
+    'Use the year printed; if a date has no year, take the next one after the document date, or the one nearest to today\'s date, given with the document, when the document has no date. Copy only what the document says: never work out dates the document does not list, never add advice, and leave out any date you cannot read clearly. No em dashes.',
   results: 'You read test results (blood tests, faecal calprotectin, drug levels) from a results sheet, a clinic letter or an app screenshot, for a patient recording them in an app. ' +
     'Reply with JSON only, no prose and no code fence, in exactly this shape: {"day": "YYYY-MM-DD" or null, "source": string or null, "results": [{"test": string, "value": string, "unit": string, "range": string or null}]}. ' +
     '"day" is the date the sample was taken (the collection or sample date, else the report date), "source" who issued them (a GP surgery, a hospital, a lab, a team), one item per test with "test" the name as printed, "value" the number as printed (keep a leading < or > when the lab printed one), "unit" as printed, "range" the reference range exactly as printed ("0 - 5", "<50", "120-150") or null when none is printed. ' +
@@ -2716,7 +2718,8 @@ async function handleExplain(request, env) {
     : kind === 'report' ? 'Care notes and open questions from Daybook, for the two-page report.'
     : kind === 'mood' ? 'Scores and notes from Daybook, day by day, for the Mood and wellbeing report.'
     : kind === 'pain' ? 'Pain scores, words and pain relief doses from Daybook, day by day, for the Pain and pain relief report.' : 'Care notes from Daybook.';
-  content.push({ type: 'text', text: head + (text.trim() ? '\n\n' + text : '\n\n(The document is in the attached page photos.)') });
+  const dated = ['sessions', 'flare', 'results', 'programme'].includes(kind) ? ' Today is ' + day + '.' : '';
+  content.push({ type: 'text', text: head + dated + (text.trim() ? '\n\n' + text : '\n\n(The document is in the attached page photos.)') });
   let reply;
   try { reply = await askClaude(env, EXPLAIN_SYSTEM[kind], content); }
   catch (e) {
