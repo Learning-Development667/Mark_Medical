@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '616';
+const APP_VERSION = '617';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -5682,14 +5682,7 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 
 const WHATS_NEW = [
   { id: '2026-12-24', items: [
-    { tag: 'new', text: 'Not given: when a dose is not taken, tap Not given beside it, or on the medicine, and pick why. Reminders stop asking about that dose, and it goes on the reports.' },
-    { tag: 'new', text: 'In hospital? Pause reminders, under More, Reminders, stops them on every phone in the circle until someone turns them back on. Today says so in the meantime.' },
-    { tag: 'new', text: 'Lost a phone? More, Reminders now lists the phones that get reminders, and you can remove your own.' },
-    { tag: 'improved', text: 'The report for the GP now has weight, energy, naps and the things you track. The cancer report shows the highest temperature, and why a session was not given. A chart line now stops where nothing was logged.' },
-    { tag: 'improved', text: 'Your own words are printed exactly as you typed them. If Tap to speak hears a medicine wrong, Daybook asks if you meant the right name, and you choose.' },
-    { tag: 'new', text: 'Food says what it is counted as before you save, with a way to say that is not right. A big pack asks how much of it was eaten.' },
-    { tag: 'improved', text: 'Creating an account is clearer: say how you are starting, and only people with an invite are asked for it. A password that is easy to guess now says why.' },
-    { tag: 'improved', text: 'Many small messages are plainer, and stay on the screen for as long as you need them.' }
+    { tag: 'improved', text: 'Security fixes and improvements.' }
   ] },
   { id: '2026-12-23', items: [
     { tag: 'new', text: 'Read it back to me has two natural voices, a woman and a man, and lights up each sentence as it is read. Your notes are never changed or sent anywhere. The first time, it asks to download the voice, about 55 MB. Choose the voice and speed under More, Reading aloud.' },
