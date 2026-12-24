@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '617';
+const APP_VERSION = '618';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -18051,6 +18051,7 @@ function loadDmd() {
 function dmdMatches(q, n) {
   const starts = [], words = [];
   for (const nm of dmdNames || []) {
+    if (nm.length > 120) continue;
     const l = nm.toLowerCase();
     if (l.startsWith(q)) { starts.push(nm); if (starts.length >= 200) break; } else if (words.length < 200 && l.includes(' ' + q)) words.push(nm);
   }
@@ -18064,7 +18065,9 @@ function splitDmd(nm) {
   const rest = (m[3] || '').toLowerCase();
   const form = /injection|infusion/.test(rest) ? 'iv' : /tablet/.test(rest) ? 'tablet' : /capsule/.test(rest) ? 'capsule' : /sachet|granules/.test(rest) ? 'sachet'
     : /oral solution|oral suspension|liquid|syrup|elixir/.test(rest) ? 'ml' : /inhaler|inhalation/.test(rest) ? 'puff' : /drops/.test(rest) ? 'drop' : /\bgel\b/.test(rest) ? 'gel' : '';
-  return { name: m[1], strength: m[2].replace(/^(\d[\d.,]*)(?=[a-z%])/i, '$1 '), form };
+  if (/ \/ /.test(nm)) return { name: nm.replace(/\s+(?:(?:effervescent|soluble|dispersible|chewable|orodispersible|gastro-resistant|modified-release)\s+)*(?:tablets?|capsules?)\b.*$/i, (x) => { const k = x.match(/\b(gastro-resistant|modified-release)\b/i); return k ? ' ' + k[0] : ''; }), strength: '', form };
+  const how = rest.match(/\b(modified-release|gastro-resistant)\b/);
+  return { name: m[1] + (how && !m[1].toLowerCase().includes(how[0]) ? ' ' + how[0] : ''), strength: m[2].replace(/^(\d[\d.,]*)(?=[a-z%])/i, '$1 '), form };
 }
 function sameValue(a, b) {
   const tidy = (v) => (v == null || v === '' || v === false || v === 0 || (Array.isArray(v) && !v.length) ? null : Array.isArray(v) ? v.map(tidy) : typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, tidy(v[k])])) : v);
@@ -18107,8 +18110,8 @@ function openEditMed(m, prefill) {
       medSuggest.replaceChildren(...hits.map((nm) => h('button', { class: 'preset', type: 'button', text: nm, onclick: () => {
         const sp = splitDmd(nm);
         name.value = sp.name;
-        if (sp.strength && !dose.value.trim()) { dose.value = sp.strength; dose.dispatchEvent(new Event('input', { bubbles: true })); }
-        if (sp.form && (!formIn.value || formIn.value === 'none')) { const chip = formChips.querySelector(`[data-value="${sp.form}"]`); if (chip) chip.click(); }
+        if (dose.value.trim() !== sp.strength) { dose.value = sp.strength; dose.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (sp.form && formIn.value !== sp.form) { const chip = formChips.querySelector(`[data-value="${sp.form}"]`); if (chip) chip.click(); }
         medSuggest.hidden = true; medSuggest.replaceChildren();
         name.focus();
       } })));
