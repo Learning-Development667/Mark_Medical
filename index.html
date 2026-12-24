@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=613">
+  <link rel="stylesheet" href="styles.css?v=614">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -283,6 +283,7 @@
           <button id="day-next" class="iconbtn" type="button" aria-label="Next day">&#8250;</button>
         </div>
 
+        <section id="unsaved-now" class="due-now" aria-label="Not saved" hidden></section>
         <section id="due-now" class="due-now" aria-label="Due now" hidden></section>
         <div class="status" role="group" aria-label="Today at a glance">
           <div class="tiles">
@@ -1424,7 +1425,7 @@
       <li><b>Daybook Assistant, only when you tap.</b> Daybook Assistant is Daybook's name for its AI helper, which is Claude, an AI model made by Anthropic, a US company. These features send something through Daybook's bridge to Anthropic for it: <b>Explain with Daybook Assistant</b> (a letter's text or page photos), <b>Suggest questions to ask</b> and <b>Tidy up my notes with Daybook Assistant</b> (the Notes for the team text), <b>Write the brief with Daybook Assistant</b> on the reports that have it (the scores and notes behind the Mood and wellbeing report; the scores, words and doses behind the Pain and pain relief report), <b>Read it from a photo</b> (a photo of a medicine), <b>Add from a photo or PDF of the plan</b> (an exercise or physio plan), <b>reading test results</b> from a photo, PDF or screenshot of a results sheet or letter, <b>reading the flare plan</b> from your team's letter (Crohn's or colitis), <b>reading treatment dates</b> from a treatment plan or appointment letter, and <b>reading a food label</b> from a photo of the nutrition panel. So that information goes to the United States. The transfer is covered by Anthropic's data processing addendum, which includes the UK's International Data Transfer Addendum issued by the Information Commissioner. Anthropic does not use what is sent through its API to train its models and handles it under its own terms. The bridge keeps nothing of what was sent or returned, only a count of words used, for the cost. An explanation of a letter is saved with the letter, and you can change or delete it; the other replies are shown for you to check, and only what you then save is kept. There is a daily limit per circle. Before anything is sent, Daybook asks. The patient allows it for the whole care circle (or a carer whose legal authority to act for them is recorded, or a family member the patient has chosen to decide this for them) and ticks, by each name in the care circle, which family members may use it; each person who uses it agrees for themselves too, and the bridge refuses anyone without both. Who agreed, who was chosen, when and the exact words are kept, and it can be taken back under More, the care circle, or Your records.</li>
       <li><b>Save as PDF, Print, Share and Copy</b> make a copy for you to give to the clinic or someone else. Once it has left the app, it is in your hands.</li>
       <li><b>Tap to speak</b> uses your phone's own speech recognition (Apple's on an iPhone, Google's in Chrome). Depending on the phone, the audio may be processed on the phone or on that company's servers under their terms. Daybook receives only the words.</li>
-      <li><b>Provide feedback</b> sends what you type, any picture you add, which screen you were on, the app version and the kind of phone to Mark 1 Apps Ltd through the bridge, so the app can be put right. A copy is emailed through Resend to Mark 1 Apps Ltd's company inbox, which the people who run Daybook read, so it can be acted on. It is kept only as long as it is needed to put things right, and is never part of your circle's records. Never put health details in it unless the problem needs them.</li>
+      <li><b>Provide feedback</b> sends what you type, any picture you add, which screen you were on, the app version and the kind of phone to Mark 1 Apps Ltd through the bridge, so the app can be put right. A copy is emailed through Resend to Mark 1 Apps Ltd's company inbox, which the people who run Daybook read, so it can be acted on. Daybook's copy is deleted when you delete your account, and after 12 months in any case. The emailed copy is kept only as long as it is needed to put things right. Neither is ever part of your circle's records. Never put health details in it unless the problem needs them.</li>
       <li><b>Health Connect (Android).</b> In the Android app, if you tap Connect Health Connect and allow it, Daybook reads the same readings from Google's Health Connect: steps, sleep, workouts, weight, the day's food energy and resting heart rate, read only and only when the app is open. They are sent to Daybook's bridge and saved in your circle exactly as Apple Health's are. Nothing is written back, and you can take the permission away in Health Connect at any time.</li>
       <li><b>Apple Health.</b> Nothing goes to Apple from Daybook, and Daybook never writes to Apple Health. In the iPhone app, if you tap Connect Apple Health and allow it, Daybook reads your steps, sleep, workouts, weight, the day's food energy and your resting heart rate (one figure a day) from Apple Health each time it opens and sends them through Daybook's bridge into your circle's space, where they are kept like anything else you record. You can stop it at any time in the Health app (Sharing, Apps, Daybook). Health data from Apple Health is never used for advertising or anything other than showing it in your Daybook and its reports. The bridge keeps the last message the app sent, trimmed, so a problem with it can be checked.</li>
       <li><b>Reminders.</b> If you turn on medicine reminders, each notification goes through a push service. In a browser it is your browser's (Apple, Google or Mozilla), and the message is encrypted so that service cannot read it. In the iPhone and Android apps it goes through Google's Firebase Cloud Messaging, and on an iPhone on through Apple's push service; those messages are not encrypted that way, so Google and Apple could read the words. Unless you switch it off, a reminder names no medicine ("A medicine is due"), so no medicine name shows on your lock screen or goes to those services.</li>
@@ -1543,6 +1544,6 @@
   </div>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=613"></script>
+  <script type="module" src="scripts.js?v=614"></script>
 </body>
 </html>

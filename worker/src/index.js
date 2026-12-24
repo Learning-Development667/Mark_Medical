@@ -1564,6 +1564,27 @@ async function handleSendReport(request, env) {
 }
 
 const DELETE_ROUNDS = 10;
+async function signInEmail(sa, uid) {
+  const token = await accessToken(sa, 'https://www.googleapis.com/auth/cloud-platform');
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/projects/' + encodeURIComponent(sa.project_id) + '/accounts:lookup', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: [uid] }) });
+  if (!r.ok) throw new Error('accounts:lookup ' + r.status);
+  const u = (((await r.json()) || {}).users || [])[0] || {};
+  return { email: String(u.email || ''), confirmed: u.emailVerified === true };
+}
+async function emailConfirmed(sa, who) {
+  if (who.emailVerified) return true;
+  try { return (await signInEmail(sa, who.uid)).confirmed; } catch (e) { console.error('email check', e && e.message); return false; }
+}
+const FEEDBACK_KEEP_DAYS = 365;
+async function dropFeedback(fs, where) {
+  for (let i = 0; i < 40; i++) {
+    const rows = await fs.run('feedback', { select: { fields: [{ fieldPath: '__name__' }] }, where: { fieldFilter: where }, limit: 200 });
+    if (rows.length) await fs.deleteMany(rows.map((x) => fs.docName('feedback/' + x.id)));
+    if (rows.length < 200) return;
+  }
+}
+const feedbackBy = (uid) => ({ field: { fieldPath: 'uid' }, op: 'EQUAL', value: strVal(uid) });
 async function deleteSignIn(sa, uid) {
   const token = await accessToken(sa, 'https://www.googleapis.com/auth/cloud-platform');
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/projects/' + encodeURIComponent(sa.project_id) + '/accounts:delete', {
@@ -1593,6 +1614,7 @@ async function leaveOtherCircles(fs, uid, others) {
     if (o.runs) continue;
     await fs.remove(hp(o.hid, 'members/' + uid));
     await dropInvitesOf(fs, o.hid, uid);
+    await dropLapsedAi(fs, o.hid);
     for (const sub of await fs.list(hp(o.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
   }
 }
@@ -1662,6 +1684,7 @@ async function handleCircleDelete(request, env) {
     return json({ ok: true, done: false, deleted });
   }
   await leaveOtherCircles(fs, who.uid, rest);
+  await dropFeedback(fs, feedbackBy(who.uid));
   await fs.deleteMany([fs.docName('households/' + hid), fs.docName('bridge/verify-' + who.uid), fs.docName(markPath), fs.docName('users/' + who.uid)]);
   try { await deleteSignIn(sa, who.uid); }
   catch (e) { console.error('circle-delete: sign-in', e && e.message); return json({ ok: true, done: true, deleted, signIn: false }); }
@@ -1684,9 +1707,11 @@ async function handleAccountDelete(request, env) {
     } else if (circle.house && runsCircle(circle, who.uid, me)) return json({ error: 'runs-circle', message: 'You run this care circle. Hand it to someone else in Settings first, or delete the whole circle.' }, 409);
     await fs.remove(hp(me.hid, 'members/' + who.uid));
     await dropInvitesOf(fs, me.hid, who.uid);
+    await dropLapsedAi(fs, me.hid);
     for (const sub of await fs.list(hp(me.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === who.uid) await fs.remove(sub.path);
   }
   await leaveOtherCircles(fs, who.uid, others);
+  await dropFeedback(fs, feedbackBy(who.uid));
   await fs.deleteMany([fs.docName('users/' + who.uid), fs.docName('bridge/verify-' + who.uid)]);
   try { await deleteSignIn(sa, who.uid); }
   catch (e) { console.error('account-delete: sign-in', e && e.message); return json({ ok: true, signIn: false }); }
@@ -2034,6 +2059,8 @@ async function circleIsEmpty(fs, hid) {
 }
 async function tidyChecks(env) {
   const fs = await firestore(env), today = londonNow().day;
+  try { await dropFeedback(fs, { field: { fieldPath: 'at' }, op: 'LESS_THAN', value: { timestampValue: new Date(Date.now() - FEEDBACK_KEEP_DAYS * 864e5).toISOString() } }); }
+  catch (e) { console.error('feedback tidy', e && e.message); }
   for (const rec of await fs.list('authorityChecks')) {
     try {
       const R = rec.fields, state = f(R, 'state'), hid = f(R, 'household');
@@ -2280,7 +2307,7 @@ async function memberAi(fs, me, who, body) {
   if (f(mem.fields, 'role') !== 'family' || f(mem.fields, 'relation') === 'patient') return json({ error: 'bad-request', message: 'Only a family member can use Daybook Assistant. A supporter never can.' }, 400);
   if (typeof body.aiDecides === 'boolean') {
     if (!(me.role === 'family' && me.relation === 'patient')) return json({ error: 'unauthorised', message: 'Only the patient can choose who decides this for them.' }, 403);
-    if (!body.aiDecides) { await fs.mergePaths(path, {}, ['aiDecides']); return json({ ok: true, aiDecides: false }); }
+    if (!body.aiDecides) { await fs.mergePaths(path, {}, ['aiDecides']); await dropLapsedAi(fs, me.hid); return json({ ok: true, aiDecides: false, circle: !!(await circleAiState(fs, me.hid)) }); }
     await fs.mergePaths(path, { aiDecides: { mapValue: { fields: { by: strVal(who.uid), at: nowTs(), words: strVal(AI_DECIDES_WORDS) } } }, ai: { booleanValue: true } }, ['aiDecides', 'ai']);
     return json({ ok: true, aiDecides: true, ai: true });
   }
@@ -2306,6 +2333,12 @@ async function handleJoin(request, env) {
   if (current.hid && circleList(urecJoin).length >= CIRCLES_MAX) return json({ error: 'limit', message: 'That is as many care circles as one sign-in can hold.' }, 400);
   const name = clean(body.name, 40) || f(inv.fields, 'name') || 'Member';
   if (f(inv.fields, 'relation') === 'patient' && inv.patientUid) return json({ error: 'invite', message: 'This care circle already has its patient. Ask for a new invite as a carer or family member.' }, 409);
+  if (f(inv.fields, 'relation') === 'patient' && who.email && !(await emailConfirmed(a.sa, who))) {
+    const sent = await fs.get('bridge/verify-' + who.uid);
+    const justSent = sent && f(sent.fields, 'day') === londonNow().day && Number(f(sent.fields, 'count') || 0) > 0 && Date.now() - Date.parse(f(sent.fields, 'updatedAt') || '') < 10 * 60000;
+    if (!justSent) { const r = await handleVerifyEmail(request, env); if (!r.ok) { const why = await r.json().catch(() => ({})); return json({ error: 'unverified', message: 'This invite is for the patient, so your email address has to be confirmed first. ' + (why.message || 'The link could not be sent just now. Try again in a minute.') }, 403); } }
+    return json({ error: 'unverified', message: 'This invite is for the patient, so please confirm your email address first. A link has been sent to ' + who.email + '. Look in junk or spam too. Tap the link, then come back here and join again.' }, 403);
+  }
   const joinCons = body.consent || {};
   if (body.consent && f(inv.fields, 'relation') === 'patient' && (joinCons.agreed !== true || !consentWords(joinCons))) return json({ error: 'consent', message: 'Please tick the box to agree to Daybook keeping your health information.' }, 400);
   const got = await fs.mergeIf(hp(inv.hid, 'invites/' + code), { used: { booleanValue: true }, usedBy: strVal(who.uid), usedAt: nowTs() }, inv.updateTime);
@@ -2317,7 +2350,7 @@ async function handleJoin(request, env) {
   await tellInviter(env, fs, inv.hid, f(inv.fields, 'createdBy'), name, invRole).catch((e) => console.error('join: tell', e && e.message));
   await setCircles(fs, who.uid, [...circleList(urecJoin), inv.hid], inv.hid, name);
   await fs.remove('inviteCodes/' + code);
-  if (body.consent && f(inv.fields, 'relation') === 'patient') await recordConsent(fs, inv.hid, consentRecord(who, name, 'given', 'invite', joinCons));
+  if (body.consent && f(inv.fields, 'relation') === 'patient') { await recordConsent(fs, inv.hid, consentRecord(who, name, 'given', 'invite', joinCons)); await dropLapsedAi(fs, inv.hid); }
   return json({ ok: true, household: inv.hid, householdName: inv.householdName, patientName: inv.householdName, name, role: f(inv.fields, 'role') });
 }
 
@@ -2366,7 +2399,15 @@ async function handleCircles(request, env) {
   const expired = ask && Date.parse(f(ask.fields, 'expires') || '') < Date.now();
   if (!ask || expired) return json({ error: 'ask', message: 'That request has run out or been used. Ask them to send a new one.' }, 400);
   const asker = f(ask.fields, 'uid'), askerName = f(ask.fields, 'name') || 'Someone';
-  if (body.what === 'ask-info') return json({ ok: true, name: askerName, self: asker === who.uid });
+  if (body.what === 'ask-info') {
+    const out = { ok: true, name: askerName, self: asker === who.uid };
+    if (out.self) return json(out);
+    const mine = await memberOf(fs, who.uid), circle = mine.hid ? await circleOf(fs, mine.hid) : null;
+    if (!circle || !circle.house || !runsCircle(circle, who.uid, mine)) return json(out);
+    try { const s = await signInEmail(a.sa, asker); out.emailChecked = true; out.emailConfirmed = Boolean(s.email && s.confirmed); if (out.emailConfirmed) out.email = s.email; }
+    catch (e) { console.error('ask email', e && e.message); }
+    return json(out);
+  }
   if (asker === who.uid) return json({ error: 'ask', message: 'That is your own request. Send the link to the person whose circle you want to join.' }, 400);
   if (body.what === 'ask-decline') { await fs.remove('askCodes/' + code); return json({ ok: true }); }
   if (body.what !== 'ask-accept') return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
@@ -2582,6 +2623,7 @@ async function handleRemoveMember(request, env) {
   await fs.remove(hp(me.hid, 'members/' + uid));
   await dropCircle(fs, uid, me.hid);
   await dropInvitesOf(fs, me.hid, uid);
+  await dropLapsedAi(fs, me.hid);
   const subs = await fs.list(hp(me.hid, 'pushSubs'));
   for (const sub of subs) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
   return json({ ok: true });
@@ -2609,8 +2651,13 @@ function memberMayUseAi(memFields) {
 async function circleAiState(fs, hid) {
   const house = await fs.get('households/' + hid);
   const c = house && house.fields && house.fields.aiConsent && house.fields.aiConsent.mapValue && house.fields.aiConsent.mapValue.fields;
-  return c && Number(f(c, 'version') || 0) >= AI_CONSENT_VERSION;
+  if (!c || Number(f(c, 'version') || 0) < AI_CONSENT_VERSION) return false;
+  const by = f(c, 'by');
+  if (!by || await aiBasis(fs, hid, by)) return true;
+  await fs.mergePaths('households/' + hid, {}, ['aiConsent']);
+  return false;
 }
+async function dropLapsedAi(fs, hid) { try { await circleAiState(fs, hid); } catch (e) { console.error('ai lapse', e && e.message); } }
 async function handleAiConsent(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   const { who, fs } = a;

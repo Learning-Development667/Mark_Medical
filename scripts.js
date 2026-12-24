@@ -7,12 +7,12 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
-  collection, doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, getDocsFromServer,
+  collection, doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, getDocsFromServer, getDocFromServer,
   query, where, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, writeBatch, deleteField, runTransaction,
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '613';
+const APP_VERSION = '614';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -400,6 +400,34 @@ document.addEventListener('click', (ev) => {
   ev.preventDefault(); ev.stopImmediatePropagation();
 }, true);
 const SECOND_TAP_MS = 500;
+const typedStart = new WeakMap(), typedIn = new WeakSet();
+$('sheet-body').addEventListener('focusin', (ev) => { if (draftable(ev.target) && !typedStart.has(ev.target)) typedStart.set(ev.target, ev.target.value); });
+$('sheet-body').addEventListener('input', (ev) => { if (draftable(ev.target) && !ev.target.readOnly) typedIn.add(ev.target); });
+function unsavedWords() {
+  if (state.checkinProgress || $('sheet-body').querySelector('.weekcheck')) return false;
+  return [...$('sheet-body').querySelectorAll('textarea, input')].some((el) => typedIn.has(el) && !el.closest('[hidden]') && el.value.trim() && el.value.trim() !== String(typedStart.get(el) || '').trim());
+}
+function leaveSheet() {
+  if (document.querySelector('.keepask')) return;
+  if (state.sheetGuard && state.sheetGuard() === false) return;
+  if (!unsavedWords()) { closeSheet({ force: true }); return; }
+  stopSpeech();
+  const seq = state.sheetSeq, back = document.activeElement;
+  const dlg = h('dialog', { class: 'ai-consent keepask', 'aria-labelledby': 'keepask-title' },
+    h('h2', { id: 'keepask-title', text: 'Keep writing, or throw it away?' }),
+    h('p', { text: 'What you typed is not saved yet.' }),
+    h('div', { class: 'ai-consent-actions' },
+      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => dlg.close('keep') }, 'Keep writing'),
+      h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => dlg.close('throw') }, 'Throw it away')));
+  dlg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dlg.close('keep'); } });
+  dlg.addEventListener('close', () => {
+    const away = dlg.returnValue === 'throw'; dlg.remove();
+    if (away && seq === state.sheetSeq) closeSheet({ force: true });
+    else if (back && document.contains(back) && back.focus) back.focus({ preventScroll: true });
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+}
 function closeSheet(opts) {
   if (state.sheetGuard && !(opts && opts.force === true) && state.sheetGuard() === false) return;
   if (!$('sheet').hidden) { sheetClosedAt = Date.now(); closingPress = lastPress; }
@@ -447,7 +475,7 @@ function closeSheet(opts) {
     const fast = dy > 40 && Date.now() - t0 < 250;
     if (dy > 90 || fast) {
       panel.style.transition = 'transform 160ms ease-in'; panel.style.transform = 'translateY(100%)';
-      setTimeout(() => { closeSheet(); reset(); panel.style.animation = ''; }, 150);
+      setTimeout(() => { reset(); leaveSheet(); panel.style.animation = ''; }, 150);
     } else { panel.style.transition = 'transform 180ms ease-out'; panel.style.transform = ''; setTimeout(() => { panel.style.transition = ''; panel.style.animation = ''; }, 200); }
   };
   panel.addEventListener('touchend', end);
@@ -457,7 +485,8 @@ function androidBack() {
   const pick = document.querySelector('.pickchoice'); if (pick) { pick.remove(); return; }
   if (document.querySelector('.scheck')) { closeSpeakCheck(); return; }
   if (document.querySelector('.bigedit')) { closeBigEdit(); return; }
-  if (!$('sheet').hidden) { closeSheet(); return; }
+  if (document.querySelector('.keepask')) { document.querySelector('.keepask').close('keep'); return; }
+  if (!$('sheet').hidden) { leaveSheet(); return; }
   const view = document.querySelector('.view:not([hidden])');
   const back = view && [...view.querySelectorAll('[id$="-back"]')].find((b) => b.offsetParent !== null);
   if (back) { back.click(); return; }
@@ -479,7 +508,7 @@ if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.is
     else if (C.registerPlugin) C.registerPlugin('App').addListener('backButton', () => androidBack());
   } catch (e) { console.warn('Back button', e); }
 }
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.querySelector('.bigedit')) { ev.preventDefault(); closeBigEdit(); return; } if (ev.key === 'Escape' && !$('sheet').hidden) { ev.preventDefault(); closeSheet(); } });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.querySelector('.bigedit')) { ev.preventDefault(); closeBigEdit(); return; } if (ev.key === 'Escape' && !$('sheet').hidden) { ev.preventDefault(); leaveSheet(); } });
 (function keepSheetAboveKeyboard() {
   const vv = window.visualViewport;
   if (!vv) return;
@@ -838,12 +867,37 @@ function clearSheetDrafts() {
   for (const k of Object.keys(all)) if (k.startsWith(pre)) { delete all[k]; changed = true; }
   if (changed) writeDrafts(all);
 }
+const PREFILLED = ['sleepHours', 'nightToilet'];
+function anyAnswer(a) { return Object.keys(a || {}).some((k) => { const v = a[k]; return !PREFILLED.includes(k) && v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some((x) => x != null && x !== '' && !(Array.isArray(x) && !x.length))); }); }
+let keepingParts = false;
+async function keepPartCheckins() {
+  if (keepingParts || state.readOnly || state.viewer || (!state.demo && !state.household) || !$('sheet').hidden || (!state.demo && navigator.onLine === false)) return;
+  keepingParts = true;
+  const hid = state.household, due = checkinDue();
+  try {
+    for (const k of keptCheckins()) {
+      if (isWeekSlot(k.slot) || !CHECKIN_QUESTIONS[k.slot] || k.day >= due.day || (!k.local && k.by && k.by !== state.name) || findCheckin(k.day, k.slot)) continue;
+      const p = readProgress(k.slot, k.day);
+      if (!p || (p.by && p.by !== state.name)) continue;
+      if (!anyAnswer(p.answers)) { clearProgress(k.slot, k.day); continue; }
+      const id = checkinId(k.day, k.slot);
+      if (!state.demo) { const there = await getDocFromServer(hdoc('entries', id)); if (hid !== state.household || !$('sheet').hidden) return; if (there.exists()) { clearProgress(k.slot, k.day); continue; } }
+      const saved = await saveCheckin(k.slot, k.day, p.answers, null, { quiet: true, part: true });
+      if (!saved) continue;
+      if (p.answers.night) await saveNightEntry(k.day, p.answers.night, sleepOnDay(k.day)).catch((e) => console.error(e));
+      clearProgress(k.slot, k.day);
+      toast(checkinTitle(k.slot) + ' for ' + fmtDayShort(k.day) + ' was part done. The answers you gave are kept.', { label: 'Finish it', onClick: () => openCheckin(k.slot, k.day) });
+    }
+  } catch (e) { console.warn('part check-ins', e && e.message); }
+  finally { keepingParts = false; }
+}
 function offerDraft(tries = 0) {
   if (state.readOnly || state.viewer) return;
   if (!state.demo && !state.recentLoaded) { if (tries < 20) setTimeout(() => offerDraft(tries + 1), 1000); return; }
   for (const k of keptCheckins()) if (findCheckin(k.day, k.slot) && (k.local || !k.by || k.by === state.name)) clearProgress(k.slot, k.day);
+  keepPartCheckins();
   const list = Object.values(readDrafts()).filter((d) => d.reopen).sort((a, b) => b.at - a.at);
-  for (const k of keptCheckins()) if (!findCheckin(k.day, k.slot) && (k.local || !k.by || k.by === state.name)) list.push({ at: k.at, reopen: 'checkin:' + k.slot + ':' + k.day, title: checkinTitle(k.slot) });
+  for (const k of keptCheckins()) if (k.day >= checkinDue().day && !findCheckin(k.day, k.slot) && (k.local || !k.by || k.by === state.name)) list.push({ at: k.at, reopen: 'checkin:' + k.slot + ':' + k.day, title: checkinTitle(k.slot) });
   list.sort((a, b) => b.at - a.at);
   const d = list.find((x) => /^checkin:/.test(x.reopen) ? (!offeredEver(x.reopen) && Date.now() - x.at < CHECKIN_OFFER_MS) : !offeredBefore(x.reopen, x.at));
   if (!d) return;
@@ -872,8 +926,9 @@ function draftKeys(slot, day) {
   const all = (state.profile && state.profile.checkinDrafts) || {};
   return [...new Set([progDraftKey(slot, day), slot + ':' + day])].filter((k) => all[k] && ownDraft(k, all[k]));
 }
+const PROG_DAYS = 90;
 function readProgress(slot, day) {
-  const cut = Date.now() - DRAFT_DAYS * 86400000;
+  const cut = Date.now() - PROG_DAYS * 86400000;
   let local = null; try { local = JSON.parse(progStore().getItem(progKey(slot, day)) || 'null'); } catch (e) { local = null; }
   let remote = null;
   const r = draftKeys(slot, day).map((k) => state.profile.checkinDrafts[k]).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0];
@@ -899,7 +954,7 @@ function clearProgress(slot, day) {
   if (had.length || progWritten) { progWritten = false; setDoc(hdoc('profile', 'main'), { checkinDrafts: Object.fromEntries([...new Set([progDraftKey(slot, day), ...had])].map((k) => [k, deleteField()])) }, { merge: true }).catch((e) => console.error(e)); }
 }
 function keptCheckins() {
-  const cut = Date.now() - DRAFT_DAYS * 86400000, out = {};
+  const cut = Date.now() - PROG_DAYS * 86400000, out = {};
   try {
     const store = progStore();
     for (let i = 0; i < store.length; i++) {
@@ -1373,15 +1428,17 @@ const relationChips = (holder, prefix) => {
 const signupRelation = relationChips($('signup-relation'), 'signup');
 const nohouseholdRelation = relationChips($('nohousehold-relation'), 'nohousehold');
 function circleSetupError(r, get) { return get && get.check && !get.check() ? 'Please check the boxes marked in red.' : ''; }
+const joinConsents = {};
 async function joinCircle(code, name) {
   let info = null;
   try { const r = await fetch(BRIDGE.url.replace(/\/$/, '') + '/invite-info?code=' + encodeURIComponent(code)); info = await r.json(); } catch (e) {  }
-  let consent = null;
-  if (info && info.valid && info.relation === 'patient') {
+  let consent = joinConsents[code] || null;
+  if (!consent && info && info.valid && info.relation === 'patient') {
     consent = await askConsent('Before you join', 'This is your care circle. ' + (info.from ? info.from + ' set it up for you. ' : '') + 'Nothing is kept until you agree.');
     if (!consent) throw new Error('You need to agree before joining your care circle. Open the invite link again when you are ready.');
   }
-  return bridgeCall('/join', { code, name, ...(consent ? { consent } : {}) });
+  try { return await bridgeCall('/join', { code, name, ...(consent ? { consent } : {}) }); }
+  catch (e) { if (e.code === 'unverified') { if (consent) joinConsents[code] = consent; if (!state.household) state.pendingInvite = code; } throw e; }
 }
 function askConsent(title, intro) {
   return new Promise((resolve) => {
@@ -1670,7 +1727,7 @@ document.addEventListener('click', (ev) => {
   try {
     await applyActionCode(mainAuth, code);
     try { if (mainAuth.currentUser) { await mainAuth.currentUser.reload(); await mainAuth.currentUser.getIdToken(true); } } catch (e) {  }
-    toast('Email confirmed, thank you. You can send reports to your team now.', { label: 'OK', onClick() {} });
+    toast('Email confirmed, thank you. If you were joining a care circle, open your invite again. You can send reports to your team too.', { label: 'OK', onClick() {} });
   } catch (e) {
     const used = e && /expired|invalid-action-code/.test(e.code || '');
     toast(used ? 'That confirm link has expired or was already used. If reports still will not send, ask for a new link from Send to the team.' : 'Could not confirm the email just now (' + errText(e) + '). Try the link again in a minute.', { label: 'OK', onClick() {} });
@@ -1851,6 +1908,7 @@ async function enterApp(user) {
     setTimeout(checkConsent, 1200);
     syncReminders();
     setTimeout(() => syncHealth(false), 4000);
+    setTimeout(checkHeld, 3000);
     moveOldDrafts().finally(() => setTimeout(() => offerDraft(), 1500));
     setTimeout(tellPlanIfOwed, 5000);
     setTimeout(offerCircle, 2500);
@@ -2074,7 +2132,7 @@ async function leaveDemo() {
   if (await confirmSheet('Leave the demo', live ? 'Go back to the sign-in screen? Anything you added to the shared demo stays there until it is wiped tonight.' : 'Go back to the sign-in screen? Nothing you tried in the demo is kept.', 'Leave demo', false)) { if (live) exitLiveDemo(); else exitPreview(); }
 }
 $('guest-pill').addEventListener('click', leaveDemo);
-const FORGET_ON_SIGNOUT = ['daybook.exercise.avoid', 'daybook.circlelist.', 'daybook.reminders.circles', 'daybook.drafts', 'daybook.drafts.', 'daybook.plan.', 'daybook.draft.offered', 'daybook.checkin.', 'daybook.account.', 'daybook.feedback.', 'daybook.operator.', 'daybook.meds.autoOpened'];
+const FORGET_ON_SIGNOUT = ['daybook.exercise.avoid', 'daybook.circlelist.', 'daybook.reminders.circles', 'daybook.drafts', 'daybook.drafts.', 'daybook.unsaved.', 'daybook.plan.', 'daybook.draft.offered', 'daybook.checkin.', 'daybook.account.', 'daybook.feedback.', 'daybook.operator.', 'daybook.meds.autoOpened'];
 function forgetPhoneData() {
   try {
     for (const k of Object.keys(localStorage)) if (FORGET_ON_SIGNOUT.some((p) => k === p || (p.endsWith('.') && k.startsWith(p)))) localStorage.removeItem(k);
@@ -3699,7 +3757,8 @@ function aiTicks(m, me, o) {
     out.push(aiTick('Can decide this for me', 'Lets ' + name + ' switch Daybook Assistant on or off and choose who uses it, if you are too unwell to.', decides, async (on) => {
       if (on && !(await confirmSheet('Let ' + name + ' decide this for you?', name + ' could then switch Daybook Assistant on or off for your care circle, and choose who in it can use it, as you can. You can take this back here at any time.', 'Let ' + name + ' decide'))) throw new Error('');
       await memberSet(on ? { aiDecides: true, ai: true } : { aiDecides: false }, on ? name + ' can decide this for you now' : name + ' no longer decides this for you');
-      syncHouseholdCard();
+      state.aiCircle = undefined;
+      syncHouseholdCard(); syncAiCard();
     }));
   }
   return out;
@@ -4590,9 +4649,94 @@ function watchMeals() {
 }
 
 const lastExerciseWrite = new Map();
+const UNSAVED_PREFIX = 'daybook.unsaved.';
+const pageStarted = Date.now();
+const unsavedKey = () => UNSAVED_PREFIX + (state.household || '') + '.' + (myUid() || '');
+function readUnsaved() { try { const v = JSON.parse(localStorage.getItem(unsavedKey()) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function writeUnsaved(list) { try { if (list.length) localStorage.setItem(unsavedKey(), JSON.stringify(list.slice(-80))); else localStorage.removeItem(unsavedKey()); } catch (e) {  } }
+function plainOnly(v) { return v == null || typeof v !== 'object' || (Array.isArray(v) ? v.every(plainOnly) : Object.getPrototypeOf(v) === Object.prototype && Object.values(v).every(plainOnly)); }
+function holdWrite(act, id, data, at) {
+  const clean = {};
+  Object.keys(data).forEach((k) => { if (k !== 'at' && plainOnly(data[k])) clean[k] = data[k]; });
+  const again = Object.keys(data).every((k) => k === 'at' || plainOnly(data[k]));
+  if (JSON.stringify(clean).length > 100000) return '';
+  const key = id + ':' + Date.now() + ':' + Math.random().toString(36).slice(2, 7);
+  writeUnsaved(readUnsaved().concat({ key, act, id, data: clean, at: at ? at.getTime() : 0, when: Date.now(), again }));
+  return key;
+}
+function dropHeld(key) { if (key) writeUnsaved(readUnsaved().filter((x) => x.key !== key)); }
+function refuseHeld(key, quiet) {
+  if (key) writeUnsaved(readUnsaved().map((x) => (x.key === key ? { ...x, refused: true } : x)));
+  if (!quiet) toast(key ? 'This was not saved. It is kept on Today, so you can save it again.' : 'That was not saved. Please try again.');
+  renderUnsaved();
+}
+function watchWrite(p, key, rethrow) {
+  return p.then((v) => { dropHeld(key); return v; }, (e) => { console.error(e); refuseHeld(key, rethrow); if (rethrow) throw e; });
+}
+function unsavedWhat(x) {
+  const d = x.data;
+  if (x.act === 'checkin') return checkinTitle(d.slot) + ', ' + fmtDayShort(d.day);
+  const t = d.type || (findEntry(x.id) || {}).type;
+  const name = { note: 'Note', question: 'Question for the team', food: 'Food', drink: 'Drink', med: 'Medicine', pain: 'Pain', mood: 'Mood', symptom: 'Symptom', bowel: 'Toilet', temp: 'Temperature', vitals: 'Vitals', weight: 'Weight', sleep: 'Sleep', exercise: 'Exercise' }[t] || 'An entry';
+  const at = x.at ? new Date(x.at) : new Date(x.when);
+  return name + ', ' + fmtDayShort(dayStr(at)) + ' ' + fmtTime(at);
+}
+function findEntry(id) { return [...(state.recentEntries || []), ...(state.dayEntries || [])].find((e) => e.id === id) || null; }
+function unsavedText(x) {
+  const d = x.data, out = [];
+  if (x.act === 'checkin') {
+    (CHECKIN_QUESTIONS[d.slot] || []).forEach((q) => { const v = d.answers[q.key]; if (v != null && v !== '' && typeof v !== 'object') out.push((CHECKIN_LABELS[q.key] || q.key) + ': ' + v); if (q.note && d.answers[q.note]) out.push(d.answers[q.note]); });
+    return out.join('. ');
+  }
+  ['name', 'note', 'detail', 'dose', 'amount', 'reason', 'answer'].forEach((k) => { if (typeof d[k] === 'string' && d[k].trim()) out.push(d[k].trim()); });
+  if (d.value != null && typeof d.value !== 'object') out.push(String(d.value) + (d.unit ? ' ' + d.unit : ''));
+  return out.join('. ');
+}
+async function saveAgain(x) {
+  dropHeld(x.key); renderUnsaved();
+  const at = x.at ? new Date(x.at) : undefined;
+  if (x.act === 'checkin') await saveCheckin(x.data.slot, x.data.day, x.data.answers, findCheckin(x.data.day, x.data.slot), x.data.opts || {});
+  else if (x.act === 'edit') await updateEntry(x.id, { ...x.data, ...(at ? { at } : {}) });
+  else { const id = await addEntry({ ...x.data, ...(at ? { at } : {}) }, x.id); if (id) toast('Saved'); }
+}
+function renderUnsaved() {
+  const box = $('unsaved-now');
+  if (!box) return;
+  const list = state.household ? readUnsaved().filter((x) => x.refused) : [];
+  box.hidden = !list.length;
+  box.replaceChildren(...(list.length ? [h('p', { class: 'due-kick', text: list.length === 1 ? 'This was not saved' : 'These were not saved' })] : []),
+    ...list.map((x) => {
+      const words = unsavedText(x);
+      return h('div', { class: 'due-row' },
+        h('p', { class: 'due-name', text: unsavedWhat(x) }),
+        words ? h('p', { class: 'due-sub unsaved-words', text: words }) : null,
+        h('div', { class: 'due-btns' },
+          x.again && !state.readOnly ? h('button', { class: 'btn btn-primary', type: 'button', onclick: (ev) => withBusy(ev.currentTarget, 'Saving', () => saveAgain(x)) }, 'Save it again') : null,
+          words ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await copyText(words); toast('Copied'); } }, 'Copy the words') : null,
+          h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { dropHeld(x.key); renderUnsaved(); } }, 'Throw it away')));
+    }));
+}
+async function checkHeld() {
+  if (state.demo || !state.household) return;
+  renderUnsaved();
+  const hid = state.household, old = readUnsaved().filter((x) => !x.refused && x.when < pageStarted);
+  if (!old.length) return;
+  try { await waitForPendingWrites(db); } catch (e) { return; }
+  let lost = 0;
+  for (const x of old) {
+    if (hid !== state.household) return;
+    let there;
+    try { there = await getDocFromServer(hdoc('entries', x.id)); } catch (e) { continue; }
+    const d = there.exists() ? there.data() : null, sent = d && tsDate(d.updatedAt || d.createdAt);
+    const kept = d && (x.act === 'add' || (sent && sent.getTime() > x.when - 3600000));
+    if (kept || (!d && x.act === 'edit')) dropHeld(x.key);
+    else { writeUnsaved(readUnsaved().map((y) => (y.key === x.key ? { ...y, refused: true } : y))); lost++; }
+  }
+  if (lost) renderUnsaved();
+}
 function soon(p) {
   let late = false;
-  const held = p.catch((e) => { if (!late) throw e; console.error(e); toast('Not saved (' + errText(e) + '). Please try again.'); });
+  const held = p.catch((e) => { if (!late) throw e; console.error(e); toast('That was not saved. Please try again.'); });
   return Promise.race([held, new Promise((done) => setTimeout(() => { late = true; done(); }, navigator.onLine === false ? 0 : 6000))]);
 }
 async function addEntry(data, fixedId) {
@@ -4626,8 +4770,8 @@ async function addEntry(data, fixedId) {
   try { ref = fixedId ? hdoc('entries', fixedId) : doc(hcol('entries')); }
   catch (e) { console.error(e); toast('Not saved. Sign in again, then add it.'); return null; }
   noteChanged(ref.id);
-  try { setDoc(ref, entry).catch((e) => { console.error(e); toast('Not saved (' + errText(e) + '). Please add it again.'); }); }
-  catch (e) { console.error(e); toast('Not saved (' + errText(e) + '). Please try again.'); return null; }
+  try { const held = holdWrite('add', ref.id, data, at); watchWrite(setDoc(ref, entry), held); }
+  catch (e) { console.error(e); toast('That was not saved. Please try again.'); return null; }
   return remember(ref.id);
 }
 
@@ -4648,7 +4792,8 @@ async function updateEntry(id, data) {
   }
   const patch = { ...fields, updatedAt: serverTimestamp() };
   if (at) patch.at = Timestamp.fromDate(at);
-  await soon(updateDoc(hdoc('entries', id), patch));
+  const held = holdWrite('edit', id, fields, at);
+  await soon(watchWrite(updateDoc(hdoc('entries', id), patch), held, true));
 }
 
 async function clearCheckinMarks(day, slot) {
@@ -4666,6 +4811,7 @@ function deleteEntry(id) {
   const fdrink = foodDrinkOf(id);
   if (fdrink) deleteEntry(fdrink.id);
   noteChanged(null);
+  if (!state.demo) writeUnsaved(readUnsaved().filter((x) => x.id !== id));
   if (state.demo) {
     state.recentEntries = state.recentEntries.filter((e) => e.id !== id);
     state.dayEntries = state.dayEntries.filter((e) => e.id !== id);
@@ -4832,8 +4978,8 @@ function openDocs(from) {
   syncAnswerDocs();
 }
 
-$('sheet').addEventListener('click', (ev) => { if (ev.target.hasAttribute('data-close')) closeSheet(); });
-$('sheet-close').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', (ev) => { if (ev.target.hasAttribute('data-close')) leaveSheet(); });
+$('sheet-close').addEventListener('click', leaveSheet);
 
 $('day-prev').addEventListener('click', () => { state.selectedDay = addDays(state.selectedDay, -1); refreshDay(); });
 $('day-next').addEventListener('click', () => {
@@ -5061,7 +5207,7 @@ function renderDueNow() {
     ...(navigator.onLine === false && (state.recentEntries || []).some((e) => e.addedBy && e.addedBy !== state.name) ? [h('p', { class: 'due-sub', text: 'This phone is offline. It cannot see what others have logged.' })] : []));
 }
 setInterval(() => { if (!document.hidden && state.household && $('due-now')) renderDueNow(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state.household) renderDueNow(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.household) { renderDueNow(); if (state.recentLoaded) setTimeout(keepPartCheckins, 4000); } });
 function focusDueNow() {
   const box = $('due-now');
   if (!box || box.hidden) return;
@@ -12761,7 +12907,7 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
       .map((e) => ({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.note, context: e.type === 'note' ? '' : noteContext(e), src: { id: e.id, field: 'note', words: e.note, label: e.type === 'note' ? 'Note' : 'Note ' + (/^with /.test(noteContext(e)) ? '' : 'with ') + noteContext(e), day: e.day, time: hhmm(entryDate(e)), who: e.addedBy } }));
     list.filter((e) => e.type === 'checkin' && !isWeekSlot(e.slot) && !isCarerDaySlot(e.slot)).forEach((e) => {
       const keys = e.slot === 'carer' ? REPORT_CARER_KEYS : REPORT_CHECKIN_KEYS;
-      const ciCtx = isForSlot(e.slot) ? baseSlot(e.slot) + ' check-in, filled in by ' + (e.addedBy || 'a carer') + ' for ' + reportPatientName() : e.slot + ' check-in';
+      const ciCtx = isForSlot(e.slot) ? baseSlot(e.slot) + ' check-in, filled in by ' + (e.addedBy || 'a carer') + ' for ' + reportPatientName() : e.slot + ' check-in' + (e.part ? ', part done' : '');
       if (e.rough) {
         const w = 'Rough ' + (baseSlot(e.slot) === 'evening' ? 'evening' : 'morning');
         const others = (CHECKIN_QUESTIONS[e.slot] || []).some((q) => (q.kind === 'text' ? Boolean(e[q.key]) : e[q.key] != null));
@@ -13327,9 +13473,9 @@ function checkinSubmittedAt(c) { return tsDate(c.createdAt) || entryDate(c); }
 function checkinLine(c) {
   const bits = ['pain', 'mood'].filter((k) => c[k] != null).map((k) => k + ' ' + c[k]);
   if (isFasting(c.fast)) bits.push('fasting ' + fastWords(c.fast));
-  if (isForSlot(c.slot)) return checkinTitle(c.slot, c) + ' ' + fmtTime(checkinSubmittedAt(c)) + (c.rough ? ', rough ' + (baseSlot(c.slot) === 'evening' ? 'evening' : 'morning') : '') + (bits.length ? ', ' + bits.join(', ') : '');
+  if (isForSlot(c.slot)) return checkinTitle(c.slot, c) + (c.part ? ' part done ' : ' ') + fmtTime(checkinSubmittedAt(c)) + (c.rough ? ', rough ' + (baseSlot(c.slot) === 'evening' ? 'evening' : 'morning') : '') + (bits.length ? ', ' + bits.join(', ') : '');
   if (c.rough) return 'Rough ' + (c.slot === 'evening' ? 'evening' : 'morning') + ', saved ' + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
-  return checkinTitle(c.slot, c) + (c.done === false ? ' started ' : ' done ') + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
+  return checkinTitle(c.slot, c) + (c.done === false ? ' started ' : c.part ? ' part done ' : ' done ') + fmtTime(checkinSubmittedAt(c)) + (bits.length ? ', ' + bits.join(', ') : '');
 }
 function checkinOpenSet() { if (!state.openCheckins) state.openCheckins = new Set(); return state.openCheckins; }
 function checkinCard(c, inEntry) {
@@ -13371,7 +13517,7 @@ function checkinCard(c, inEntry) {
   const body = h('div', { class: 'cc-body', id: bodyId, hidden: !open },
     forP ? h('span', { class: 'pill pill-teal cc-for', text: 'Filled in by ' + (c.addedBy || 'a carer') }) : null,
     h('dl', { class: 'cc-list' }, ...rows), meta,
-    state.readOnly ? null : ownsCheckin(c) ? h('button', { class: 'btn btn-secondary cc-edit', type: 'button', onclick: () => openCheckin(c.slot, c.day) }, 'Edit')
+    state.readOnly ? null : ownsCheckin(c) ? h('button', { class: 'btn btn-secondary cc-edit', type: 'button', onclick: () => openCheckin(c.slot, c.day) }, c.part ? 'Finish it' : 'Edit')
       : h('p', { class: 'hint hint-small cc-locked', text: checkinOwnerWords(c) }));
   const head = h('button', { class: 'cc-head', type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': bodyId },
     h('span', { class: 'cc-check' }, icon('check')),
@@ -13967,11 +14113,12 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
   checkinNoteKeys(slot).forEach((k) => { data[k] = answers[k] || ''; });
   if (answers.rough) { data.rough = true; data.roughNote = String(answers.roughNote || '').trim(); }
   if ('done' in opts) data.done = Boolean(opts.done);
+  if (opts.part) data.part = true;
   const inProgress = Boolean(existing && existing.done === false);
   if (existing) {
     const keys = CHECKIN_QUESTIONS[slot].map((q) => q.key).filter((k) => k in data).concat(base === 'morning' ? ['sleepHours', 'night'] : [], checkinNoteKeys(slot), 'done' in data ? ['done'] : [], ['rough', 'roughNote']);
     const same = keys.every((k) => { const a = data[k] == null ? null : data[k], b = existing[k] == null ? null : existing[k]; if (Array.isArray(a) || Array.isArray(b) || (a && typeof a === 'object') || (b && typeof b === 'object')) return JSON.stringify(a) === JSON.stringify(b); return typeof a === 'string' || typeof b === 'string' ? String(a == null ? '' : a) === String(b == null ? '' : b) : a === b; });
-    if (same) { if (!opts.quiet) toast('No changes to save'); return null; }
+    if (same && !existing.part) { if (!opts.quiet) toast('No changes to save'); return null; }
     if (!inProgress) data.editedBy = state.name;
   }
   const mirror = {};
@@ -14003,12 +14150,13 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
     if (PART_SLOTS.includes(slot)) writes.push(setDoc(hdoc('entries', id + '_part'), { ...checkinPart(data), at: Timestamp.fromDate(at), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }).catch((e) => console.warn('check-in copy', e)));
     if (mirror.mood) writes.push(setDoc(hdoc('daymood', day), { mood: mirror.mood, updatedAt: serverTimestamp() }, { merge: true }));
     if ('sidefx' in data && !isForSlot(slot)) writes.push(syncFxEntries(slot, day, data.sidefx, at, data.addedBy).catch((e) => { console.error(e); toast('Check-in saved, but the side effects could not be filed'); }));
+    writes[0] = watchWrite(writes[0], holdWrite('checkin', id, { slot, day, answers: JSON.parse(JSON.stringify(answers)), opts }, at), true);
     await soon(Promise.all(writes));
     state.cycleFetched = 0;
     if (!$('view-chemo').hidden) renderChemo();
     if (!opts.quiet) toast(label);
     return { id, ...data, createdAt: existing && existing.createdAt };
-  } catch (e) { console.error(e); toast('Could not save the check-in'); return null; }
+  } catch (e) { console.error(e); toast('The check-in was not saved. Your answers are kept on Today.'); return null; }
 }
 
 function weekEndDay() { const n = state.profile && state.profile.weekEnd; return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 0; }
@@ -17196,7 +17344,7 @@ async function askToJoin(ev) {
       } }, 'Send the request');
       const copy = h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => { await copyText(msg); toast('Copied'); } }, 'Copy it');
       openSheet('Ask to join their circle', h('div', null,
-        h('p', { text: 'Send this to the person whose circle you want to join, by text, WhatsApp or email. When they open it and say yes, their circle appears under your name at the top.' }),
+        h('p', { text: 'Send this to the person whose circle you want to join, by text, WhatsApp or email. When they open it and say yes, their circle appears under your name at the top. They see your name and your email address, so they know it is you.' }),
         h('p', { class: 'circle-link', text: link }), share, copy,
         h('p', { class: 'hint', text: 'The link works once, for ' + d.days + ' days.' })));
     } catch (e) { toast(e.message || 'Could not make the link'); }
@@ -17217,8 +17365,8 @@ async function answerAsk(code) {
   let info = null;
   try { info = await bridgeCall('/circles', { what: 'ask-info', code }); } catch (e) { if (refusedForGood(e)) dropLink('ask'); toast(e.message || 'That request is not right'); return; }
   if (info.self) { dropLink('ask'); toast('That is your own request. Send it to the person whose circle you want to join.'); return; }
-  let role = 'family';
-  const opts = [['family', 'Carer, can add and change'], ['readonly', 'Can see, cannot change']];
+  let role = 'viewer';
+  const opts = [['viewer', 'See medicines, treatment and readings'], ['readonly', 'See everything, change nothing'], ['family', 'Carer, can add and change']];
   const chips = h('div', { class: 'presets', role: 'group', 'aria-label': 'What they can do' });
   const drawChips = () => chips.replaceChildren(...opts.map(([v, l]) => h('button', { class: 'preset' + (role === v ? ' is-active' : ''), type: 'button', 'aria-pressed': role === v ? 'true' : 'false', onclick: () => { role = v; drawChips(); } }, l)));
   drawChips();
@@ -17229,7 +17377,9 @@ async function answerAsk(code) {
   }));
   const no = h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => { dropLink('ask'); try { await bridgeCall('/circles', { what: 'ask-decline', code }); } catch (e) {  } closeSheet({ force: true }); toast('Request declined'); } }, 'Say no');
   openSheet(info.name + ' asks to join your care circle', h('div', null,
-    h('p', { text: info.name + ' would see your records, and add to them if you choose, as your carer. You can remove them at any time in Settings.' }),
+    info.emailChecked ? h('p', { class: 'ask-email' }, info.emailConfirmed ? 'Their confirmed email address: ' : 'They have not confirmed an email address, so Daybook cannot tell you who this is.', info.emailConfirmed ? h('b', { text: info.email }) : null) : null,
+    h('p', { text: 'Anyone can type a name. If you are not sure it is them, ring them before you say yes.' }),
+    h('p', { text: 'It starts on the least they can see. You can remove them at any time under More, Your care circle.' }),
     h('p', { class: 'fieldlabel', text: 'What can they do?' }), chips, yes, no));
 }
 $('user-chip').addEventListener('click', openCircles);
