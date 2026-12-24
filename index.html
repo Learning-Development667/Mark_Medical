@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=610">
+  <link rel="stylesheet" href="styles.css?v=611">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -76,7 +76,7 @@
       <span class="opener-pre">My Medical</span>
       <span class="opener-brand">Daybook</span>
       <span class="opener-strap">Your companion between appointments.</span>
-      <span class="pill pill-stage opener-stage" data-stage>Beta</span>
+      <span class="pill pill-stage opener-stage" data-stage hidden>Beta</span>
     </div>
     <div class="opener-foot">
       <span class="opener-co"><img src="icons/mark1apps-line.png" alt="" width="40" height="34"><span class="opener-made">Made by Mark 1 Apps Ltd</span></span>
@@ -89,7 +89,7 @@
     <div class="signin-card">
       <img class="signin-logo" src="icons/icon-192.png?i=2" alt="" width="72" height="72">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
-      <span class="pill pill-stage" data-stage>Beta</span>
+      <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p class="strapline">Your companion between appointments.</p>
       <p class="muted">Only the people you choose see your records: your care circle.</p>
       <form id="signin-form" autocomplete="on">
@@ -144,7 +144,7 @@
   <section id="signup" class="signin" hidden>
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
-      <span class="pill pill-stage" data-stage>Beta</span>
+      <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p class="strapline">Your companion between appointments.</p>
       <p id="signup-intro" class="muted">Your own Daybook, for you and the people you invite.</p>
       <form id="signup-form" autocomplete="on">
@@ -204,7 +204,7 @@
   <section id="nohousehold" class="signin" hidden>
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
-      <span class="pill pill-stage" data-stage>Beta</span>
+      <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p class="muted" id="nohousehold-who">This sign-in is not in a care circle yet.</p>
       <form id="nohousehold-form">
         <label class="field">
@@ -244,7 +244,7 @@
   <section id="noconfig" class="signin" hidden>
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
-      <span class="pill pill-stage" data-stage>Beta</span>
+      <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p><strong>config.js is missing.</strong></p>
       <p class="muted">Copy <code>config.example.js</code> to <code>config.js</code>, paste in the Firebase web config, then commit it. Accounts and care circles are made from the app itself.</p>
     </div>
@@ -1154,7 +1154,7 @@
             </div>
             <label class="field settings-target">
               <span>Daily protein target in grams, from the dietitian (optional)</span>
-              <input id="settings-protein" type="number" inputmode="numeric" min="0" step="5">
+              <input id="settings-protein" type="text" autocomplete="off" inputmode="numeric">
             </label>
             <label class="check"><input id="settings-protein-limit" type="checkbox"><span>It is a limit to stay under (a kidney diet, say)</span></label>
             <p class="hint">Each day's estimated protein is compared with it in the Food diary and in Notes for the team.</p>
@@ -1351,7 +1351,7 @@
         <div class="card">
           <p data-web-only>Add Daybook to the Home Screen from the Share menu in Safari to use it like an app.</p>
           <p>Built to meet WCAG 2.2 level AA, the web accessibility standard. Last checked on 28 September 2026, with automated tests (axe-core) and by hand, in light and dark.</p>
-          <p data-stage-note>Daybook is in Beta while it is readied for the App Store and Google Play. It works in full; some things may still change, and anything that goes wrong is worth telling Mark about.</p>
+          <p data-stage-note hidden>Daybook is in Beta while it is readied for the App Store and Google Play. It works in full; some things may still change, and anything that goes wrong is worth telling Mark about.</p>
           <p class="muted mono" id="app-version"></p>
           <div class="legal-links">
             <button class="btn btn-secondary btn-block" type="button" data-page="privacy">Privacy</button>
@@ -1490,7 +1490,7 @@
     <p class="strapline">Your companion between appointments.</p>
     <p>My Medical Daybook is a private, shared health record for a patient and the people looking after them. It keeps the days between appointments in one place: how you feel, readings, medicines and doses, food and drink, letters and what they mean, questions for the care team and their answers, treatment days and gentle exercise. Notes for the team turns it into a short summary for a ten-minute appointment.</p>
     <p>Made by Mark Brown, first for his own cancer treatment and the people around him, and run by Mark 1 Apps Ltd, a company registered in England and Wales (company number 17510025).</p>
-    <p data-stage-note>Daybook is in Beta while it is readied for the App Store and Google Play. It works in full; some things may still change, and anything that goes wrong is worth telling Mark about.</p>
+    <p data-stage-note hidden>Daybook is in Beta while it is readied for the App Store and Google Play. It works in full; some things may still change, and anything that goes wrong is worth telling Mark about.</p>
     <p class="muted mono" data-version></p>
     <h3>Not medical advice</h3>
     <p>Daybook helps you keep track and talk to your care team. It makes no diagnosis and is not medical advice. Any prompt to contact the team is general: follow what your own team and your alert card say. If you are worried, contact your care team or NHS 111. In an emergency call 999.</p>
@@ -1541,6 +1541,6 @@
   </div>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=610"></script>
+  <script type="module" src="scripts.js?v=611"></script>
 </body>
 </html>

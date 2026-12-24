@@ -533,7 +533,7 @@ body.is-readonly #doc-save-explanation,
 body.is-readonly #doc-delete,
 body.is-readonly #more-meals,
 body.is-readonly #settings-food,
-body.is-readonly #calls-edit, body.is-readonly .calls-actions { display: none; }
+body.is-readonly #calls-add, body.is-readonly #calls-edit, body.is-readonly .calls-actions { display: none; }
 
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
@@ -2317,6 +2317,7 @@ html.text-big .quickadd, html.text-big .reports { grid-template-columns: repeat(
 html.text-big .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.text-big .tab { font-size: calc(var(--fs-xs) / var(--ts, 1) * 1.15); }
 html.text-big .tile-label { font-size: calc(var(--fs-xs) / var(--ts, 1) * 1.2); }
+html.text-huge .daylabel { min-width: 0; overflow-wrap: anywhere; }
 html.text-huge .tiles, html.text-huge .quickadd, html.text-huge .reports { grid-template-columns: minmax(0, 1fr); }
 html.text-huge .checkin-row { align-items: flex-start; }
 html.text-big .typepick, html.text-big .presets { flex-wrap: wrap; }
@@ -2343,7 +2344,8 @@ html.text-big .today-tools { flex-wrap: wrap; }
 html.text-big .today-tools .hint { flex: 1 1 100%; }
 html.text-huge .pain-key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.text-huge .pain-key-cell { overflow-wrap: anywhere; }
-html.text-huge .med-head .med-log { flex: 1 1 100%; }
+html.text-huge .med-top { flex-wrap: wrap; }
+html.text-huge .med-top .med-log, html.text-huge .med-head .med-log { flex: 1 1 100%; }
 html.text-huge .entry { grid-template-columns: minmax(0, 1fr) auto; }
 html.text-huge .entry .entry-time { grid-column: 1 / -1; }
 html.text-huge .entry .entry-main { grid-column: 1; }

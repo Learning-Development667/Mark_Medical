@@ -651,9 +651,10 @@ export function foodBars(o, D, uid) {
     s += `<text x="${(leftSide ? x(i) - bw / 2 - 3 : right).toFixed(1)}" y="${T + 9}" font-size="6.2" fill="${C.slate}" text-anchor="${leftSide ? 'end' : 'start'}">${esc(o.callout.t)}</text>`;
   }
   const marks = !n ? [] : o.all ? D.map((_, i) => i) : [...new Set([0, 0.33, 0.66, 1].map((f) => Math.round(f * (n - 1))))];
-  marks.forEach((i) => { s += `<text x="${x(i).toFixed(1)}" y="${H - 3}" font-size="${o.all ? 5.6 : 6.2}" fill="${C.slate}" text-anchor="middle">${esc(o.all ? D[i].short : D[i].label)}</text>`; });
+  marks.forEach((i) => { const end = i === n - 1 && n > 3; s += `<text x="${end ? W : x(i).toFixed(1)}" y="${H - 3}" font-size="${o.all ? 5.6 : 6.2}" fill="${C.slate}" text-anchor="${end ? 'end' : 'middle'}">${esc(o.all ? D[i].short : D[i].label)}</text>`; });
   return s + '</svg>';
 }
+function overDays(n) { return n === 1 ? '1 day' : 'the ' + n + ' days'; }
 function stackedMacros(D, uid) {
   const W = 300, H = 138, L = 24, R = 6, T = 8, B = 13, pw = W - L - R, ph = H - T - B, n = D.length;
   const top = Math.max(200, ...D.map((d) => (d.p == null ? 0 : d.p + d.c + d.f)));
@@ -668,7 +669,7 @@ function stackedMacros(D, uid) {
     [[d.p, C.teal], [d.c, '#8FA6B8'], [d.f, C.amber]].forEach(([v, c]) => { s += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(base + v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(base) - y(base + v)).toFixed(1)}" fill="${c}"/>`; base += v; });
     if (d.u > 0 || d.partial) s += hatchLines(x(i) - bw / 2, y(base), bw, y(0) - y(base));
   });
-  (n ? [...new Set([0, 0.33, 0.66, 1].map((f) => Math.round(f * (n - 1))))] : []).forEach((i) => { s += `<text x="${x(i).toFixed(1)}" y="${H - 3}" font-size="6.2" fill="${C.slate}" text-anchor="middle">${esc(D[i].label)}</text>`; });
+  (n ? [...new Set([0, 0.33, 0.66, 1].map((f) => Math.round(f * (n - 1))))] : []).forEach((i) => { const end = i === n - 1 && n > 3; s += `<text x="${end ? W : x(i).toFixed(1)}" y="${H - 3}" font-size="6.2" fill="${C.slate}" text-anchor="${end ? 'end' : 'middle'}">${esc(D[i].label)}</text>`; });
   return s + '</svg>';
 }
 
@@ -988,6 +989,16 @@ async function paginate(frame, M, render, opts = {}) {
       if (M.pages[p + 1]) M.pages[p + 1].unshift(...rest); else M.pages.push(rest);
       moved = true;
     }
+    if (!moved && M.strip && !M.stripBelow && pages[0]) {
+      const strip = pages[0].querySelector('.strip'), foot = pages[0].querySelector('.foot');
+      if (strip && foot && strip.getBoundingClientRect().bottom > Math.min(foot.getBoundingClientRect().top, pages[0].getBoundingClientRect().top + pages[0].clientHeight - parseFloat(doc.defaultView.getComputedStyle(pages[0]).paddingBottom || 0) - foot.offsetHeight) - 1) {
+        M.stripBelow = true;
+        const from = M.items.length;
+        M.items.push(...M.strip.map((_, r) => ({ t: 'st', r })));
+        M.pages = [[...M.strip.map((_, r) => from + r), ...M.items.slice(0, from).map((_, i) => i)]];
+        moved = true;
+      }
+    }
     if (!moved) {
       const box = doc.querySelector('.mnotes .lines');
       const n = box ? Math.max(0, Math.floor((box.getBoundingClientRect().height * 25.4 / 96 - 1) / 7)) : 0;
@@ -1098,7 +1109,7 @@ export function moodReportHtml(W) {
       const it = W.items[i];
       if (it.t === 'brief') { close(); html += `<div class="wsec" data-i="${i}"><h2 class="sec">The period in brief <small>${esc(W.briefNote)}</small></h2><div class="brief">${W.brief.map((b) => `<p>${b.head ? `<b>${esc(b.head)}.</b> ` : ''}${esc(b.text)}</p>`).join('')}</div></div>`; return; }
       if (it.t === 'quotes') { close(); html += `<div class="wsec" data-i="${i}"><h2 class="sec">In ${esc(W.patient)}'s own words <small>${esc(W.quotesNote)}</small></h2><div class="quotes${W.quotes.length === 2 ? ' two' : W.quotes.length === 1 ? ' one' : ''}">${W.quotes.map((q) => `<div class="quote${q.low ? ' low' : ''}">${q.when ? `<time>${esc(q.when)}</time>` : ''}“${esc(q.text)}”</div>`).join('')}</div></div>`; return; }
-      if (it.t === 'two') { close(); html += `<div class="two" data-i="${i}"><div class="wsec"><h2 class="sec">What helped</h2>${W.helped.length ? list(W.helped) : '<p class="sm">Nothing written yet.</p>'}</div><div class="wsec"><h2 class="sec">What was hardest</h2>${W.hardest.length ? list(W.hardest) : '<p class="sm">Nothing written yet.</p>'}</div></div>`; return; }
+      if (it.t === 'two') { close(); const side = (title, l) => { const part = l.slice(it.a, it.b); return `<div class="wsec">${part.length || !it.a ? `<h2 class="sec">${title}${it.a ? ', continued' : ''}</h2>` : ''}${part.length ? list(part) : it.a ? '' : '<p class="sm">Nothing written yet.</p>'}</div>`; }; html += `<div class="two" data-i="${i}">${side('What helped', W.helped)}${side('What was hardest', W.hardest)}</div>`; return; }
       if (it.t === 'notes') {
         close();
         let l = ''; for (let k = 1; k <= (W.noteLines == null ? 6 : W.noteLines); k++) l += `<i style="top:calc(${k} * 7mm)"></i>`;
@@ -1246,19 +1257,19 @@ export function painReportHtml(P) {
       if (it.t === 'keys') {
         close();
         const li = (l) => (l || []).map((x) => `<li>${esc(x)}</li>`).join('');
-        html += `<div class="wsec" data-i="${i}"><h2 class="sec">Key points <small>Over the ${P.spanDays} days, ${esc(P.spanDates)}. ${esc(P.briefNote || '')}</small></h2><div class="keys"><div><h3>From the scores and doses</h3><ul>${li(P.points)}</ul></div><div class="said"><h3>In ${esc(P.patient)}'s words${P.saidNote ? ` <small>${esc(P.saidNote)}</small>` : ''}</h3><ul>${li(P.said)}</ul></div></div></div>`;
+        html += `<div class="wsec" data-i="${i}"><h2 class="sec">Key points <small>Over ${overDays(P.spanDays)}, ${esc(P.spanDates)}. ${esc(P.briefNote || '')}</small></h2><div class="keys"><div><h3>From the scores and doses</h3><ul>${li(P.points)}</ul></div><div class="said"><h3>In ${esc(P.patient)}'s words${P.saidNote ? ` <small>${esc(P.saidNote)}</small>` : ''}</h3><ul>${li(P.said)}</ul></div></div></div>`;
         return;
       }
       if (it.t === 'relief') {
         close();
         const rows = P.relief.length ? P.relief.map((r) => `<div class="rrow"><span><span class="pill${r.kind !== 'Regular' ? ' prn' : ''}">${esc(r.kind)}</span><br>${esc(r.name)}<span class="sm">${esc(r.dose)}${r.how ? ' · ' + esc(r.how) : ''}${r.uses ? ' · for ' + esc(r.uses.toLowerCase()) : ''}</span></span><span class="n">${r.n ? `<b>${esc(String(r.n))}</b> ${r.n === 1 ? 'dose' : 'doses'}<span class="sm">on ${r.days} of the days${r.most > 1 ? ', up to ' + r.most + ' a day' : ''}${r.hitMax ? ' (the maximum)' : ''}${r.usesNote ? '; ' + esc(r.usesNote) : ''}</span>` : 'None<span class="sm">in this period</span>'}</span><span>${r.last ? 'Last ' + esc(r.last) : ''}${r.maxPerDay ? `<span class="sm">At most ${r.maxPerDay} a day</span>` : ''}</span></div>`).join('') : '<p class="sm" style="font-size:7.7pt;color:var(--slate)">No pain relief medicine on the list, or none logged.</p>';
-        html += `<div class="wsec" data-i="${i}"><h2 class="sec">Pain relief <small>Every dose logged over the ${P.spanDays} days, ${esc(P.spanDates)}.</small></h2><div class="rhead"><span>Medicine</span><span>Doses</span><span>Last</span></div>${rows}</div>`;
+        html += `<div class="wsec" data-i="${i}"><h2 class="sec">Pain relief <small>Every dose logged over ${overDays(P.spanDays)}, ${esc(P.spanDates)}.</small></h2><div class="rhead"><span>Medicine</span><span>Doses</span><span>Last</span></div>${rows}</div>`;
         return;
       }
       if (it.t === 'when') {
         close();
         const lines = (P.timing || []).length ? P.timing.map((t) => `<li>${esc(t.text)}</li>`).join('') : '<li>No when-needed pain relief logged in this period.</li>';
-        html += `<div class="wsec" data-i="${i}"><h2 class="sec">When the top-up doses were taken, over the ${P.spanDays} days <small>${esc(P.spanDates)} added together: each bar is how many doses fell in that hour across all ${P.spanDays} days, not in one day.</small></h2><div class="when">${hourBars(P.hourly || [], P.spanDays)}<ul>${lines}<li class="nights"><b>Nights.</b> ${esc(P.nightLine || '')}</li></ul></div></div>`;
+        html += `<div class="wsec" data-i="${i}"><h2 class="sec">When the top-up doses were taken, over ${overDays(P.spanDays)} <small>${esc(P.spanDates)} added together: each bar is how many doses fell in that hour across ${P.spanDays === 1 ? 'the day' : 'all ' + P.spanDays + ' days'}, not in one day.</small></h2><div class="when">${hourBars(P.hourly || [], P.spanDays)}<ul>${lines}<li class="nights"><b>Nights.</b> ${esc(P.nightLine || '')}</li></ul></div></div>`;
         return;
       }
       if (it.t === 'notes') {
@@ -1289,7 +1300,7 @@ export function painReportHtml(P) {
     const charts = (P.charts || []).map((c) => `<div class="c"><div class="h"><h3>${esc(c.title)}</h3><span class="stat ${esc(c.tone || '')}">${esc(c.stat)}</span></div>${renderChart(c, P.days)}${chartLegend(c)}</div>`).join('');
     const key = P.key ? `<div class="c key">${P.key}</div>` : '';
     const first = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>Pain and pain relief</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">Over the ${P.spanDays} days, ${esc(P.spanDates)}: pain scores from the morning and evening check-ins, key points from ${esc(P.patient)}'s own words, and the pain relief taken, for the pain team.</div></div><div class="who"><strong>${esc(P.patient)}</strong>Period: ${esc(P.period)}<br>Prepared: ${esc(P.prepared)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Pain and pain relief</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">Over ${overDays(P.spanDays)}, ${esc(P.spanDates)}: pain scores from the morning and evening check-ins, key points from ${esc(P.patient)}'s own words, and the pain relief taken, for the pain team.</div></div><div class="who"><strong>${esc(P.patient)}</strong>Period: ${esc(P.period)}<br>Prepared: ${esc(P.prepared)}</div></div>`
         + `<div class="tiles pain">${P.tiles.map((t) => `<div class="tile ${esc(t.tone || '')}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div><div class="n">${esc(t.n)}</div>${t.q ? `<div class="tq"><b>${esc(W.patient ? W.patient + ' wrote' : 'Written')}${t.qFrom ? ` <i>(${esc(t.qFrom)})</i>` : ''}</b>“${esc(t.q)}”</div>` : ''}</div>`).join('')}</div>`
         + `<div class="cgrid pain">${charts}${key}</div>`
       : `<div class="runner"><h2>Pain and pain relief</h2><span>${esc(P.patient)} · ${esc(P.period)}</span></div>`;
@@ -1317,6 +1328,7 @@ const IBD_CSS = `
 .tiles.ibd .tile .v{font-size:14.5pt}
 .cgrid.ibd{margin-top:1mm}
 .strip.ibd{grid-template-columns:1fr 1fr;margin-top:1mm}
+.strip.ibd.one{grid-template-columns:1fr}
 .strip.ibd.three{grid-template-columns:1.1fr 1fr 1fr}
 .strip.ibd>div{font-size:7.4pt;line-height:1.4}
 .strip.ibd .pre{display:block;font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:var(--teal-ink);font-weight:600;margin-bottom:.6mm}
@@ -1348,6 +1360,7 @@ export function ibdReportHtml(I) {
     idx.forEach((i) => {
       const it = I.items[i];
       if (it.t === 'brief') { close(); html += `<div class="wsec" data-i="${i}"><h2 class="sec">The period in brief <small>Worked out by the app from what was logged. Facts, not an opinion.</small></h2><div class="brief">${(I.brief || []).map((b) => `<p>${b.head ? `<b>${esc(b.head)}.</b> ` : ''}${esc(b.text)}</p>`).join('')}</div></div>`; return; }
+      if (it.t === 'st') { close(); const x = I.strip[it.r]; html += `<div class="strip ibd one" data-i="${i}"><div data-sec="${esc(x.head)}"><span class="pre">${esc(x.head)}</span>${esc(x.text)}</div></div>`; return; }
       if (it.t === 'notes') {
         close();
         let l = ''; for (let k = 1; k <= (I.noteLines == null ? 6 : I.noteLines); k++) l += `<i style="top:calc(${k} * 7mm)"></i>`;
@@ -1383,7 +1396,7 @@ export function ibdReportHtml(I) {
     const first = p === 0
       ? `<div class="masthead"><div><div class="titlerow"><h1>Crohn's and colitis</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">Bowels, blood and urgency against ${esc(I.patient)}'s usual, flares, treatment and results as logged, for the IBD team.${I.condition ? ' ' + esc(I.condition.charAt(0).toUpperCase() + I.condition.slice(1)) + '.' : ''}</div></div><div class="who"><strong>${esc(I.patient)}</strong>Period: ${esc(I.period)}<br>Prepared: ${esc(I.prepared)}</div></div>`
         + `<div class="tiles ibd">${I.tiles.map((t) => `<div class="tile ${esc(t.tone || '')}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div><div class="n">${esc(t.n)}</div>${t.q ? `<div class="tq"><b>${esc(W.patient ? W.patient + ' wrote' : 'Written')}${t.qFrom ? ` <i>(${esc(t.qFrom)})</i>` : ''}</b>“${esc(t.q)}”</div>` : ''}</div>`).join('')}</div>`
-        + `<div class="cgrid ibd">${charts}${key}</div>` + strip
+        + `<div class="cgrid ibd">${charts}${key}</div>` + (I.stripBelow ? '' : strip)
       : `<div class="runner"><h2>Crohn's and colitis</h2><span>${esc(I.patient)} · ${esc(I.period)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${first}<div class="wbody">${html}</div><div class="foot"><span>As logged in Daybook, against ${esc(I.patient)}'s own usual. Results as the team gave them. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -1480,7 +1493,7 @@ export function exReportHtml(X) {
       if (it.t === 'charts') {
         closeQ();
         const charts = X.charts.map((c) => `<div class="c"><div class="h"><h3>${esc(c.title)}</h3><span class="stat">${esc(c.stat)}</span></div>${renderChart(c, X.days)}${chartLegend(c)}</div>`).join('');
-        html += `<div class="wsec" data-i="${i}"><h2 class="sec">How it went <small>Over the ${X.spanDays} days, ${esc(X.spanDates)}${X.hasPain ? '. Shown side by side; Daybook does not link one to another' : ''}.</small></h2><div class="cgrid ex">${charts}</div></div>`;
+        html += `<div class="wsec" data-i="${i}"><h2 class="sec">How it went <small>Over ${overDays(X.spanDays)}, ${esc(X.spanDates)}${X.hasPain ? '. Shown side by side; Daybook does not link one to another' : ''}.</small></h2><div class="cgrid ex">${charts}</div></div>`;
         return;
       }
       if (it.t === 'wo') {
