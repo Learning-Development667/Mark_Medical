@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '605';
+const APP_VERSION = '606';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -4818,31 +4818,58 @@ function dosesCover(times, taken) {
   const ts = [...new Set(times)].sort((a, b) => a - b), done = new Set();
   for (const d of taken.slice().sort((a, b) => a - b)) {
     const back = ts.filter((t) => t <= d && !done.has(t)).pop();
-    const ahead = ts.find((t) => t > d && d >= t - 60 && !done.has(t));
+    const next = ts.find((t) => t > d && !done.has(t));
+    const before = ts.filter((t) => t <= d).pop();
+    const gap = d - (before != null ? before : ts[ts.length - 1] - 1440);
+    const ahead = next != null && (next - d <= 60 || (next - d <= 180 && next - d < gap)) ? next : null;
     const t = back != null ? back : ahead;
     if (t != null) done.add(t);
   }
   return done;
 }
 let pendingNotifTab = null;
+const toMins = (t) => { const [hh, mm] = String(t).split(':').map(Number); return hh * 60 + mm; };
+function medTimes(m) { return (Array.isArray(m.takenAt) && m.takenAt.length ? m.takenAt : Array.isArray(m.times) ? m.times : []).slice().sort(); }
+function dosesFor(medId, day) {
+  const src = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
+  return src.filter((e) => e.type === 'med' && e.medId === medId && (e.forDay || e.day) === day);
+}
+function minsOnDay(e, day) {
+  const d = entryDate(e);
+  return d.getHours() * 60 + d.getMinutes() + 1440 * dayGap(day, dayStr(d));
+}
+function dosesOn(m, day) {
+  const need = m.perDay || 1, doses = dosesFor(m.id, day), count = doses.length;
+  const times = day === todayStr() ? medTimes(m) : [];
+  if (!times.length) return { need, count, covered: Math.min(count, need), left: [] };
+  const done = dosesCover(times.map(toMins), doses.map((e) => minsOnDay(e, day)));
+  const left = times.filter((t) => !done.has(toMins(t)));
+  return { need, count, covered: Math.max(0, need - left.length), left };
+}
+function lastNightTimes(m, day, late) {
+  const y = addDays(day, -1);
+  if (!m || m.hospital || !activeScheduled(y).includes(m)) return [];
+  const times = medTimes(m);
+  const taken = dosesFor(m.id, y).map((e) => minsOnDay(e, y))
+    .concat(dosesFor(m.id, day).filter((e) => !e.forDay && entryDate(e).getHours() < 6).map((e) => minsOnDay(e, y)));
+  const done = dosesCover(times.map(toMins), taken);
+  return times.filter((t) => toMins(t) >= late && !done.has(toMins(t)));
+}
 function dueNow(now = new Date()) {
   const day = todayStr(), mins = now.getHours() * 60 + now.getMinutes(), out = [];
-  activeScheduled(day).filter((m) => !m.hospital).forEach((m) => {
-    const times = (Array.isArray(m.takenAt) && m.takenAt.length ? m.takenAt : Array.isArray(m.times) ? m.times : []).slice().sort();
-    const src = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
-    const taken = src.filter((e) => e.type === 'med' && e.medId === m.id && e.day === day)
-      .map((e) => { const d = e.at && typeof e.at.toDate === 'function' ? e.at.toDate() : e.at ? new Date(e.at) : null; return d && !isNaN(d) ? d.getHours() * 60 + d.getMinutes() : null; }).filter((x) => x != null);
-    let due = null;
-    const toMin = (t) => { const [hh, mm] = String(t).split(':').map(Number); return hh * 60 + mm; };
-    const done = dosesCover(times.map(toMin), taken);
-    times.forEach((t) => {
-      const at = toMin(t);
-      if (!(at <= mins && mins - at <= DUE_WINDOW_MIN)) return;
-      if (!done.has(at)) due = t;
+  if (mins <= DUE_WINDOW_MIN) {
+    (state.medicines || []).forEach((m) => {
+      const t = lastNightTimes(m, day, 1440 + mins - DUE_WINDOW_MIN).pop();
+      if (t) out.push({ m, at: t, night: addDays(day, -1) });
     });
+  }
+  activeScheduled(day).filter((m) => !m.hospital).forEach((m) => {
+    const times = medTimes(m);
+    const done = dosesCover(times.map(toMins), dosesFor(m.id, day).map((e) => minsOnDay(e, day)));
+    const due = times.filter((t) => toMins(t) <= mins && mins - toMins(t) <= DUE_WINDOW_MIN && !done.has(toMins(t))).pop();
     if (due) out.push({ m, at: due });
   });
-  return out.sort((a, b) => a.at.localeCompare(b.at) || String(a.m.name).localeCompare(String(b.m.name)));
+  return out.sort((a, b) => (a.night ? 0 : 1) - (b.night ? 0 : 1) || a.at.localeCompare(b.at) || String(a.m.name).localeCompare(String(b.m.name)));
 }
 async function remindIn15(m) {
   if (state.demo) { toast('Reminders are not sent from the preview'); return; }
@@ -4861,12 +4888,13 @@ function renderDueNow() {
   if (!list.length) { box.replaceChildren(); return; }
   box.replaceChildren(
     h('p', { class: 'due-kick', text: list.length === 1 ? 'Due now, from the ' + list[0].at + ' reminder' : 'Due now' }),
-    ...list.map(({ m, at }) => h('div', { class: 'due-row' },
+    ...list.map(({ m, at, night }) => h('div', { class: 'due-row' },
       h('p', { class: 'due-name', text: m.name }),
-      h('p', { class: 'due-sub', text: [list.length > 1 ? at : '', (taperOn(m, todayStr()) || {}).dose || m.dose, medBeforeFood(m) ? 'before food' : ''].filter(Boolean).join(' \u00b7 ') }),
+      h('p', { class: 'due-sub', text: [list.length > 1 ? at : '', (taperOn(m, night || todayStr()) || {}).dose || m.dose, medBeforeFood(m) ? 'before food' : ''].filter(Boolean).join(' \u00b7 ') }),
       h('div', { class: 'due-btns' },
-        h('button', { class: 'btn btn-primary', type: 'button', 'aria-label': 'Log ' + m.name + ' now', onclick: async () => { await logMed(m); renderDueNow(); } }, 'Log it'),
-        state.pushEnabled ? h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Remind me about ' + m.name + ' in 15 minutes', onclick: () => remindIn15(m) }, 'In 15 minutes') : null))));
+        h('button', { class: 'btn btn-primary', type: 'button', 'aria-label': 'Log ' + m.name + ' now', onclick: async () => { await logMed(m, null, '', undefined, undefined, night); renderDueNow(); } }, 'Log it'),
+        state.pushEnabled ? h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Remind me about ' + m.name + ' in 15 minutes', onclick: () => remindIn15(m) }, 'In 15 minutes') : null))),
+    ...(navigator.onLine === false && (state.recentEntries || []).some((e) => e.addedBy && e.addedBy !== state.name) ? [h('p', { class: 'due-sub', text: 'This phone is offline. It cannot see what others have logged.' })] : []));
 }
 setInterval(() => { if (!document.hidden && state.household && $('due-now')) renderDueNow(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.household) renderDueNow(); });
@@ -5123,7 +5151,7 @@ function renderTiles() {
 
   const sched = activeScheduled(state.selectedDay).filter((m) => !m.hospital);
   const need = sched.reduce((s, m) => s + (m.perDay || 1), 0);
-  const done = sched.reduce((s, m) => s + Math.min(m.perDay || 1, countMedOnDay(m.id, state.selectedDay)), 0);
+  const done = sched.reduce((s, m) => s + dosesOn(m, state.selectedDay).covered, 0);
   countTo($('tile-meds-value'), done, { format: (n) => Math.round(n) + ' of ' + need });
   const tileM = $('tile-meds');
   tileM.classList.toggle('is-green', need > 0 && done >= need);
@@ -5196,11 +5224,11 @@ const TILE_LISTS = {
 function stillToTake(day) {
   const out = [];
   activeScheduled(day).filter((m) => !m.hospital).forEach((m) => {
-    const need = m.perDay || 1, got = countMedOnDay(m.id, day);
-    if (got >= need) return;
-    const times = (Array.isArray(m.takenAt) && m.takenAt.length ? m.takenAt : Array.isArray(m.times) ? m.times : []).slice().sort();
-    const left = need - got;
-    const at = times.length ? times.slice(Math.max(0, times.length - left)) : [];
+    const c = dosesOn(m, day);
+    if (c.covered >= c.need) return;
+    const times = medTimes(m);
+    const left = c.need - c.covered;
+    const at = c.left.length ? c.left : times.slice(Math.max(0, times.length - left));
     out.push({ m, left, at, first: at[0] || '99:99' });
   });
   return out.sort((a, b) => a.first.localeCompare(b.first) || String(a.m.name).localeCompare(String(b.m.name)));
@@ -5225,7 +5253,7 @@ function openTileList(kind) {
   let sum = '';
   if (kind === 'drink') { const ml = list.reduce((t, e) => t + (Number(e.value) || 0), 0); sum = `${plural(list.length, 'drink')}, ${fmtMl(ml)} in all, ${when}.`; }
   else if (kind === 'temp') sum = `${plural(list.length, 'reading')} ${when}.`;
-  else { const sched = activeScheduled(day).filter((m) => !m.hospital); const need = sched.reduce((t, m) => t + (m.perDay || 1), 0); const done = sched.reduce((t, m) => t + Math.min(m.perDay || 1, countMedOnDay(m.id, day)), 0); sum = `${plural(list.length, 'dose')} logged ${when}` + (need ? `, ${done} of the ${need} scheduled.` : '.'); }
+  else { const sched = activeScheduled(day).filter((m) => !m.hospital); const need = sched.reduce((t, m) => t + (m.perDay || 1), 0); const done = sched.reduce((t, m) => t + dosesOn(m, day).covered, 0); sum = `${plural(list.length, 'dose')} logged ${when}` + (need ? `, ${done} of the ${need} scheduled.` : '.'); }
   if (kind === 'sleep' || kind === 'weight') sum = plural(list.length, kind === 'sleep' ? 'entry' : 'reading') + ' ' + when + '.';
   const body = h('div', { class: 'tile-list' },
     h('p', { class: 'hint', text: list.length ? sum : k.none + ' ' + when + '.' }),
@@ -5658,7 +5686,7 @@ function openDoseSheet() {
     prn.length ? h('p', { class: 'fieldlabel', text: 'When needed' }) : null,
     prn.length ? h('div', { class: 'doserows' }, ...prn.map((m) => row(m, prnStatus(m)))) : null,
     sched.length ? h('p', { class: 'fieldlabel', text: 'Scheduled' }) : null,
-    sched.length ? h('div', { class: 'doserows' }, ...sched.map((m) => { const n = countMedOnDay(m.id, today); if (m.hospital) return row(m, n ? { level: 'teal', text: n + ' given today' } : null); return row(m, m.perDay ? { level: n >= m.perDay ? 'green' : 'teal', text: n + ' of ' + m.perDay + ' today' } : null); })) : null,
+    sched.length ? h('div', { class: 'doserows' }, ...sched.map((m) => { const n = countMedOnDay(m.id, today); if (m.hospital) return row(m, n ? { level: 'teal', text: n + ' given today' } : null); const c = dosesOn(m, today); return row(m, m.perDay ? { level: c.covered >= c.need ? 'green' : 'teal', text: doseCountWords(c, true) } : null); })) : null,
     !prn.length && !sched.length ? h('p', { class: 'empty', 'data-art': 'pill', text: 'No medicines set up yet.' }) : null,
     !prn.length && !sched.length && !state.readOnly ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => { closeSheet({ force: true }); openEditMed(null); } }, 'Add your first medicine') : null,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => openHospitalDose(null) }, 'Given in hospital'),
@@ -10234,7 +10262,7 @@ function nrSections() { return NR_SECTIONS.filter(([k]) => k !== 'ibd' || packOn
 const NR_ROLES = ['GP', 'Specialist or Macmillan nurse', 'Consultant', 'Dietitian', 'Physio', 'Pain team', 'Palliative or hospice team', 'Pharmacist', 'Occupational therapist', 'Mental health or psychology', 'Benefits evidence (for me to keep)', 'Employer occupational health', 'Family', 'Other'];
 const NR_TITLE = { 'GP': 'Summary for the GP', 'Specialist or Macmillan nurse': 'Summary for the nurse', 'Consultant': 'Summary for the consultant', 'Dietitian': 'Summary for the dietitian', 'Physio': 'Summary for the physio', 'Pain team': 'Summary for the pain team', 'Palliative or hospice team': 'Summary for the palliative care team', 'Pharmacist': 'Summary for the pharmacist', 'Occupational therapist': 'Summary for the occupational therapist', 'Mental health or psychology': 'Summary for the therapist', 'Benefits evidence (for me to keep)': 'Summary of my records', 'Employer occupational health': 'Summary for occupational health', 'Family': 'Summary for the family', 'Other': 'Summary' };
 const NR_GP = { id: 'gp', name: 'For the GP', sections: ['meds', 'symptoms', 'pain', 'calendar', 'notes'], range: 'gp', detail: 'summary', role: 'GP', builtIn: true };
-const GP_RE = /\bgps?\b|\bg\.p\.|general practi|(?:\bthe |\bmy |\bour |\bdoctor(?:s|'s|s')? |\bmedical |\bvillage )surgery\b|\bmedical (?:centre|center|practice)\b/i;
+const GP_RE = /\bgps?\b|\bg\.p\.|general practi|(?:\bdoctor(?:s|'s|s')? |\bgp |\bmedical |\bvillage )surgery\b|\bmedical (?:centre|center|practice)\b/i;
 const gpExtra = { hid: '', at: 0, list: [] };
 async function loadGpContacts() {
   if (state.demo || state.viewer || !state.household || (gpExtra.hid === state.household && Date.now() - gpExtra.at < 120000)) return;
@@ -10246,7 +10274,7 @@ async function loadGpContacts() {
 }
 function isGpCall(e) {
   const who = String(e.who || '').trim().toLowerCase();
-  return e.type === 'call' && Boolean(who) && (who === 'surgery' || GP_RE.test(who) || ((state.profile && state.profile.calls) || []).some((c) => String(c.label || '').trim().toLowerCase() === who && guessRole(c) === 'GP'));
+  return e.type === 'call' && Boolean(who) && (GP_RE.test(who) || ((state.profile && state.profile.calls) || []).some((c) => String(c.label || '').trim().toLowerCase() === who && guessRole(c) === 'GP'));
 }
 function lastGpContactDay() {
   const today = todayStr(), src = [...(state.recentEntries || []), ...(gpExtra.hid === state.household ? gpExtra.list : [])];
@@ -10305,7 +10333,7 @@ function runTemplate(t) {
 }
 function guessRole(c) {
   const t = String((c && (c.role + ' ' + c.label)) || '').toLowerCase();
-  if (/\bgp\b|surgery|practice|general practi/.test(t)) return 'GP';
+  if (GP_RE.test(t)) return 'GP';
   if (/dietit|nutrition/.test(t)) return 'Dietitian';
   if (/physio/.test(t)) return 'Physio';
   if (/pain/.test(t)) return 'Pain team';
@@ -14347,7 +14375,8 @@ function tidyCalendarMeds(list) {
   return list;
 }
 function notGivenWord(day) { return day > todayStr() ? 'cancelled' : 'not given'; }
-function isTreatmentDay(day) { return !!(state.days[day] && state.days[day].chemo && !state.days[day].notGiven && state.days[day].treatment !== 'appt'); }
+const NOT_TREATMENT = ['appt', 'other'];
+function isTreatmentDay(day) { return !!(state.days[day] && state.days[day].chemo && !state.days[day].notGiven && !NOT_TREATMENT.includes(state.days[day].treatment)); }
 function treatAfterOf(m) { return Math.max(0, Math.min(7, Number(m.treatAfter) || 0)); }
 function inTreatmentWindow(m, day) {
   if (m.treatOnDay !== false && isTreatmentDay(day)) return true;
@@ -14357,7 +14386,7 @@ function inTreatmentWindow(m, day) {
 function nextTreatmentWindow(m, day) {
   const after = treatAfterOf(m), on = m.treatOnDay !== false;
   const cands = [];
-  chemoDays().filter((k) => !state.days[k].notGiven).forEach((s) => { if (on) cands.push(s); for (let k = 1; k <= after; k++) cands.push(addDays(s, k)); });
+  chemoDays().filter(isTreatmentDay).forEach((s) => { if (on) cands.push(s); for (let k = 1; k <= after; k++) cands.push(addDays(s, k)); });
   return cands.filter((d) => d > day).sort()[0] || null;
 }
 function nextTreatmentDay(day) { return chemoDays().find((k) => k > day && !state.days[k].notGiven) || null; }
@@ -14526,10 +14555,7 @@ function medDrag(card, m, handle, section) {
   handle.addEventListener('contextmenu', (ev) => { if (dragging || timer) ev.preventDefault(); });
 }
 
-function countMedOnDay(medId, day) {
-  const src = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
-  return src.filter((e) => e.type === 'med' && e.medId === medId && e.day === day).length;
-}
+function countMedOnDay(medId, day) { return dosesFor(medId, day).length; }
 function lastMedEntry(medId) {
   return state.recentEntries.find((e) => e.type === 'med' && e.medId === medId) || null;
 }
@@ -14574,7 +14600,7 @@ function finishedCourses(day) {
 }
 function medFrequency(m) {
   if (m.hospital) return 'Given by the hospital';
-  const prnBits = () => { const bits = []; if (m.minGapHours) bits.push('at least ' + m.minGapHours + (m.minGapHours === 1 ? ' hour' : ' hours') + ' apart'); if (m.maxPerDay) bits.push('at most ' + m.maxPerDay + ' a day'); return bits.length ? ', ' + bits.join(', ') : ''; };
+  const prnBits = () => { const bits = []; if (m.minGapHours) bits.push('at least ' + m.minGapHours + (m.minGapHours === 1 ? ' hour' : ' hours') + ' apart'); if (m.maxPerDay) bits.push('at most ' + m.maxPerDay + ' in 24 hours'); return bits.length ? ', ' + bits.join(', ') : ''; };
   if (m.kind === 'prn') return 'When needed' + prnBits();
   if (prnOnOtherDays(m)) { const n2 = m.perDay || 1; return treatWindowWords(m) + (n2 > 1 ? ', ' + (n2 === 2 ? 'twice' : n2 + ' times') + ' a day' : '') + '; when needed on other days' + prnBits(); }
   const n = m.perDay || 1;
@@ -15718,10 +15744,10 @@ function buildMedsReport(doses, sideFx = []) {
       r.dosesSub.push('on ' + plural(st.days.length, 'day'));
     }
     if (kind === 'now' && st.ds.length && !m.hospital) {
-      const from = [addDays(today, -14), st.first].sort()[1];
+      const since = String(m.scheduleSince || ''), from = [addDays(today, -14), st.first, since].sort()[2];
       const win = st.ds.filter((e) => e.day >= from && e.day < today);
       const nDays = Math.round((parseDay(today) - parseDay(from)) / 864e5);
-      const span = 'Last ' + (nDays === 14 ? '14 days' : plural(nDays, 'day'));
+      const span = since && from === since ? 'Since ' + rDay(since) : 'Last ' + (nDays === 14 ? '14 days' : plural(nDays, 'day'));
       if (nDays > 0 && hasPrnSide(m)) {
         const wd = new Set(win.map((e) => e.day)).size;
         r.last14 = `${span}: ${plural(win.length, 'dose')} on ${plural(wd, 'day')}`;
@@ -15907,8 +15933,8 @@ async function openMedHistory(m, fromList) {
 function prnStatus(m) {
   const today = todayStr();
   const last = lastMedEntry(m.id);
-  const countToday = countMedOnDay(m.id, today);
-  if (m.maxPerDay && countToday >= m.maxPerDay) return { level: 'red', text: `Maximum ${m.maxPerDay} today reached`, block: true };
+  const n24 = takenIn24h(m.id);
+  if (m.maxPerDay && n24 >= m.maxPerDay) return { level: 'red', text: `${n24} in the last 24 hours`, block: true };
   if (m.minGapHours && last) {
     const d = entryDate(last);
     const since = hoursAgo(d);
@@ -15917,7 +15943,6 @@ function prnStatus(m) {
       return { level: 'amber', text: 'Next from ' + fmtTime(next) + (dayStr(next) === todayStr() ? '' : dayStr(next) === addDays(todayStr(), 1) ? ' tomorrow' : ' on ' + fmtDayShort(dayStr(next))), block: true };
     }
   }
-  const n24 = takenIn24h(m.id);
   if (!last) return { level: 'teal', text: 'None in the last 24 hours', block: false };
   return { level: 'teal', text: n24 ? 'Last ' + fmtTime(entryDate(last)) + (dayStr(entryDate(last)) === today ? '' : ' ' + fmtDayShort(dayStr(entryDate(last)))) + ' \u00b7 ' + n24 + ' in 24 hours' : 'None in the last 24 hours', block: false };
 }
@@ -15977,9 +16002,18 @@ function taperBlock(m, day) {
     strip.length ? h('div', { class: 'taper-strip', 'aria-hidden': 'true' }, ...strip) : null,
     h('div', { class: 'med-how', text: next + 'Last dose ' + fmtDayShort(t.last) + '.' }));
 }
+function doseCountWords(c, isToday) {
+  if (c.count > c.covered && c.left.length) {
+    const mins = new Date().getHours() * 60 + new Date().getMinutes();
+    const say = (list, w) => list.length ? joinAnd(list.map(showClock)) + w : '';
+    return [c.count + ' logged', say(c.left.filter((t) => toMins(t) <= mins), ' not logged'), say(c.left.filter((t) => toMins(t) > mins), ' still to come')].filter(Boolean).join(', ');
+  }
+  if (c.count > c.need) return c.count + ' logged' + (isToday ? ' today' : '');
+  return `${c.covered} of ${c.need}` + (isToday ? ' today' : '');
+}
 function medCard(m, day, section) {
   const isToday = day === todayStr();
-  const count = countMedOnDay(m.id, day);
+  const got = dosesOn(m, day), count = got.count;
   const last = lastMedEntry(m.id);
   let why = medClosedSet().has(m.id) ? '' : medAutoOpenWhy(m, day);
   if (why && !medOpenSet().has(m.id)) {
@@ -15995,14 +16029,14 @@ function medCard(m, day, section) {
   if (onTreatmentDays(m) && !prnNow) line.append(h('span', { class: 'pill pill-treat med-treatpill', text: treatDayPill(day) }));
   if (m.hospital) line.append(h('span', { text: count ? `${count} given ` + (isToday ? 'today' : 'this day') : (isToday ? 'Nothing given today' : 'Not given this day') }));
   else if (m.kind === 'scheduled' && !prnNow) {
-    line.append(h('span', { text: `${Math.min(count, perDay)} of ${perDay}` + (isToday ? ' today' : '') }));
+    line.append(h('span', { text: doseCountWords(got, isToday) }));
     const tp = taperOn(m, day);
     if (tp) line.append(h('span', { class: 'med-taper-line', text: 'Day ' + tp.dayNo + ' of ' + tp.total + ': ' + (tp.dose || fmtDoseCount(tp.n)) }));
-    if (count >= perDay) { card.classList.add('is-complete'); line.append(h('span', { class: 'pill pill-green', text: isToday ? 'Done for today' : 'All doses given' })); }
+    if (got.covered >= perDay) { card.classList.add('is-complete'); line.append(h('span', { class: 'pill pill-green', text: isToday ? 'Done for today' : 'All doses given' })); }
     else if (!isToday && !count) line.append(h('span', { class: 'med-muted', text: 'Not logged this day' }));
   } else {
     if (isToday) { const st = prnStatus(m); line.append(h('span', { class: 'pill pill-' + st.level, text: st.text })); const sh = sharedIngredientLine(m); if (sh) line.append(h('span', { class: 'med-shared', text: sh })); }
-    if (m.maxPerDay) line.append(h('span', { text: `${count} of ${m.maxPerDay}` + (isToday ? ' today' : '') }));
+    if (m.maxPerDay) line.append(h('span', { text: isToday ? `${takenIn24h(m.id)} of ${m.maxPerDay} in 24 hours` : `${count} of ${m.maxPerDay}` }));
     else if (count) line.append(h('span', { text: `${count} ` + (isToday ? 'today' : 'this day') }));
     else if (!isToday) line.append(h('span', { class: 'med-muted', text: 'Not logged this day' }));
   }
@@ -16042,12 +16076,11 @@ function medCard(m, day, section) {
   const status = h('div', { class: 'med-status' });
   if (!m.hospital && m.kind === 'scheduled' && !prnNow) {
     const dots = h('div', { class: 'dots' });
-    for (let i = 0; i < perDay; i++) dots.append(h('span', { class: 'dot' + (i < count ? ' is-done' : '') }));
+    for (let i = 0; i < perDay; i++) dots.append(h('span', { class: 'dot' + (i < got.covered ? ' is-done' : '') }));
     status.append(dots);
     if (m.courseEnd && !taperOn(m, day)) status.append(h('span', { class: 'pill pill-teal', text: 'Course ends ' + fmtDayShort(m.courseEnd) }));
   }
-  const dayEntriesSrc = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
-  const doses = dayEntriesSrc.filter((e) => e.type === 'med' && e.medId === m.id && e.day === day).sort((a, b) => entryDate(a) - entryDate(b));
+  const doses = dosesFor(m.id, day).sort((a, b) => entryDate(a) - entryDate(b));
   if (doses.length) {
     more.append(status, h('div', { class: 'med-times' },
       h('span', { class: 'med-times-label', text: isToday ? 'Today' : fmtDayShort(day) }),
@@ -16354,10 +16387,30 @@ function useChips(m, initial) {
   return { el: h('div', { class: 'field' }, h('span', { class: 'fieldlabel', text: 'What was it for?' }), row), value, onChange: (fn) => { changed = fn; } };
 }
 const logNowAt = {};
-async function logMed(m, at, note, doseText, forUse) {
+function askNight(m, y) {
+  return new Promise((resolve) => {
+    let result = null;
+    const pick = (v) => { result = v; closeSheet(); };
+    openSheet(m.name, h('div', null,
+      h('p', { class: 'wiz-q', text: 'For last night or today?' }),
+      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => pick(y) }, 'Last night'),
+      h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => pick(addDays(y, 1)) }, 'Today'),
+      h('button', { class: 'btn btn-link btn-block', type: 'button', onclick: closeSheet }, 'Cancel')), () => resolve(result));
+  });
+}
+async function logMed(m, at, note, doseText, forUse, forDay) {
   if (!at && forUse === undefined && !doseText) {
     if (Date.now() - (logNowAt[m.id] || 0) < 5000) return;
     logNowAt[m.id] = Date.now();
+  }
+  if (m.kind === 'scheduled' && !m.hospital) {
+    const t = at || new Date(), d = dayStr(t);
+    const near = (state.recentEntries || []).filter((e) => e.type === 'med' && e.medId === m.id && Math.abs(entryDate(e) - t) < 36e5).sort((a, b) => entryDate(b) - entryDate(a))[0];
+    if (near && !isPrnNow(m, d)) {
+      const who = !near.addedBy || near.addedBy === state.name ? 'You' : near.addedBy;
+      if (!await confirmSheet(m.name, `${who} logged ${m.name} at ${fmtTime(entryDate(near))}. Log another dose?`, 'Log another dose', true)) { logNowAt[m.id] = 0; return; }
+    }
+    if (!forDay && t.getHours() < 6 && lastNightTimes(m, d, 18 * 60).length) { forDay = await askNight(m, addDays(d, -1)); if (!forDay) { logNowAt[m.id] = 0; return; } }
   }
   if (forUse === undefined && isDualUse(m)) { forUse = await askUseFor(m); if (!forUse) return; }
   let waterGiven = null;
@@ -16367,13 +16420,14 @@ async function logMed(m, at, note, doseText, forUse) {
     const s = prnStatus(m);
     if (s.block) {
       const ok = await confirmSheet(m.name, s.text + '. Log it anyway?', 'Log anyway', s.level === 'red');
-      if (!ok) return;
+      if (!ok) { logNowAt[m.id] = 0; return; }
     }
   }
   const dose = doseText || m.dose;
   const hosp = m.hospital ? { hospital: true, route: m.route || null } : {};
   const when = at || new Date();
-  const id = await addEntry({ type: 'med', medId: m.id, medName: m.name, dose, note: note || '', ...(forUse ? { forUse } : {}), ...hosp, at: when });
+  const id = await addEntry({ type: 'med', medId: m.id, medName: m.name, dose, note: note || '', ...(forUse ? { forUse } : {}), ...(forDay ? { forDay } : {}), ...hosp, at: when });
+  if (m.steroid && !m.courseStart && !m.courseFirst) stampCourse(m, dayStr(when));
   const ml = addMedWater(id, m, dose, when, waterGiven);
   const ticked = await tickRepeatSession(m, dayStr(when));
   toast(m.name + (dose ? ', ' + dose + ',' : '') + (forUse ? ' for ' + forUse.toLowerCase() + ',' : '') + (m.hospital ? ' logged as given in hospital' : ' logged') + (ml ? ', the ' + fmtVol(ml) + ' water counted in drinks' : '') + (ticked ? ', and the ' + sessionLabel(state.days[ticked]) + ' ticked done on the calendar' : ''),
@@ -17498,7 +17552,7 @@ function openEditMed(m, prefill) {
   const schedFields = h('div', null, courseBits, courseNote,
     h('label', { class: 'check' }, steroid, h('span', { text: 'A steroid course (prednisolone, budesonide, dexamethasone)' })),
     h('p', { class: 'hint', text: 'Ticked, the course is shaded on the Treatment calendar and counted there as a course in the last 12 months.' }));
-  const prnFields = h('div', null, field('Minimum hours between doses', minGap), field('Maximum doses per day', maxPerDay));
+  const prnFields = h('div', null, field('Minimum hours between doses', minGap), field('Maximum doses in 24 hours', maxPerDay));
   const taperIn = h('input', { type: 'hidden', value: taperSteps(m).length ? 'changes' : 'same' });
   const taperChips = presets([{ value: 'same', label: 'The same each day' }, { value: 'changes', label: 'The dose changes' }], taperIn, taperIn.value);
   taperChips.setAttribute('role', 'group'); taperChips.setAttribute('aria-label', 'Does the dose change over the course?');
@@ -17613,7 +17667,7 @@ function openEditMed(m, prefill) {
         const rc = readNum(count.input);
         if (rc.empty || rc.value == null || !(rc.value > 0) || rc.value > 100) { missing(count.input, 'Type how many each time, such as 2 or 0.5', CHECK); return; }
       }
-      for (const [box, word, whole, most] of [[perDay, 'how many times a day', true, 12], [minGap, 'the hours between doses', false, 72], [maxPerDay, 'the most in a day', true, 50]]) {
+      for (const [box, word, whole, most] of [[perDay, 'how many times a day', true, 12], [minGap, 'the hours between doses', false, 72], [maxPerDay, 'the most in 24 hours', true, 50]]) {
         if (box.closest('[hidden]')) continue;
         const r = readNum(box);
         if (!r.empty && (r.value == null || (whole && !Number.isInteger(r.value)) || r.value > most)) { missing(box, 'Type a number for ' + word, CHECK); return; }
@@ -17676,6 +17730,13 @@ function openEditMed(m, prefill) {
         data.perDay = null; data.courseEnd = null; data.courseStart = null; data.steroid = false; data.steps = null; data.prnOtherDays = false;
         data.times = []; data.takenAt = []; data.withMeals = hospital.checked ? false : withMeals.checked;
         data.beforeFood = hospital.checked ? false : beforeFood.checked;
+      }
+      const live = isNew ? null : state.medicines.find((x) => x.id === m.id) || m;
+      if (live && ['perDay', 'everyDays', 'everyFrom', 'treatmentDays', 'treatAfter', 'treatOnDay', 'kind'].some((k) => (data[k] || (k === 'perDay' ? 1 : null)) !== (live[k] || (k === 'perDay' ? 1 : null)))) data.scheduleSince = todayStr();
+      if (live && (live.steroid || pastCourses(live).length)) {
+        const past = pastCourses(live), last = lastCourse(live, data.courseStart);
+        if (data.kind === 'scheduled' && !data.steroid) data.pastCourses = [];
+        else if (last && !past.some((c) => c.from === last.from)) data.pastCourses = [...past, last];
       }
       closeSheet();
       if (state.demo) {
@@ -19544,7 +19605,32 @@ function repeatInfo(today = todayStr()) {
   const next = days.find((k) => k > today) || null;
   return { last, next, lastInfo: last ? state.days[last] : null, nextInfo: next ? state.days[next] : null };
 }
-function steroidCourses() { return (state.medicines || []).filter((m) => m.steroid && m.courseStart).sort((a, b) => a.courseStart.localeCompare(b.courseStart)); }
+function pastCourses(m) { return (Array.isArray(m.pastCourses) ? m.pastCourses : []).filter((c) => c && c.from); }
+function courseBegan(m) {
+  if (m.courseStart) return m.courseStart;
+  const over = pastCourses(m).map((c) => c.to || c.from).sort().pop() || '';
+  const days = (state.recentEntries || []).filter((e) => e.type === 'med' && e.medId === m.id).map((e) => e.day);
+  return [m.courseFirst, ...days].filter((d) => d && d > over).sort()[0] || null;
+}
+function lastCourse(m, nextStart) {
+  const from = m.steroid ? courseBegan(m) : null;
+  if (!from || nextStart === from || (nextStart && nextStart < from)) return null;
+  if (!nextStart) return m.courseStart && m.courseEnd && m.courseEnd < todayStr() ? { from, to: m.courseEnd } : null;
+  if (m.courseEnd) return m.courseEnd < nextStart ? { from, to: m.courseEnd } : null;
+  const days = (state.recentEntries || []).filter((e) => e.type === 'med' && e.medId === m.id && e.day >= from && e.day < nextStart).map((e) => e.day).sort();
+  return days.length ? { from, to: days[days.length - 1] } : null;
+}
+async function stampCourse(m, day) {
+  const first = [courseBegan(m), day].filter(Boolean).sort()[0];
+  if (state.demo) { m.courseFirst = first; return; }
+  try { await setDoc(hdoc('medicines', m.id), { courseFirst: first }, { merge: true }); } catch (e) { console.error(e); }
+}
+function steroidCourses() {
+  return (state.medicines || []).flatMap((m) => [
+    ...pastCourses(m).map((c) => ({ ...m, courseStart: c.from, courseEnd: c.to || c.from })),
+    ...(m.steroid && courseBegan(m) ? [{ ...m, courseStart: courseBegan(m) }] : [])
+  ]).sort((a, b) => a.courseStart.localeCompare(b.courseStart));
+}
 function steroidOn(day) { return steroidCourses().filter((m) => m.courseStart <= day && (!m.courseEnd || m.courseEnd >= day)); }
 function chemoDays() { return Object.keys(state.days).filter((k) => state.days[k].chemo).sort(); }
 const NEW_CYCLE_GAP = 8;
@@ -19664,6 +19750,7 @@ async function cycleEntries() {
 function renderChemoProgress() {
   const keys = Object.keys(state.days).filter((k) => state.days[k].chemo && !state.days[k].notGiven).sort();
   const planned = keys.length;
+  const skipped = Object.keys(state.days).filter((k) => state.days[k].chemo && state.days[k].notGiven).length;
   const done = keys.filter((k) => state.days[k].chemoDone).length;
   const kinds = keys.map((k) => treatmentOf(state.days[k]));
   const apptsOnly = planned ? kinds.every((t) => t.key === 'appt') : packOn('general') && !packOn('cancer') && !packOn('ibd');
@@ -19676,7 +19763,8 @@ function renderChemoProgress() {
   const today = todayStr();
   const upcoming = keys.filter((k) => !state.days[k].chemoDone && k >= today);
   let text;
-  if (!planned) text = apptsOnly ? 'Tap a day on the calendar to mark an appointment.' : 'Tap a day on the calendar to mark a treatment session.';
+  if (!planned && skipped) text = `Complete: 0 done, ${skipped} not given.`;
+  else if (!planned) text = apptsOnly ? 'Tap a day on the calendar to mark an appointment.' : 'Tap a day on the calendar to mark a treatment session.';
   else if (plain && !upcoming.length) text = apptsOnly ? 'Nothing coming up on the calendar.' : 'The next one is not on the calendar yet. Add sessions puts on the next run.';
   else if (upcoming.length) {
     const next = upcoming[0];
@@ -19685,7 +19773,8 @@ function renderChemoProgress() {
     const what = sessionLabel(state.days[next]) + (ci && ci.session && !isRepeat(ci.type) ? ' (cycle ' + ci.index + ', session ' + ci.session + ')' : '');
     const head = plain ? 'Next: ' : 'Next session: ';
     text = next === today ? `${head}${what}, today.` : `${head}${what} on ${fmtDayLong(next)}, ${gap === 1 ? 'tomorrow' : 'in ' + gap + ' days'}.`;
-  } else text = done === planned ? 'Every session done. That is a proper milestone.' : 'No upcoming sessions marked.';
+  } else if (done === planned) text = skipped ? `Complete: ${done} done, ${skipped} not given.` : 'Every session done. That is a proper milestone.';
+  else text = `No upcoming sessions marked. ${planned - done} still to mark done, not given or moved.`;
   $('chemo-next').textContent = text;
   const onPhone = PHONE_CAL_ON && Boolean(BRIDGE) && phoneCalSessions().length > 0;
   $('chemo-phone-cal').hidden = !onPhone;
@@ -21362,7 +21451,7 @@ const OPENER_START_S = 0, OPENER_CAP_MS = 4500;
   setTimeout(leave, 15000);
 })();
 
-function updateOnline() { $('offline-pill').hidden = navigator.onLine; }
+function updateOnline() { $('offline-pill').hidden = navigator.onLine; if (state.household || state.demo) renderDueNow(); }
 window.addEventListener('online', updateOnline);
 window.addEventListener('offline', updateOnline);
 updateOnline();

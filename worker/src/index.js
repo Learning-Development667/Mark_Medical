@@ -492,7 +492,10 @@ function dosesCover(times, taken) {
   const ts = [...new Set(times)].sort((a, b) => a - b), done = new Set();
   for (const d of taken.slice().sort((a, b) => a - b)) {
     const back = ts.filter((t) => t <= d && !done.has(t)).pop();
-    const ahead = ts.find((t) => t > d && d >= t - LOGGED_BEFORE_MIN && !done.has(t));
+    const next = ts.find((t) => t > d && !done.has(t));
+    const before = ts.filter((t) => t <= d).pop();
+    const gap = d - (before != null ? before : ts[ts.length - 1] - 1440);
+    const ahead = next != null && (next - d <= LOGGED_BEFORE_MIN || (next - d <= 180 && next - d < gap)) ? next : null;
     const t = back != null ? back : ahead;
     if (t != null) done.add(t);
   }
@@ -581,11 +584,17 @@ function taperDose(fl, day) {
 }
 function planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions) {
   sessions = sessions || new Set();
-  const courseOk = (fl) => f(fl, 'treatmentDays') === true || ((!f(fl, 'courseEnd') || f(fl, 'courseEnd') >= day) && !(f(fl, 'courseStart') && f(fl, 'courseStart') > day));
-  const active = medicines.filter((m) => f(m.fields, 'active') !== false && f(m.fields, 'kind') !== 'prn' && f(m.fields, 'hospital') !== true && m.id.length <= MED_ID_MAX && courseOk(m.fields) && inTreatWindow(m.fields, day, sessions) && inInterval(m.fields, day));
-  const times = [];
-  active.forEach((m) => (f(m.fields, 'times') || []).slice(0, TIMES_A_MEDICINE).map(toMinutes).filter((t) => t != null).forEach((t) => { if (times.length < TIMES_A_CIRCLE) times.push({ medId: m.id, t, name: String(f(m.fields, 'name') || 'Medicine').slice(0, NAME_MAX), dose: String(taperDose(m.fields, day) || f(m.fields, 'dose') || '').slice(0, DOSE_MAX), ...(f(m.fields, 'beforeFood') === true ? { bf: true } : {}) }); }));
-  return { phones: Math.min(subs.length, PHONES_A_CIRCLE), nudge: !!(profile && f(profile.fields, 'stretchNudge') === true), oneOff: oneOffs.some((r) => f(r.fields, 'sent') !== true), times, rx: rxDue(medicines, day), tz: circleZone(profile && profile.fields), day };
+  const timesOn = (day) => {
+    const courseOk = (fl) => f(fl, 'treatmentDays') === true || ((!f(fl, 'courseEnd') || f(fl, 'courseEnd') >= day) && !(f(fl, 'courseStart') && f(fl, 'courseStart') > day));
+    const active = medicines.filter((m) => f(m.fields, 'active') !== false && f(m.fields, 'kind') !== 'prn' && f(m.fields, 'hospital') !== true && m.id.length <= MED_ID_MAX && courseOk(m.fields) && inTreatWindow(m.fields, day, sessions) && inInterval(m.fields, day));
+    const times = [];
+    active.forEach((m) => (f(m.fields, 'times') || []).slice(0, TIMES_A_MEDICINE).map(toMinutes).filter((t) => t != null).forEach((t) => { if (times.length < TIMES_A_CIRCLE) times.push({ medId: m.id, t, name: String(f(m.fields, 'name') || 'Medicine').slice(0, NAME_MAX), dose: String(taperDose(m.fields, day) || f(m.fields, 'dose') || '').slice(0, DOSE_MAX), ...(f(m.fields, 'beforeFood') === true ? { bf: true } : {}) }); }));
+    return times;
+  };
+  const times = timesOn(day), before = timesOn(shiftDay(day, -1));
+  const lateIds = new Set(before.filter((x) => x.t + NUDGE_AFTER_MIN + REMINDER_WINDOW_MIN > 1440).map((x) => x.medId));
+  const late = before.filter((x) => lateIds.has(x.medId));
+  return { phones: Math.min(subs.length, PHONES_A_CIRCLE), nudge: !!(profile && f(profile.fields, 'stretchNudge') === true), oneOff: oneOffs.some((r) => f(r.fields, 'sent') !== true), times, late, rx: rxDue(medicines, day), tz: circleZone(profile && profile.fields), day };
 }
 const RX_WARN_DAYS = 7;
 const RX_ALERT_AT = 10 * 60;
@@ -618,17 +627,20 @@ async function buildPlanEntry(fs, hid, londonDay) {
   const day = zone ? londonNow(new Date(), zone).day : londonDay;
   const sessions = new Set();
   if (medicines.some((m) => f(m.fields, 'treatmentDays') === true && f(m.fields, 'active') !== false)) {
-    const days = Array.from({ length: 8 }, (_, k) => shiftDay(day, -k));
+    const days = Array.from({ length: 9 }, (_, k) => shiftDay(day, -k));
     const docs = await Promise.all(days.map((d) => fs.get(hp(hid, 'days/' + d)).catch(() => null)));
-    docs.forEach((doc, k) => { if (doc && doc.fields && f(doc.fields, 'chemo') === true && f(doc.fields, 'notGiven') !== true && f(doc.fields, 'treatment') !== 'appt') sessions.add(days[k]); });
+    docs.forEach((doc, k) => { if (doc && doc.fields && f(doc.fields, 'chemo') === true && f(doc.fields, 'notGiven') !== true && !['appt', 'other'].includes(f(doc.fields, 'treatment'))) sessions.add(days[k]); });
   }
   return planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions);
 }
+const planTimes = (list) => ({ arrayValue: { values: list.map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), t: { integerValue: String(x.t) }, name: strVal(x.name), dose: strVal(x.dose), ...(x.bf ? { bf: { booleanValue: true } } : {}) } } })) } });
+const readTimes = (field) => (((field || {}).arrayValue || {}).values || []).map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), t: Number(f(t, 't')), name: f(t, 'name') || 'Medicine', dose: f(t, 'dose') || '', bf: f(t, 'bf') === true }; });
 const planEntryFields = (e) => ({ mapValue: { fields: {
   phones: { integerValue: String(e.phones) }, nudge: { booleanValue: !!e.nudge }, oneOff: { booleanValue: !!e.oneOff },
-  ...(e.tz ? { tz: strVal(e.tz), day: strVal(e.day || '') } : {}),
+  day: strVal(e.day || ''), ...(e.tz ? { tz: strVal(e.tz) } : {}),
   rx: { arrayValue: { values: (e.rx || []).map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), key: strVal(x.key), left: { integerValue: String(x.left) }, name: strVal(x.name) } } })) } },
-  times: { arrayValue: { values: e.times.map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), t: { integerValue: String(x.t) }, name: strVal(x.name), dose: strVal(x.dose), ...(x.bf ? { bf: { booleanValue: true } } : {}) } } })) } }
+  ...(e.late && e.late.length ? { late: planTimes(e.late) } : {}),
+  times: planTimes(e.times)
 } } });
 function readPlanDoc(doc) {
   if (!doc || !doc.fields) return null;
@@ -636,11 +648,10 @@ function readPlanDoc(doc) {
   const households = {};
   Object.keys(hh).forEach((hid) => {
     const e = (hh[hid].mapValue || {}).fields || {};
-    const times = ((e.times || {}).arrayValue || {}).values || [];
     const rx = ((e.rx || {}).arrayValue || {}).values || [];
     households[hid] = { phones: Number(f(e, 'phones') || 0), nudge: f(e, 'nudge') === true, oneOff: f(e, 'oneOff') === true, tz: f(e, 'tz') || '', day: f(e, 'day') || '',
       rx: rx.map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), key: f(t, 'key'), left: Number(f(t, 'left') || 0), name: f(t, 'name') || 'Medicine' }; }),
-      times: times.map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), t: Number(f(t, 't')), name: f(t, 'name') || 'Medicine', dose: f(t, 'dose') || '', bf: f(t, 'bf') === true }; }) };
+      times: readTimes(e.times), late: readTimes(e.late) };
   });
   return { day: f(doc.fields, 'day'), built: f(doc.fields, 'built'), cursor: f(doc.fields, 'cursor') || '', trying: f(doc.fields, 'trying') || '', rebuilding: f(doc.fields, 'rebuilding') === true, households };
 }
@@ -682,7 +693,13 @@ async function buildPlanStep(fs, plan, touched = new Set()) {
   }
 }
 const hidden = (id) => String(id || '').slice(0, 2) + '***';
+function lateTimes(e, now) {
+  if (now.minutes >= NUDGE_AFTER_MIN + REMINDER_WINDOW_MIN) return [];
+  return e.day === now.day ? e.late || [] : e.day === shiftDay(now.day, -1) ? e.times : [];
+}
+const lateOpen = (x, now) => now.minutes + 1440 >= x.t && now.minutes + 1440 < x.t + NUDGE_AFTER_MIN + REMINDER_WINDOW_MIN;
 function planEntryDue(e, now) {
+  if (lateTimes(e, now).some((x) => lateOpen(x, now))) return true;
   if (e.oneOff) return true;
   if (e.rx && e.rx.length && now.minutes >= RX_ALERT_AT && now.minutes < RX_ALERT_AT + REMINDER_WINDOW_MIN) return true;
   if (e.nudge && now.minutes >= STRETCH_NUDGE_AT && now.minutes < STRETCH_NUDGE_AT + REMINDER_WINDOW_MIN) return true;
@@ -810,12 +827,20 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
   const lf = logDoc ? logDoc.fields : {};
   const sent = f(lf, 'day') === now.day && lf.sent && lf.sent.mapValue ? Object.keys(lf.sent.mapValue.fields || {}) : [];
   const sentSet = new Set(sent);
+  const yesterday = shiftDay(now.day, -1);
+  const lateAll = lateTimes(plan, now), lateDue = lateAll.filter((x) => lateOpen(x, now));
+  if (lateDue.length && f(lf, 'day') === yesterday && lf.sent && lf.sent.mapValue) {
+    const had = lf.sent.mapValue.fields || {};
+    lateDue.forEach((x) => ['', '|nudge'].forEach((w) => { const k = `${x.medId}|${x.t}${w}`; if (had[k]) sentSet.add(k + '|late'); }));
+  }
   const sentBefore = sentSet.size;
   let subs = null;
   const phones = async () => { if (!subs) subs = (await fs.list(hp(hid, 'pushSubs'), PLAN_READ_MAX)).slice(0, PHONES_A_CIRCLE); return subs; };
   const timesDue = plan.times.filter((x) => now.minutes >= x.t && now.minutes < x.t + NUDGE_AFTER_MIN + REMINDER_WINDOW_MIN);
-  const doses = timesDue.length ? await fs.query(hp(hid, 'entries'), { day: now.day, type: 'med' }, PLAN_READ_MAX) : [];
-  const doseMinutes = (medId) => doses.filter((d) => f(d.fields, 'medId') === medId).map((d) => londonNow(new Date(f(d.fields, 'at')), plan.tz || '').minutes);
+  const doses = timesDue.length || lateDue.length ? await fs.query(hp(hid, 'entries'), { day: now.day, type: 'med' }, PLAN_READ_MAX) : [];
+  const lateDoses = lateDue.length ? await fs.query(hp(hid, 'entries'), { day: yesterday, type: 'med' }, PLAN_READ_MAX) : [];
+  const minutesOf = (list, medId, skip) => list.filter((d) => f(d.fields, 'medId') === medId && (f(d.fields, 'forDay') || '') !== skip).map((d) => londonNow(new Date(f(d.fields, 'at')), plan.tz || '').minutes);
+  const doseMinutes = (medId) => minutesOf(doses, medId, yesterday);
   const out = [];
   const send = async (key, payload, privateBody) => {
     const results = [];
@@ -839,6 +864,16 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
         await send(nudgeKey, { title: 'Daybook', body: `Still to take: ${name} ${dose}`.trim() + bf, tag: nudgeKey, url: appUrl('meds') }, 'A medicine is still to take');
       }
     }
+  }
+  for (const x of lateDue) {
+    const bf = x.bf ? ', before food' : '';
+    const taken = minutesOf(lateDoses, x.medId, shiftDay(yesterday, -1)).concat(minutesOf(doses, x.medId, now.day).map((n) => n + 1440));
+    if (dosesCover(lateAll.filter((y) => y.medId === x.medId).map((y) => y.t), taken).has(x.t)) continue;
+    const at = now.minutes + 1440, key = `${x.medId}|${x.t}`, nudged = at >= x.t + NUDGE_AFTER_MIN;
+    const tag = key + (nudged ? '|nudge' : '');
+    if (sentSet.has(tag + '|late') || (!nudged && at >= x.t + REMINDER_WINDOW_MIN)) continue;
+    if (nudged) await send(tag + '|late', { title: 'Daybook', body: `Still to take: ${x.name} ${x.dose}`.trim() + bf, tag, url: appUrl('meds') }, 'A medicine is still to take');
+    else await send(tag + '|late', { title: 'Daybook', body: `${x.name} ${x.dose}`.trim() + ' is due' + bf, tag, url: appUrl('today') }, 'A medicine is due');
   }
   const nudgeKey = 'stretch|' + now.day;
   if (plan.nudge && now.minutes >= STRETCH_NUDGE_AT && now.minutes < STRETCH_NUDGE_AT + REMINDER_WINDOW_MIN && !sentSet.has(nudgeKey)) {
