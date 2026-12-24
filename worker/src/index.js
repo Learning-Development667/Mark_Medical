@@ -57,6 +57,8 @@ export default {
       if (url.pathname === '/member-see' && request.method === 'POST') return withCors(request, await handleMemberSee(request, env));
       if (url.pathname === '/circles' && request.method === 'POST') return withCors(request, await handleCircles(request, env));
       if (url.pathname === '/consent' && request.method === 'POST') return withCors(request, await handleConsent(request, env));
+      if (url.pathname === '/authority' && request.method === 'POST') return withCors(request, await handleAuthority(request, env));
+      if (url.pathname === '/authority-check' && request.method === 'POST') return withCors(request, await handleAuthorityCheck(request, env));
       if (url.pathname === '/member-remove' && request.method === 'POST') return withCors(request, await handleRemoveMember(request, env));
       if (url.pathname === '/owner-transfer' && request.method === 'POST') return withCors(request, await handleOwnerTransfer(request, env));
       if (url.pathname === '/plan' && request.method === 'POST') return withCors(request, await handlePlan(request, env));
@@ -95,6 +97,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runReminders(env).catch((e) => console.error('reminders', e)));
     const now = londonNow();
+    if (now.minutes >= 250 && now.minutes < 255) ctx.waitUntil(tidyChecks(env).catch((e) => console.error('checks', e && e.message)));
   }
 };
 
@@ -1609,6 +1612,7 @@ async function handleCircleDelete(request, env) {
     if (env.BRIDGE_KEY && await householdForKey(fs, env.BRIDGE_KEY) === me.hid) return json({ error: 'operator', message: "This is the operator's own circle, so it cannot be deleted from the app. Mark 1 Apps Ltd can do it on request." }, 403);
     hid = me.hid;
     await fs.set(markPath, { household: strVal(hid), startedAt: nowTs() });
+    await closeCheck(fs, circle.house);
     const names = [];
     for (const inv of await fs.list(hp(hid, 'invites'))) names.push(fs.docName('inviteCodes/' + inv.id));
     const priv = await fs.get(hp(hid, 'private/health'));
@@ -1851,24 +1855,183 @@ async function recordConsent(fs, hid, rec) {
 function consentRecord(who, name, status, method, c, extra) {
   return Object.assign({ status, by: who.uid, byName: name, at: nowTs(), method, words: consentWords(c), wordsVersion: clean(c && c.wordsVersion, 20), appVersion: clean(c && c.appVersion, 12) }, extra || {});
 }
-function authorityOf(c) {
-  const a = (c && c.authority) || {};
-  const type = AUTHORITY_TYPES[a.type] ? a.type : '';
-  const registered = /^\d{4}-\d{2}-\d{2}$/.test(String(a.registered || '')) ? a.registered : '';
-  const accessCode = clean(a.accessCode, 20).toUpperCase().replace(/[^A-Z0-9-]/g, '');
-  if (!type || (type !== 'parent' && !registered) || a.declared !== true) return null;
-  return { type, registered, accessCode };
+const PROOF_OLD_APP = 'This version of Daybook cannot send the proof we now need. Please open app.mymedicaldaybook.co.uk in your browser and set the circle up there.';
+const PROOF_REASONS = {
+  code: 'The GOV.UK code has run out. This is common, as each one lasts 30 days.',
+  invalid: 'GOV.UK did not recognise the code, or says the power of attorney is not valid.',
+  names: 'The names do not match the ones on the document.',
+  scope: 'The document does not cover health and welfare decisions.',
+  copy: 'No copy of the document has reached us, or we could not read it.',
+  parent: 'We need to ask you something before we can approve this. Please email us.'
+};
+const PARENT_CHECKED = false;
+const PROOF_DAYS = 30, PROOF_KEEP_DAYS = 365, PROOF_TRIES_A_DAY = 10;
+const checkPath = (n) => 'authorityChecks/' + n;
+const houseConsent = (house) => (house && house.fields && house.fields.consent && house.fields.consent.mapValue && house.fields.consent.mapValue.fields) || null;
+const daysOn = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+function proofOf(b) {
+  const type = AUTHORITY_TYPES[b.type] ? b.type : '';
+  const carerName = clean(b.carerName, 90), patientName = clean(b.patientName, 90);
+  const bad = (message) => ({ message });
+  if (!type) return bad('Please choose your authority.');
+  if (b.declared !== true || !consentWords(b)) return bad('Please tick to confirm your authority.');
+  if (type === 'parent' && !PARENT_CHECKED) return { type, carerName: '', patientName: '', born: 0, code: '', copy: false };
+  if (carerName.length < 3) return bad('Please give your full name.');
+  if (type === 'parent') {
+    const now = Number(londonNow().day.slice(0, 4)), born = Number(b.born);
+    if (!Number.isInteger(born) || born < now - 18 || born > now) return bad('Please check the year of birth. This is for a child under 18.');
+    return { type, carerName, patientName: '', born, code: '', copy: false };
+  }
+  if (patientName.length < 3) return bad('Please give their full name, as on the document.');
+  const copy = type === 'deputy' || b.copy === true;
+  const raw = clean(b.code, 30).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!copy && !/^V[A-Z0-9]{12}$/.test(raw)) return bad('Please check the GOV.UK access code. It starts with V and has 12 more letters and numbers.');
+  return { type, carerName, patientName, born: 0, copy, code: copy ? '' : 'V-' + raw.slice(1, 5) + '-' + raw.slice(5, 9) + '-' + raw.slice(9) };
 }
-async function tellSupportAuthority(env, fs, hid, name, au) {
-  await fs.set(hp(hid, 'bridge/authority'), { type: strVal(au.type), registered: strVal(au.registered || ''), accessCode: strVal(au.accessCode || ''), at: nowTs() });
-  if (!env.RESEND_API_KEY || !(await take(fs, LIMITS, 'authority', londonNow().day, AUTHORITY_EMAILS_A_DAY))) return;
-  const text = 'A care circle was set up by a carer who says they hold legal authority for the person.\n\nCircle: ' + hid + '\nCarer: ' + name +
-    '\nAuthority: ' + AUTHORITY_TYPES[au.type] + '\nRegistered on: ' + (au.registered || 'not applicable') + '\nAccess code: ' + (au.accessCode ? 'given. Read it in the Firebase console: households/' + hid + '/bridge/authority' : 'not given') +
-    '\n\nCheck it on GOV.UK (View a lasting power of attorney), or ask the carer for a copy. When it is checked, mark it with the Household admin workflow (authority-checked).';
+async function startProof(fs, hid, who, name, method, c, forName) {
+  let n = '';
+  for (let go = 0; go < 12 && !n; go++) {
+    const digits = go < 6 ? 9000 : 900000, from = go < 6 ? 1000 : 100000;
+    const x = String(from + crypto.getRandomValues(new Uint32Array(1))[0] % digits);
+    if (!(await fs.get(checkPath(x)))) n = x;
+  }
+  if (!n) throw new Error('no check number');
+  await fs.set(checkPath(n), { household: strVal(hid), by: strVal(who.uid), state: strVal('needed'), at: nowTs(), deleteBy: strVal(daysOn(PROOF_DAYS)) });
+  await recordConsent(fs, hid, consentRecord(who, name, 'waiting', method, c, { forName, proof: 'needed', checkNumber: n, deleteBy: daysOn(PROOF_DAYS) }));
+  return n;
+}
+async function mailFrom(env, to, subject, words, button, link, name, ignore) {
+  if (!env.RESEND_API_KEY || !to) return false;
+  const text = (name ? 'Hello ' + name + ',' : 'Hello,') + '\n\n' + words + '\n\n' + button + ':\n' + link + '\n\n' + ignore + '\n\nMy Medical Daybook\nMark 1 Apps Ltd, registered in England and Wales, company number 17510025.';
   try {
-    await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: 'My Medical Daybook <' + (env.SEND_FROM || SEND_FROM) + '>', to: ['support@mymedicaldaybook.co.uk'], subject: 'Daybook: a carer\'s legal authority to check', text }) });
-  } catch (e) { console.error('authority email', e && e.message); }
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: 'My Medical Daybook <' + (env.SEND_FROM || SEND_FROM) + '>', to: [to], reply_to: 'support@mymedicaldaybook.co.uk', subject, text,
+        html: verifyEmailHtml(name, link, { title: subject, words, button, ignore }),
+        attachments: [{ filename: 'daybook.jpg', content: EMAIL_LOGO_JPG, content_type: 'image/jpeg', content_id: 'daybook-logo' }] }) });
+    if (!r.ok) console.error('proof email', r.status);
+    return r.ok;
+  } catch (e) { console.error('proof email', e && e.message); return false; }
+}
+async function tellSupportProof(env, fs, n, type) {
+  if (!(await take(fs, LIMITS, 'authority', londonNow().day, AUTHORITY_EMAILS_A_DAY))) return false;
+  const key = randomCode() + randomCode();
+  await fs.merge(checkPath(n), { keyHash: strVal(await sha256Hex(key)) });
+  const ok = await mailFrom(env, 'support@mymedicaldaybook.co.uk', 'Daybook: a carer to check, Circle ' + n,
+    'A carer has asked to act for someone who cannot decide for themselves. Circle ' + n + ', ' + AUTHORITY_TYPES[type] + '. They cannot record anything until this is checked.',
+    'Check it now', APP_ORIGIN + '/check.html#' + n + '.' + key, '', 'The link only works with a company sign-in, and only for this check. We tell carers to expect an answer within two working days.');
+  await fs.merge(checkPath(n), { told: { booleanValue: ok } });
+  return ok;
+}
+async function handleAuthority(request, env) {
+  const a = await whoIs(request, env); if (a.error) return a.error;
+  if (a.demo) return json({ error: 'demo', message: 'Not in the demo.' }, 403);
+  const { who, fs } = a;
+  const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
+  const me = await memberOf(fs, who.uid);
+  if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Only whoever set the circle up can do this.' }, 403);
+  const circle = await circleOf(fs, me.hid);
+  const c = houseConsent(circle.house);
+  const n = c ? f(c, 'checkNumber') || '' : '';
+  if (!n || f(c, 'by') !== who.uid || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the person who asked to act for them can see this.' }, 403);
+  const rec = await fs.get(checkPath(n));
+  if (!rec || f(rec.fields, 'household') !== me.hid || f(rec.fields, 'by') !== who.uid) return json({ error: 'not-found', message: 'That could not be found. Please email support@mymedicaldaybook.co.uk.' }, 404);
+  const R = rec.fields;
+  if (body.what === 'mine') return json({ ok: true, number: n, parentChecked: PARENT_CHECKED, state: f(R, 'state'), type: f(R, 'type') || '', patientName: f(R, 'patientName') || '', carerName: f(R, 'carerName') || '', born: Number(f(R, 'born') || 0) || null, code: f(R, 'code') || '', copy: f(R, 'copy') === true, sentAt: f(R, 'sentAt') || '' });
+  if (body.what !== 'send') return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
+  if (circle.patientUid) return json({ error: 'consent', message: 'The patient has joined, so they answer this for themselves.' }, 400);
+  if (f(c, 'status') !== 'waiting' || !['needed', 'checking', 'refused'].includes(f(c, 'proof'))) return json({ error: 'done', message: 'This has already been answered. Close Daybook and open it again.' }, 409);
+  const got = proofOf(body);
+  if (got.message) return json({ error: 'proof', message: got.message }, 400);
+  if (!(await take(fs, LIMITS, 'proof' + n, londonNow().day, PROOF_TRIES_A_DAY))) return json({ error: 'busy', message: 'That is as many times as this can be sent in a day. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
+  if (got.type === 'parent' && !PARENT_CHECKED) {
+    await recordConsent(fs, me.hid, consentRecord(who, clean(me.name, 40), 'authority', 'parent', body, { forName: circle.patientName, authorityType: 'parent', authorityChecked: false }));
+    await fs.remove(checkPath(n));
+    await mailFrom(env, 'support@mymedicaldaybook.co.uk', 'Daybook: a parent has set up a circle', 'A parent has set up a care circle for a child under 18 and confirmed parental responsibility. They can record now. This is for information.', 'Open Daybook', APP_ORIGIN + '/', '', 'There is nothing to approve.');
+    return json({ ok: true, status: 'authority' });
+  }
+  await fs.set(checkPath(n), { household: strVal(me.hid), by: strVal(who.uid), state: strVal('checking'), type: strVal(got.type), carerName: strVal(got.carerName), sentAt: nowTs(),
+    copy: { booleanValue: got.copy }, email: strVal(who.email || ''), name: strVal(clean(me.name, 40)), told: { booleanValue: false },
+    ...(got.patientName ? { patientName: strVal(got.patientName) } : {}), ...(got.born ? { born: intVal(got.born) } : {}), ...(got.code ? { code: strVal(got.code) } : {}) });
+  await recordConsent(fs, me.hid, consentRecord(who, clean(me.name, 40), 'waiting', 'proof sent', body, { forName: circle.patientName, proof: 'checking', checkNumber: n, authorityType: got.type }));
+  await tellSupportProof(env, fs, n, got.type);
+  return json({ ok: true, status: 'waiting', proof: 'checking', number: n });
+}
+async function handleAuthorityCheck(request, env) {
+  const a = await whoIs(request, env); if (a.error) return a.error;
+  const no = (message, extra) => json({ error: 'unauthorised', message, ...(extra || {}) }, 403);
+  if (a.demo) return no('Not in the demo.');
+  const { who, fs } = a;
+  if (!who.email || !who.emailVerified) return no('Confirm your email address first, then try again.', { unverified: true });
+  if (!(await usageAccessList(fs)).includes(String(who.email).toLowerCase())) {
+    const me = await memberOf(fs, who.uid), op = env.BRIDGE_KEY ? await householdForKey(fs, env.BRIDGE_KEY) : null;
+    if (!me.hid || me.hid !== op || me.role !== 'family') return no('This sign-in is not on the company list.');
+  }
+  const body = (await readJson(request)) || {};
+  const n = String(body.n || ''), key = String(body.k || '');
+  const gone = () => json({ error: 'not-found', message: 'This link has been used or replaced. If the carer has sent it again, there is a newer email.' }, 404);
+  if (!/^\d{4,6}$/.test(n) || !/^[A-Za-z0-9_-]{20,120}$/.test(key)) return gone();
+  const rec = await fs.get(checkPath(n));
+  if (!rec || f(rec.fields, 'keyHash') !== await sha256Hex(key) || f(rec.fields, 'state') !== 'checking') return gone();
+  const R = rec.fields, hid = f(R, 'household');
+  const house = await fs.get('households/' + hid), c = houseConsent(house);
+  if (!c || f(c, 'status') !== 'waiting' || f(c, 'proof') !== 'checking' || f(c, 'checkNumber') !== n) return json({ error: 'moved', message: 'Nothing to check any more: the circle has been deleted, or the patient has joined and agreed for themselves.' }, 409);
+  const type = f(R, 'type');
+  if (body.what === 'see') return json({ ok: true, number: n, type, typeWords: AUTHORITY_TYPES[type], patientName: f(R, 'patientName') || '', forName: f(c, 'forName') || '', carerName: f(R, 'carerName') || '', born: Number(f(R, 'born') || 0) || null, code: f(R, 'code') || '', copy: f(R, 'copy') === true, email: f(R, 'email') || '', sentAt: f(R, 'sentAt') || '' });
+  const yes = body.what === 'approve';
+  if (!yes && body.what !== 'refuse') return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
+  if (yes && body.confirmed !== true) return json({ error: 'bad-request', message: 'Tick every line first.' }, 400);
+  const reason = yes ? '' : PROOF_REASONS[body.reason] ? body.reason : '';
+  if (!yes && !reason) return json({ error: 'bad-request', message: 'Choose why.' }, 400);
+  const deleteBy = yes ? '' : daysOn(PROOF_DAYS);
+  const by = { uid: f(c, 'by') }, name = f(c, 'byName') || '', forName = f(c, 'forName') || '';
+  const said = { words: f(c, 'words') || '', wordsVersion: f(c, 'wordsVersion') || '', appVersion: f(c, 'appVersion') || '' };
+  await recordConsent(fs, hid, consentRecord(by, name, yes ? 'authority' : 'waiting', yes ? 'authority checked' : 'authority not confirmed', said,
+    { forName, authorityType: type, checkNumber: n, proof: yes ? 'approved' : 'refused', ...(yes ? { authorityChecked: true } : { proofReason: reason, deleteBy }) }));
+  await fs.set(checkPath(n), { household: strVal(hid), by: strVal(by.uid), state: strVal(yes ? 'approved' : 'refused'), type: strVal(type), carerName: strVal(f(R, 'carerName') || ''), patientName: strVal(f(R, 'patientName') || forName),
+    sentAt: R.sentAt || nowTs(), checkedAt: nowTs(), checkedBy: strVal(who.email), ...(yes ? {} : { reason: strVal(reason), deleteBy: strVal(deleteBy) }) });
+  const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const told = await mailFrom(env, f(R, 'email'), yes ? 'Your Daybook care circle is ready' : 'Daybook: we need something else from you',
+    yes ? 'We have checked your authority. You can now open Daybook and start recording.' : PROOF_REASONS[reason] + ' Please open Daybook to send it again, or reply to this email. If nothing arrives by ' + day(deleteBy) + ', we will delete the empty care circle.',
+    'Open Daybook', APP_ORIGIN + '/', name, 'If you did not ask for this, reply to this email and tell us.');
+  return json({ ok: true, state: yes ? 'approved' : 'refused', told });
+}
+async function closeCheck(fs, house) {
+  const c = houseConsent(house), n = c ? f(c, 'checkNumber') || '' : '';
+  if (!/^\d{4,6}$/.test(n)) return;
+  const rec = await fs.get(checkPath(n));
+  if (!rec) return;
+  if (['approved', 'refused'].includes(f(rec.fields, 'state'))) { if (!f(rec.fields, 'keepUntil')) await fs.merge(checkPath(n), { keepUntil: strVal(daysOn(PROOF_KEEP_DAYS)) }); }
+  else await fs.remove(checkPath(n));
+}
+async function circleIsEmpty(fs, hid) {
+  for (const col of ['entries', 'medicines', 'documents', 'recordings', 'days', 'exercise', 'meals', 'nutrition']) if ((await fs.run(hp(hid, col), { limit: 1 })).length) return false;
+  return true;
+}
+async function tidyChecks(env) {
+  const fs = await firestore(env), today = londonNow().day;
+  for (const rec of await fs.list('authorityChecks')) {
+    try {
+      const R = rec.fields, state = f(R, 'state'), hid = f(R, 'household');
+      const until = f(R, 'keepUntil') || '';
+      if (until) { if (until < today) await fs.remove(rec.path); continue; }
+      const house = await fs.get('households/' + hid), c = houseConsent(house);
+      if (!c || f(c, 'checkNumber') !== rec.id) {
+        if (['approved', 'refused'].includes(state)) await fs.merge(rec.path, { keepUntil: strVal(daysOn(PROOF_KEEP_DAYS)) });
+        else if ((f(R, 'at') || f(R, 'sentAt') || '') < daysOn(-1)) await fs.remove(rec.path);
+        continue;
+      }
+      if (state === 'checking') { if (f(R, 'told') !== true) await tellSupportProof(env, fs, rec.id, f(R, 'type')); continue; }
+      if (!['needed', 'refused'].includes(state) || !(f(R, 'deleteBy') < today)) continue;
+      if (f(c, 'status') !== 'waiting' || f(c, 'proof') !== state || !(await circleIsEmpty(fs, hid))) continue;
+      const members = await fs.list(hp(hid, 'members'));
+      if (members.some((m) => f(m.fields, 'relation') === 'patient')) continue;
+      const invites = (await fs.list(hp(hid, 'invites'))).map((x) => fs.docName('inviteCodes/' + x.id));
+      if (invites.length) await fs.deleteMany(invites);
+      await closeCheck(fs, house);
+      for (const m of members) await dropCircle(fs, m.path.split('/').pop(), hid);
+      if ((await wipeCircle(fs, hid)).done) await fs.deleteMany([fs.docName('households/' + hid)]);
+    } catch (e) { console.error('check tidy', e && e.message); }
+  }
 }
 
 async function tellSupportBusy(env, n) {
@@ -1901,10 +2064,9 @@ async function handleCreateHousehold(request, env) {
   const legacy = false;
   const cons = body.consent || {};
   const mode = CONSENT_MODES.includes(cons.mode) ? cons.mode : '';
-  const authority = mode === 'authority' ? authorityOf(cons) : null;
   if (!legacy && relation === 'patient' && (mode !== 'patient' || cons.agreed !== true || !consentWords(cons))) return json({ error: 'consent', message: 'Please tick the box to agree to Daybook keeping your health information.' }, 400);
   if (!legacy && relation === 'carer' && mode !== 'patient-will-agree' && mode !== 'authority') return json({ error: 'consent', message: 'Please say whether they can agree to this themselves.' }, 400);
-  if (!legacy && relation === 'carer' && mode === 'authority' && !authority) return json({ error: 'consent', message: 'Please give your authority, the date it was registered, and tick to confirm it.' }, 400);
+  if (relation === 'carer' && mode === 'authority' && cons.proof !== 2) return json({ error: 'consent', message: PROOF_OLD_APP }, 400);
   const betaCode = normaliseBetaCode(body.betaCode);
   let beta = null;
   if (env.BETA_CODES_REQUIRED && !another) {
@@ -1936,11 +2098,8 @@ async function handleCreateHousehold(request, env) {
   if (legacy) {  }
   else if (relation === 'patient') await recordConsent(fs, hid, consentRecord(who, name, 'given', 'sign-up', cons));
   else if (mode === 'patient-will-agree') await recordConsent(fs, hid, consentRecord(who, name, 'waiting', 'sign-up', cons, { forName }));
-  else {
-    await recordConsent(fs, hid, consentRecord(who, name, 'authority', 'sign-up', cons, { forName, authorityType: authority.type, authorityRegistered: authority.registered, authorityHasCode: !!authority.accessCode, authorityChecked: false }));
-    await tellSupportAuthority(env, fs, hid, name, authority);
-  }
-  return json({ ok: true, household: hid, consent: legacy ? '' : relation === 'patient' ? 'given' : mode === 'authority' ? 'authority' : 'waiting' });
+  else await startProof(fs, hid, who, name, 'sign-up', cons, forName);
+  return json({ ok: true, household: hid, consent: legacy ? '' : relation === 'patient' ? 'given' : 'waiting' });
 }
 
 async function handleInvite(request, env) {
@@ -2003,19 +2162,20 @@ async function handleConsent(request, env) {
   if (!runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can answer this.' }, 403);
   if (now === 'given') return json({ ok: true, status: 'given' });
   if (circle.patientUid) return json({ error: 'consent', message: 'The patient answers this for themselves.' }, 400);
+  const held = houseConsent(circle.house), proof = held ? f(held, 'proof') || '' : '';
   if (body.mode === 'patient-will-agree') {
+    if (now === 'authority') return json({ ok: true, status: 'authority' });
+    if (proof) await closeCheck(fs, circle.house);
     await recordConsent(fs, me.hid, consentRecord(who, name, 'waiting', 'asked once in the app', body, { forName: circle.patientName }));
     return json({ ok: true, status: 'waiting' });
   }
-  const au = body.mode === 'authority' ? authorityOf(body) : null;
-  if (!au) return json({ error: 'consent', message: 'Please give your authority, the date it was registered, and tick to confirm it.' }, 400);
-  if (now === 'authority') {
-    const had = await fs.get(hp(me.hid, 'bridge/authority')), c = circle.house.fields.consent.mapValue.fields;
-    if (f(c, 'by') === who.uid && f(c, 'authorityType') === au.type && (f(c, 'authorityRegistered') || '') === au.registered && (!au.accessCode || (had && f(had.fields, 'accessCode') === au.accessCode))) return json({ ok: true, status: 'authority' });
-  }
-  await recordConsent(fs, me.hid, consentRecord(who, name, 'authority', 'asked once in the app', body, { forName: circle.patientName, authorityType: au.type, authorityRegistered: au.registered, authorityHasCode: !!au.accessCode, authorityChecked: false }));
-  await tellSupportAuthority(env, fs, me.hid, name, au);
-  return json({ ok: true, status: 'authority' });
+  if (now === 'authority') return json({ ok: true, status: 'authority' });
+  if (body.mode !== 'authority') return json({ error: 'consent', message: 'Please say whether they can agree to this themselves.' }, 400);
+  if (body.proof !== 2) return json({ error: 'consent', message: PROOF_OLD_APP }, 400);
+  if (now === 'waiting' && !proof) return json({ error: 'consent', message: 'You said they can decide for themselves, so this cannot be changed in Daybook. Please email support@mymedicaldaybook.co.uk.' }, 400);
+  if (proof) return json({ ok: true, status: 'waiting', proof, number: f(held, 'checkNumber') || '' });
+  const number = await startProof(fs, me.hid, who, name, 'asked once in the app', body, circle.patientName);
+  return json({ ok: true, status: 'waiting', proof: 'needed', number });
 }
 
 const ROLE_WORDS = { family: 'family', readonly: 'supporter', viewer: 'medicines and treatment only' };

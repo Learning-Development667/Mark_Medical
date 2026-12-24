@@ -2397,6 +2397,18 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .consent-sub { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .consent-hold { margin-bottom: var(--s-3); box-shadow: inset 4px 0 0 var(--amber, #E0A030), 0 0 0 1px var(--line); }
 .consent-hold-title { margin: 0 0 4px; font-family: var(--font-head); font-weight: 600; font-size: 20px; color: var(--text-primary); }
+#consent-hold-text { white-space: pre-line; }
+.consent-hold .btn + .btn { margin-top: 10px; }
+.consent-after { margin: 14px 0 0; }
+.consent-sheet { overflow-wrap: anywhere; }
+.consent-sheet .consent-check { margin-top: var(--s-3); }
+.usage-main .consent-box .fieldlabel { margin: var(--s-4) 0 var(--s-2); }
+.usage-main .btn + .btn, .usage-main .fieldlabel + .btn { margin-top: 10px; }
+.usage-main .btn + div:not([hidden]) { margin-top: var(--s-4); }
+.consent-number { margin: 8px 0; font-size: 24px; font-weight: 700; letter-spacing: 0.04em; }
+.consent-sent { margin: 0 0 var(--s-3); }
+.consent-sent dt { font-size: 16px; color: var(--text-secondary); }
+.consent-sent dd { margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
 .consent-check { align-items: flex-start; }
 .consent-check input[type="checkbox"] { flex: none; width: 24px; height: 24px; min-width: 24px; margin: 2px 12px 0 0; accent-color: var(--teal); }
 

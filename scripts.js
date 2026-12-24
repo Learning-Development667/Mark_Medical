@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '607';
+const APP_VERSION = '608';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -1204,7 +1204,8 @@ function patientConsent(noTitle) {
 }
 function carerConsent() {
   const n = ++consentBoxSeq;
-  let name = 'they', mode = '';
+  let name = '', mode = '';
+  const who = () => name || 'them';
   const title = h('h3', { class: 'consent-h' });
   const opt = (value, head, text) => {
     const radio = h('input', { type: 'radio', name: 'consent-mode-' + n, value });
@@ -1214,51 +1215,96 @@ function carerConsent() {
     return { lab, radio, small, text };
   };
   const yes = opt('patient-will-agree', '', ''), no = opt('authority', '', '');
-  const typeSel = h('select', { class: 'input' }, h('option', { value: '', text: 'Choose' }), h('option', { value: 'lpa', text: 'Lasting Power of Attorney for health and welfare' }), h('option', { value: 'deputy', text: 'Court of Protection deputy for personal welfare' }), h('option', { value: 'parent', text: 'Parent with parental responsibility (a child under 18)' }));
-  const dateIn = h('input', { type: 'date', class: 'input', max: todayStr() });
-  const codeIn = h('input', { type: 'text', class: 'input', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '20' });
-  let dateField = null;
-  const declId = 'consent-decl-' + n;
-  const decl = h('input', { type: 'checkbox', id: declId });
-  const declText = h('span');
-  const sub = h('div', { class: 'consent-sub', hidden: true },
-    field('Your authority', typeSel), dateField = field('Registered on', dateIn),
-    h('label', { class: 'field' }, h('span', { text: 'Access code (optional)' }), codeIn),
-    h('p', { class: 'hint', text: 'From GOV.UK\'s Use a lasting power of attorney service. It lets Mark 1 Apps check the LPA.' }),
-    h('label', { class: 'check consent-check', for: declId }, decl, declText),
-    h('p', { class: 'hint', text: 'Daybook keeps what you enter here, with the date and time, as the record of your authority.' }));
-  const waitHint = h('p', { class: 'hint', hidden: true });
-  typeSel.addEventListener('change', () => { if (dateField) dateField.hidden = typeSel.value === 'parent'; });
+  const waitHint = h('p', { class: 'hint consent-after' });
   const draw = () => {
-    title.textContent = 'Can ' + name + ' agree to this themselves?';
-    yes.lab.querySelector('b').textContent = 'Yes, ' + name + ' can decide';
-    yes.lab.querySelector('small').textContent = 'You set up ' + name + "'s circle and Daybook gives you an invite for " + name + '. ' + name + ' joins, reads what is kept, and agrees for themselves. Nothing is recorded until ' + name + ' has agreed.';
-    no.lab.querySelector('b').textContent = 'No, I act for ' + name + ' legally';
-    no.lab.querySelector('small').textContent = name + ' cannot decide this for themselves, and I hold legal authority to make health decisions for them.';
-    declText.textContent = 'I hold this authority, it covers health decisions for ' + name + ', and I will use Daybook in ' + name + "'s best interests.";
-    waitHint.textContent = 'Until ' + name + ' agrees, the circle shows "Waiting for ' + name + ' to agree" on every screen.';
+    title.textContent = 'Can ' + (name || 'they') + ' agree to this themselves?';
+    yes.lab.querySelector('b').textContent = 'Yes, ' + (name || 'they') + ' can decide';
+    yes.lab.querySelector('small').textContent = 'Daybook gives you an invite for ' + who() + '. Nothing is recorded until ' + (name ? name + ' joins and agrees.' : 'they join and agree.');
+    no.lab.querySelector('b').textContent = 'No, I act for ' + who() + ' legally';
+    no.lab.querySelector('small').textContent = (name || 'They') + ' can\u2019t decide this, and I hold legal authority for their health decisions. We check this before anything can be recorded.';
+    waitHint.textContent = 'If ' + (name || 'they') + ' can decide, please choose Yes, even if you\u2019ll do most of the recording. Once you save Yes, you can\u2019t change it in the app.';
     yes.lab.classList.toggle('is-on', mode === 'patient-will-agree'); no.lab.classList.toggle('is-on', mode === 'authority');
-    sub.hidden = mode !== 'authority'; waitHint.hidden = mode !== 'patient-will-agree';
   };
   const group = h('div', { class: 'consent-opts', role: 'radiogroup', 'aria-label': 'Can they agree to this themselves?' }, yes.lab, no.lab);
-  const el = h('div', { class: 'consent-box' }, title, group, waitHint, sub);
+  const el = h('div', { class: 'consent-box' }, title, group, waitHint);
   draw();
   return {
     el,
-    setName(v) { name = String(v || '').trim() || 'they'; draw(); },
-    value: () => mode === 'authority'
-      ? { mode, ...consentBase(), authority: { type: typeSel.value, registered: dateIn.value, accessCode: codeIn.value.trim(), declared: decl.checked } }
-      : { mode, ...consentBase() },
+    setName(v) { name = String(v || '').trim(); draw(); },
+    value: () => ({ mode, ...consentBase(), ...(mode === 'authority' ? { proof: 2 } : {}) }),
     check() {
       if (!mode) { missing(group, 'Choose one of these'); return false; }
-      if (mode === 'authority') {
-        if (!typeSel.value) { missing(typeSel, 'Choose your authority'); return false; }
-        if (typeSel.value !== 'parent' && !dateIn.value) { missing(dateIn, 'The date it was registered'); return false; }
-        if (!decl.checked) { missing(decl.closest('label'), 'Tick to confirm'); return false; }
-      }
       return true;
     }
   };
+}
+const SUPPORT_EMAIL = 'support@mymedicaldaybook.co.uk';
+const AUTHORITY_WORDS = { lpa: 'Power of attorney', deputy: 'Court deputy', parent: 'Parent of a child under 18' };
+const govCode = (v) => { const t = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^V[A-Z0-9]{12}$/.test(t) ? 'V-' + t.slice(1, 5) + '-' + t.slice(5, 9) + '-' + t.slice(9) : ''; };
+const dayWords = (d) => { const [y, m, n] = String(d || '').split('-').map(Number); return y ? new Date(y, m - 1, n).toLocaleDateString(loc(), { day: 'numeric', month: 'long' }) : ''; };
+const circleSubject = (n) => h('p', { class: 'consent-number', text: 'Circle ' + n });
+function supportMail(n) { location.href = 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('Circle ' + n); }
+async function openProof(patientName) {
+  let got = null;
+  try { got = await bridgeCall('/authority', { what: 'mine' }); } catch (e) { toast(e.message || 'Could not open this just now'); return; }
+  const input = (value, extra) => h('input', { class: 'input', type: 'text', maxlength: '90', autocomplete: 'off', value: value || '', ...(extra || {}) });
+  const typeSel = h('select', { class: 'input' }, ...[['', 'Choose'], ...Object.entries(AUTHORITY_WORDS), ['none', 'I don\u2019t have any of these']].map(([value, text]) => h('option', { value, text })));
+  typeSel.value = got.type || '';
+  const theirName = input(got.patientName), myName = input(got.carerName), born = input(got.born ? String(got.born) : '', { inputmode: 'numeric', maxlength: '4' });
+  const code = input(got.state === 'refused' ? '' : got.code, { placeholder: 'V-AB12-CD34-EF56', autocapitalize: 'characters', spellcheck: 'false', maxlength: '20' });
+  let copy = got.copy && got.type === 'lpa';
+  const tick = h('input', { type: 'checkbox', id: 'proof-tick' }), tickWords = h('span');
+  const tickRow = h('label', { class: 'check consent-check', for: 'proof-tick' }, tick, tickWords);
+  const rest = h('div'), foot = h('div');
+  const copyPart = (what) => [h('h3', { class: 'fieldlabel', text: 'Send us a copy of ' + what }),
+    h('p', null, 'Email it to ', h('b', { text: SUPPORT_EMAIL }), ' from the address you sign in with. Put this in the subject:'), circleSubject(got.number),
+    h('p', { class: 'hint', text: 'A clear photo is fine. Please don\u2019t send medical letters. We delete the copy once it\u2019s checked.' })];
+  const send = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Send to be checked');
+  const draw = () => {
+    const t = typeSel.value, names = [field(patientName + '\u2019s full name, as on the document', theirName), field('Your full name, as on the document', myName)];
+    tick.checked = false;
+    tickWords.textContent = t === 'parent' ? 'I have parental responsibility for ' + patientName + ', and I will use Daybook in ' + patientName + '\u2019s best interests.'
+      : 'I hold this authority, it covers health decisions for ' + patientName + ', and I will use Daybook in ' + patientName + '\u2019s best interests.';
+    const swap = (words, to) => h('button', { class: 'btn btn-link btn-block', type: 'button', onclick: () => { copy = to; draw(); } }, words);
+    const parts = t === 'lpa' && !copy ? [...names, field('GOV.UK access code', code), h('p', { class: 'hint', text: 'It starts with V and lasts 30 days. Get one from \u201cUse a lasting power of attorney\u201d on GOV.UK.' }), swap('Registered before 2016? Send a copy instead', true), tickRow]
+      : t === 'lpa' ? [...names, ...copyPart('the power of attorney'), swap('Use a GOV.UK access code instead', false), tickRow]
+      : t === 'deputy' ? [...names, ...copyPart('the court order'), tickRow]
+      : t === 'parent' ? [...(got.parentChecked ? [field('Your full name', myName), field('The year ' + patientName + ' was born', born), h('p', { class: 'hint', text: 'We may email you with a question before we approve this.' })] : []), tickRow]
+      : t === 'none' ? [h('p', null, h('b', { text: 'We can\u2019t set this up for ' + patientName + ' yet.' })),
+        h('p', { text: 'Caring for someone doesn\u2019t give legal authority over their health records, even in a close family. We know that\u2019s hard to hear.' }),
+        h('p', { text: 'If ' + patientName + ' can still decide, go back and choose Yes. If not, their GP surgery can explain what\u2019s possible.' })]
+      : [h('p', { class: 'hint', text: 'We can check authority from England and Wales for now. Somewhere else? Email ' + SUPPORT_EMAIL + '.' })];
+    rest.replaceChildren(...parts);
+    send.textContent = t === 'parent' && !got.parentChecked ? 'Save' : 'Send to be checked';
+    foot.replaceChildren(...(t === 'none' ? [h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => openConsentQuestion(patientName) }, 'Go back'),
+      h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet({ force: true }) }, 'Leave this for now')] : t ? [send] : []));
+  };
+  typeSel.addEventListener('change', draw);
+  send.addEventListener('click', () => withBusy(send, 'Sending', async () => {
+    const t = typeSel.value, parent = t === 'parent', byCode = t === 'lpa' && !copy;
+    if (!parent && theirName.value.trim().length < 3) { missing(theirName, patientName + '\u2019s full name'); return; }
+    if ((!parent || got.parentChecked) && myName.value.trim().length < 3) { missing(myName, 'Your full name'); return; }
+    if (parent && got.parentChecked && !/^\d{4}$/.test(born.value.trim())) { missing(born, 'The year, such as 2017', CHECK); return; }
+    if (byCode && !govCode(code.value)) { missing(code, 'The code starts with V and has 12 more letters and numbers.', CHECK); return; }
+    if (!tick.checked) { missing(tickRow, 'Tick to confirm'); return; }
+    try {
+      const r = await bridgeCall('/authority', { what: 'send', type: t, patientName: theirName.value.trim(), carerName: myName.value.trim(), born: Number(born.value), code: byCode ? govCode(code.value) : '', copy: t === 'lpa' && copy, declared: true, ...consentBase(), words: tickWords.textContent });
+      closeSheet({ force: true });
+      toast(r.status === 'authority' ? 'Saved. You can start recording.' : 'Sent. We\u2019ll email you.');
+      await checkConsent();
+      if (r.status === 'authority') resumeSetup();
+    } catch (e) { toast(e.message || 'Could not send it'); }
+  }));
+  draw();
+  openSheet('Your authority to act for ' + patientName, h('div', { class: 'consent-sheet' }, field('Your authority', typeSel), rest, foot));
+}
+async function openProofSent(patientName) {
+  let got = null;
+  try { got = await bridgeCall('/authority', { what: 'mine' }); } catch (e) { toast(e.message || 'Could not open this just now'); return; }
+  const rows = [['Circle', got.number], ['Authority', AUTHORITY_WORDS[got.type] || ''], [patientName + '\u2019s name', got.patientName], ['Your name', got.carerName], ['Year born', got.born || ''], ['GOV.UK access code', got.code]].filter(([, v]) => v);
+  openSheet('What you sent', h('div', { class: 'consent-sheet' }, h('dl', { class: 'consent-sent' }, ...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })])),
+    got.copy ? h('div', null, h('p', null, 'Email the copy to ', h('b', { text: SUPPORT_EMAIL }), ' from the address you sign in with. Put this in the subject:'), circleSubject(got.number)) : null,
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => openProof(patientName) }, 'Correct something')));
 }
 function countryChoice() {
   let value = guessCountry(), carer = false;
@@ -1410,7 +1456,7 @@ $('signup-form').addEventListener('submit', async (ev) => {
     if (joining) await joinCircle(code, name);
     else await bridgeCall('/household', { name, ...who, ...betaPayload('signup-beta', 'signup-heard') });
     state.pendingInvite = null; state.pendingBeta = null; dropLink('invite');
-    state.setupPending = joining ? 'phone' : 'full';
+    state.setupPending = joining ? 'phone' : who.consent && who.consent.mode === 'authority' ? null : 'full';
     if (!joining) markSetupWaiting();
     $('signup').hidden = true;
     $('signup-password').value = '';
@@ -1474,7 +1520,7 @@ $('nohousehold-form').addEventListener('submit', async (ev) => {
     if (code) await joinCircle(code, name);
     else await bridgeCall('/household', { name, ...who, ...betaPayload('nohousehold-beta', 'nohousehold-heard') });
     state.pendingInvite = null; state.pendingBeta = null; dropLink('invite');
-    state.setupPending = code ? 'phone' : 'full';
+    state.setupPending = code ? 'phone' : who.consent && who.consent.mode === 'authority' ? null : 'full';
     if (!code) markSetupWaiting();
     $('nohousehold').hidden = true;
     await enterApp(auth.currentUser);
@@ -3671,18 +3717,20 @@ function noticeJoiners(rows, me) {
   rows.filter((m) => !seen.includes(m.uid) && m.uid !== me).slice(0, 2).forEach((m, i) => setTimeout(() => toast((m.name || 'Someone') + ' has joined your care circle (' + (seeWords(m) || ({ family: 'family', readonly: 'supporter' })[m.role] || m.role) + ').', { label: 'OK', onClick() {} }), 400 + i * 4500));
 }
 function consentDone(c) { return Boolean(c && (c.status === 'given' || c.status === 'authority')); }
-function holdForConsent(on, title, text, btnLabel, onClick) {
+function holdForConsent(on, title, text, btnLabel, onClick, second) {
   state.consentHold = on;
   state.readOnly = on || (state.account && state.account.role === 'readonly');
   setReadOnlyMode(state.readOnly);
-  const box = $('consent-hold'), btn = $('consent-hold-btn');
+  const box = $('consent-hold'), btn = $('consent-hold-btn'), btn2 = $('consent-hold-btn2');
   box.hidden = !on;
   if (on) {
     $('consent-hold-title').textContent = title; $('consent-hold-text').textContent = text;
     btn.hidden = !btnLabel; btn.textContent = btnLabel || ''; btn.onclick = onClick || null;
+    btn2.hidden = !second; btn2.textContent = second ? second[0] : ''; btn2.onclick = second ? second[1] : null;
   }
   try { renderToday(); } catch (e) {  }
 }
+let proofAsked = false;
 async function checkConsent() {
   if (state.demo || state.demoLive || !BRIDGE || !state.household || !state.account) return;
   let house = null;
@@ -3709,36 +3757,60 @@ async function checkConsent() {
   }
   const runs = runsCircle(house.owner || '') && me.role === 'family';
   if (runs && !hasPatient && c.status !== 'waiting') {
-    const chooser = async () => {
-      const cc = carerConsent(); cc.setName(patientName);
-      const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
-        if (!cc.check()) return;
-        try {
-          const r = await bridgeCall('/consent', cc.value()); closeSheet({ force: true }); state.consent = { status: r.status, forName: patientName };
-          if (r.status === 'waiting') holdForConsent(true, 'Waiting for ' + patientName + ' to agree', 'Nothing can be recorded until ' + patientName + ' joins and agrees. Invite them under More, Care circle, as the patient.', 'Invite ' + patientName, () => openInviteSheet({ patient: true, name: patientName }));
-          else { holdForConsent(false); toast('Saved. Mark 1 Apps will check the authority.'); }
-        } catch (e) { toast(e.message); }
-      } }, 'Save');
-      openSheet('Agreement to keep ' + patientName + "'s records", h('div', null,
-        h('p', { text: 'Daybook now records how ' + patientName + ' agreed to their health information being kept, as UK data protection law asks.' }), cc.el, save,
-        h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet({ force: true }) }, 'Not now')));
-    };
+    const chooser = () => openConsentQuestion(patientName);
     holdForConsent(true, 'Daybook needs ' + patientName + "'s agreement", 'Say how ' + patientName + ' agrees to their records being kept. Nothing new can be recorded until then.', 'Answer now', chooser);
     chooser();
     return;
   }
+  if (c.proof && !hasPatient) { holdForProof(c, runs && c.by === (auth.currentUser && auth.currentUser.uid), patientName); return; }
   const words = runs && !hasPatient
     ? 'Nothing can be recorded until ' + patientName + ' joins and agrees. Invite them under More, Care circle, as the patient.'
     : 'Nothing can be recorded until ' + patientName + ' agrees to Daybook keeping their health information.';
   holdForConsent(true, 'Waiting for ' + patientName + ' to agree', words, runs && !hasPatient ? 'Invite ' + patientName : '', runs && !hasPatient ? () => openInviteSheet({ patient: true, name: patientName }) : null);
 }
+function openConsentQuestion(patientName) {
+  const cc = carerConsent(); cc.setName(patientName);
+  const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Continue');
+  go.addEventListener('click', () => withBusy(go, 'Saving', async () => {
+    if (!cc.check()) return;
+    try {
+      const r = await bridgeCall('/consent', cc.value());
+      closeSheet({ force: true });
+      proofAsked = r.proof === 'needed';
+      await checkConsent();
+      if (r.proof === 'needed') await openProof(patientName);
+    } catch (e) { toast(e.message); }
+  }));
+  openSheet('Agreement to keep ' + patientName + "'s records", h('div', null,
+    h('p', { text: 'Daybook records how ' + patientName + ' agreed to their health information being kept, as UK data protection law asks.' }), cc.el, go,
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet({ force: true }) }, 'Not now')));
+}
+const PROOF_WHY = {
+  code: 'The GOV.UK code has run out. This is common, as each one lasts 30 days.\n\nPlease get a new code and send it again.',
+  invalid: 'GOV.UK did not recognise the code, or says the power of attorney is not valid.\n\nPlease check it and send it again.',
+  names: 'The names do not match the ones on the document.\n\nPlease check them and send it again.',
+  scope: 'The document does not cover health and welfare decisions.\n\nIf you have another one that does, please send that.',
+  copy: 'No copy of the document has reached us, or we could not read it.\n\nPlease send it again.',
+  parent: 'We need to ask you something before we can approve this.\n\nPlease email us.'
+};
+function holdForProof(c, mine, patientName) {
+  const by = c.deleteBy ? ' If nothing arrives by ' + dayWords(c.deleteBy) + ', we\u2019ll delete ' + patientName + '\u2019s empty circle.' : '';
+  if (!mine) { holdForConsent(true, 'Waiting for a check', 'Nothing can be recorded for ' + patientName + ' until we have checked ' + (c.byName || 'the carer') + '\u2019s authority to act for them.'); return; }
+  const open = () => openProof(patientName);
+  if (c.proof === 'checking') { holdForConsent(true, 'We\u2019re checking your authority', 'You can\u2019t record anything for ' + patientName + ' yet. We aim to answer within two working days, and we\u2019ll email you.\n\nNeed to record something now? Write it on paper and add it later.', 'See what you sent', () => openProofSent(patientName)); return; }
+  if (c.proof === 'refused') { holdForConsent(true, 'We couldn\u2019t check your authority', (PROOF_WHY[c.proofReason] || PROOF_WHY.invalid) + by, c.proofReason === 'code' ? 'Send a new code' : 'Send it again', open, ['Email us', () => supportMail(c.checkNumber)]); return; }
+  holdForConsent(true, 'Tell us your authority to act for ' + patientName, 'You can\u2019t record anything for ' + patientName + ' until we have checked it.' + by, 'Carry on', open);
+  if (!proofAsked && $('sheet').hidden) { proofAsked = true; open(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.consentHold && state.consent && state.consent.proof === 'checking' && $('sheet').hidden) checkConsent(); });
 function consentWordsFor(c) {
   if (!c || !c.status) return 'Not recorded yet.';
   const when = (t) => { try { const d = t && t.toDate ? t.toDate() : null; return d ? d.toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }) + ' at ' + d.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { return ''; } };
   const how = { 'sign-up': 'when the circle was set up', invite: 'when they joined', 'asked once in the app': 'in the app', 'confirmed in the app': 'in the app' }[c.method] || 'in the app';
   if (c.status === 'given') return 'Agreed by ' + (c.byName || 'the patient') + ' on ' + when(c.at) + ', ' + how + ' (wording of ' + (c.wordsVersion || 'unknown') + '). To withdraw it, delete the records below.';
+  if (c.status === 'waiting' && c.proof) return (c.byName || 'A carer') + ({ needed: ' has not sent proof of authority yet.', checking: ' has sent proof of authority to act for ' + (c.forName || 'the patient') + '. We are checking it.', refused: ' has been asked to send proof of authority again.' }[c.proof] || ' is waiting for a check.');
   if (c.status === 'waiting') return 'Waiting for ' + (c.forName || 'the patient') + ' to agree. Set up by ' + (c.byName || 'a carer') + ' on ' + when(c.at) + '.';
-  return (c.byName || 'A carer') + ' recorded legal authority to act for ' + (c.forName || 'the patient') + ' (' + ({ lpa: 'Lasting Power of Attorney for health and welfare', deputy: 'Court of Protection deputy', parent: 'parental responsibility' }[c.authorityType] || 'legal authority') + ', registered ' + (c.authorityRegistered || '') + ') on ' + when(c.at) + '. ' + (c.authorityChecked ? 'Checked by Mark 1 Apps.' : 'Not yet checked by Mark 1 Apps.');
+  return (c.byName || 'A carer') + ' recorded legal authority to act for ' + (c.forName || 'the patient') + ' (' + ({ lpa: 'Lasting Power of Attorney for health and welfare', deputy: 'Court of Protection deputy', parent: 'parental responsibility' }[c.authorityType] || 'legal authority') + (c.authorityRegistered ? ', registered ' + c.authorityRegistered : '') + ') on ' + when(c.at) + '. ' + (c.authorityChecked ? 'Checked by Mark 1 Apps.' : 'Not yet checked by Mark 1 Apps.');
 }
 async function closeInfo() {
   const out = { owner: '', closer: '', patient: null, family: [] };
@@ -16913,7 +16985,7 @@ function openCircles() {
 function openAddCircle() {
   const opt = (title, sub, fn) => h('button', { class: 'circle-opt', type: 'button', onclick: fn }, h('span', { class: 'circle-txt' }, h('span', { class: 'circle-name', text: title }), h('span', { class: 'circle-sub', text: sub })));
   openSheet('Add a care circle', h('div', null, h('p', { class: 'hint', text: 'How are you joining?' }),
-    opt('Set one up for someone I look after', 'You start it. They agree to Daybook keeping their health information, or you record your legal authority.', openSetUpCircle),
+    opt('Set one up for someone I look after', 'You start it. They agree to Daybook keeping their health information, or you show your legal authority.', openSetUpCircle),
     opt('Ask to join someone\'s circle', 'Daybook makes a link for you to send them. They open it and say yes or no.', askToJoin),
     opt('I have an invite', 'Paste the link or code they sent you.', openHaveInvite)));
 }

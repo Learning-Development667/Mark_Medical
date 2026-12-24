@@ -235,6 +235,9 @@ test('nobody can write a household, a members record, a users record, an inbox k
   await assertFails(read(PAT, `households/${A}/invites/code1`));
   await assertFails(write(PAT, `households/${A}/invites/code2`, { role: 'family' }));
   await assertFails(list(PAT, `households`));
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'authorityChecks/4821'), { household: A, by: PAT, state: 'checking' }); });
+  for (const uid of [PAT, ALEX, SAM]) { await assertFails(read(uid, 'authorityChecks/4821')); await assertFails(write(uid, 'authorityChecks/4821', { state: 'approved' })); }
+  await assertFails(updateDoc(doc(as(PAT), `households/${A}`), { 'consent.status': 'authority' }));
   await assertFails(read(PAT, `inviteCodes/code1`));
   await assertFails(read(SAM, `inviteCodes/code1`));
   await assertFails(write(SAM, `inviteCodes/mine`, { household: A }));
