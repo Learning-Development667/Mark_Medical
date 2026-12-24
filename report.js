@@ -456,6 +456,7 @@ export function spillTail(doc, R) {
     if ((it.k === 'w' || it.k === 'c') && it.to - it.from > 1) {
       let keep = [...bad.querySelectorAll('li')].filter((li) => li.getBoundingClientRect().bottom <= limit).length;
       if (!keep && !idx) keep = 1;
+      if (keep >= it.to - it.from) keep = it.to - it.from - 1;
       if (keep && keep < it.to - it.from) {
         const after = items.splice(idx);
         items.push({ ...it, to: it.from + keep });

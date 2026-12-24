@@ -266,7 +266,7 @@ async function ingestHealth(fs, hid, body, sourceTag) {
     const existing = await fs.get(path);
     if (!b.kg && !existing) { result.skipped.push('bmi ' + day + ' (no weight that day)'); continue; }
     const ef = (existing && existing.fields) || {};
-    const byHand = existing && ((ef.byHand && ef.byHand.booleanValue === true) || (ef.addedBy && ef.addedBy.stringValue !== 'Apple Health'));
+    const byHand = existing && ((ef.byHand && ef.byHand.booleanValue === true) || (ef.addedBy && !['Apple Health', 'Health Connect'].includes(ef.addedBy.stringValue)));
     if (byHand) { result.skipped.push('weight ' + day + ' (changed by hand)'); continue; }
     const fields = { day: strVal(day), type: strVal('weight'), addedBy: strVal(sourceTag === 'health-connect' ? 'Health Connect' : 'Apple Health'), source: strVal(sourceTag), updatedAt: nowTs() };
     if (b.kg) { fields.value = doubleVal(Math.round(b.kg.v * 10) / 10); fields.at = tsVal(b.kg.at); }
@@ -818,8 +818,11 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
   const doseMinutes = (medId) => doses.filter((d) => f(d.fields, 'medId') === medId).map((d) => londonNow(new Date(f(d.fields, 'at')), plan.tz || '').minutes);
   const out = [];
   const send = async (key, payload, privateBody) => {
-    for (const sub of await phones()) out.push({ key, phone: sub.id, private: isPrivateSub(sub), result: await sendPush(env, fs, sub, payloadFor(sub, payload, privateBody)) });
-    sentSet.add(key);
+    const results = [];
+    for (const sub of await phones()) { const result = await sendPush(env, fs, sub, payloadFor(sub, payload, privateBody)); results.push(result); out.push({ key, phone: sub.id, private: isPrivateSub(sub), result }); }
+    const again = results.length > 0 && results.every((x) => pushOutcome(x).kind === 'failed' && /^(push service|fcm) (429|5\d\d)|^error/.test(x));
+    if (!again) sentSet.add(key);
+    return !again;
   };
   for (const x of timesDue) {
     const { medId, t, name, dose } = x;
@@ -854,7 +857,8 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       const key = 'rx|' + x.medId + '|' + x.key;
       if (!sentSet.has(key)) {
         const left = x.left === 1 ? 'about 1 day' : x.left ? 'about ' + x.left + ' days' : 'less than a day';
-        await send(key, { title: 'Daybook', body: `${x.name}: ${left} left, by Daybook's count. You might want to order more.`, tag: key, url: appUrl('today') }, 'A prescription is running low');
+        const went = await send(key, { title: 'Daybook', body: `${x.name}: ${left} left, by Daybook's count. You might want to order more.`, tag: key, url: appUrl('today') }, 'A prescription is running low');
+        if (!went) continue;
       }
       try { await fs.mergePaths(hp(hid, 'medicines/' + x.medId), { rx: { mapValue: { fields: { alerted: strVal(x.key) } } } }, ['rx.alerted'], true); }
       catch (err) { console.error('rx alerted', hidden(hid)); }
@@ -865,10 +869,16 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
   if (plan.oneOff) {
     const oneOffs = await fs.list(hp(hid, 'reminders'), PLAN_READ_MAX);
     oneOffsPending = false;
+    let loggedToday = null;
     for (const r of oneOffs) {
       if (f(r.fields, 'sent') === true) { if (new Date(f(r.fields, 'at')).getTime() < Date.now() - 86400000) await fs.remove(hp(hid, 'reminders/' + r.id)); continue; }
       if (new Date(f(r.fields, 'at')).getTime() > Date.now()) { oneOffsPending = true; continue; }
-      await send('oneoff|' + r.id, { title: 'Daybook', body: `Reminder: ${f(r.fields, 'medName') || 'medicine'} ${f(r.fields, 'dose') || ''}`.trim(), tag: 'oneoff|' + r.id, url: appUrl('today') }, 'Reminder: a medicine to take');
+      const dueAt = new Date(f(r.fields, 'at')).getTime(), madeAt = new Date(f(r.fields, 'createdAt') || 0).getTime();
+      const late = Date.now() - dueAt > 3600000;
+      if (!late && madeAt && f(r.fields, 'medId') && !loggedToday) loggedToday = timesDue.length ? doses : await fs.query(hp(hid, 'entries'), { day: now.day, type: 'med' }, PLAN_READ_MAX);
+      const loggedSince = !late && madeAt && (loggedToday || []).some((d) => f(d.fields, 'medId') === f(r.fields, 'medId') && new Date(f(d.fields, 'createdAt') || f(d.fields, 'at')).getTime() > madeAt);
+      const went = late || loggedSince || await send('oneoff|' + r.id, { title: 'Daybook', body: `Reminder: ${f(r.fields, 'medName') || 'medicine'} ${f(r.fields, 'dose') || ''}`.trim(), tag: 'oneoff|' + r.id, url: appUrl('today') }, 'Reminder: a medicine to take');
+      if (!went) { oneOffsPending = true; continue; }
       await fs.merge(hp(hid, 'reminders/' + r.id), { sent: { booleanValue: true } });
     }
   }
@@ -1466,6 +1476,8 @@ async function handleSendReport(request, env) {
   if (!(await take(fs, 'bridge/verify-' + who.uid, 'send', day, SEND_A_DAY))) return json({ error: 'limit', message: 'That is the limit of emails for one day. Use Send from my own Mail app for the rest.' }, 429);
   if (!(await take(fs, LIMITS, 'send', day, SEND_ALL_A_DAY))) return json({ error: 'limit', message: 'Daybook has sent all the emails it can today. Use Send from my own Mail app, or try again tomorrow.' }, 429);
   if (f(logFields, 'day') === day) await fs.bump(hp(me.hid, 'bridge/sendLog'), { count: 1 }, { updatedAt: nowTs() }); else await fs.set(hp(me.hid, 'bridge/sendLog'), { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
+  const sendBack = () => Promise.all([give(fs, hp(me.hid, 'bridge/limits'), 'send', day), give(fs, 'bridge/verify-' + who.uid, 'send', day), give(fs, LIMITS, 'send', day),
+    fs.bump(hp(me.hid, 'bridge/sendLog'), { count: -1 })]).catch(() => {});
   const from = `${fromName.replace(/["<>]/g, '')} via My Medical Daybook <${env.SEND_FROM || SEND_FROM}>`;
   const foot = reportEmailFoot(fromName.replace(/["<>]/g, ''), who.email, filename);
   let r, data = null;
@@ -1476,10 +1488,12 @@ async function handleSendReport(request, env) {
       body: new Blob([shell.slice(0, at) + '"', pdf, '"' + shell.slice(at + '"__DAYBOOK_PDF__"'.length)]) });
     try { data = await r.json(); } catch (e) { data = null; }
   } catch (e) {
+    await sendBack();
     console.error('send-report: no reach', e && e.message);
     return json({ error: 'unreachable', message: 'The email service could not be reached. Try again, or use Send from my own Mail app.' }, 502);
   }
   if (!r.ok) {
+    await sendBack();
     console.error('send-report: refused', r.status, data && (data.message || data.name));
     const why = r.status === 401 || r.status === 403 ? 'the sending key was not accepted' : r.status === 422 ? 'the email service refused it' : r.status === 429 ? 'the email service is busy' : 'the email service said ' + r.status;
     return json({ error: 'refused', message: `Could not send (${why}). Use Send from my own Mail app for now.` }, 502);
@@ -1642,6 +1656,8 @@ async function handleVerifyEmail(request, env) {
   if (logDoc && f(logDoc.fields, 'day') === day) await fs.bump(logPath, { count: 1 }, { updatedAt: nowTs() }); else await fs.merge(logPath, { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
   if (addrDoc && f(addrDoc.fields, 'day') === day) await fs.bump(addrPath, { count: 1 }, { updatedAt: nowTs() }); else await fs.merge(addrPath, { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
   if (g && f(g.fields, 'verifyDay') === day) await fs.bump('bridge/global', { verify: 1 }); else await fs.merge('bridge/global', { verifyDay: strVal(day), verify: intVal(1) });
+  const linkBack = () => Promise.all([give(fs, logPath, 'verify', day), give(fs, addrPath, 'verify', day), give(fs, LIMITS, 'verify', day),
+    fs.bump(logPath, { count: -1 }), fs.bump(addrPath, { count: -1 }), fs.bump('bridge/global', { verify: -1 })]).catch(() => {});
   let code = '';
   try {
     const token = await accessToken(sa, 'https://www.googleapis.com/auth/cloud-platform');
@@ -1669,10 +1685,12 @@ async function handleVerifyEmail(request, env) {
         attachments: [{ filename: 'daybook.jpg', content: EMAIL_LOGO_JPG, content_type: 'image/jpeg', content_id: 'daybook-logo' }],
         headers: { 'X-Entity-Ref-ID': randomCode().slice(0, 16) } }) });
   } catch (e) {
+    await linkBack();
     console.error('verify-email: no reach', e && e.message);
     return json({ error: 'unreachable', message: 'The email service could not be reached. Try again in a minute.' }, 502);
   }
   if (!r.ok) {
+    await linkBack();
     console.error('verify-email: refused', r.status, await r.text().catch(() => ''));
     return json({ error: 'refused', message: 'The email service would not send it just now. Try again in a minute.' }, 502);
   }
@@ -2487,7 +2505,7 @@ async function handleExplain(request, env) {
     await give(fs, LIMITS, 'explain', day);
     if (pool) await give(fs, LIMITS, 'explainNew', day);
     await fs.bump('bridge/global', { explain: -1 }).catch(() => {});
-    if (!demo && !(e && e.status === 400)) { await give(fs, mine, 'explain', day); await fs.bump(hp(hid, 'bridge/explainLog'), { real: -1 }).catch(() => {}); }
+    if (!demo && !(e && e.status === 400)) { await give(fs, mine, 'explain', day); await fs.bump(hp(hid, 'bridge/explainLog'), { real: -1, ...(reportKind ? { monthReports: -1 } : { monthReal: -1 }), ['monthKinds.' + kind]: -1 }).catch(() => {}); }
     return json({ error: 'ai', status: e && e.status || 0, message: aiErrorMessage(e && e.status, e && (e.apiMessage || e.message)) }, 502);
   }
   if (reply.refused) return json({ error: 'refused', message: 'Daybook Assistant declined this one. Try Send to my AI app instead.' }, 422);
