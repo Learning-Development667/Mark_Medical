@@ -492,3 +492,46 @@ test('unfinished check-ins can be taken out of the profile but not put in', asyn
   await assertSucceeds(w({ checkinDrafts: { a: deleteField() } }));
   await assertSucceeds(w({ checkinDrafts: deleteField() }));
 });
+
+test('a check-in id belongs to its own slot, so nobody can sit on the patient\'s', async () => {
+  const p = (id) => `households/${A}/entries/${id}`, day = '2026-12-01';
+  const FRI = 'uid-friend1', OLD = 'uid-oldpat';
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `households/${A}/members/${FRI}`), { name: 'Fay', role: 'family', relation: 'friend' });
+    await setDoc(doc(db, `households/${B}/members/${OLD}`), { name: 'Olive', role: 'family', relation: '' });
+    await setDoc(doc(db, p(day + '_week')), { type: 'checkin', slot: 'carer', day, uid: ALEX });
+    await setDoc(doc(db, p('e-mood-pat')), { type: 'mood', value: 3, day, uid: PAT });
+    await setDoc(doc(db, p('e-note-pat')), { type: 'note', note: 'x', day, uid: PAT });
+  });
+  for (const id of [day + '_morning', day + '_evening', day + '_morning_part'])
+    for (const d of [{ type: 'note', note: 'x', day, uid: ALEX }, { type: 'checkin', slot: 'carermorning', day, uid: ALEX }]) await assertFails(write(ALEX, p(id), d));
+  await assertFails(write(FRI, p(day + '_evening'), { type: 'checkin', slot: 'evening', day, uid: FRI }));
+  await assertFails(write(ALEX, p(day + '_carermorning_' + FRI), { type: 'checkin', slot: 'carermorning', day, uid: ALEX }));
+  await assertFails(write(FRI, p(day + '_carermorning_' + ALEX), { type: 'note', note: 'x', day, uid: FRI }));
+  await assertSucceeds(write(ALEX, p(day + '_carermorning_' + ALEX), { type: 'checkin', slot: 'carermorning', day, uid: ALEX }));
+  await assertSucceeds(write(FRI, p(day + '_formorning_' + FRI), { type: 'checkin', slot: 'formorning', day, uid: FRI }));
+  await assertSucceeds(write(ALEX, p(day + '_forevening_' + ALEX + '_part'), { type: 'checkinpart', slot: 'forevening', day, uid: ALEX }));
+  await assertSucceeds(write(PAT, p(day + '_morning'), { type: 'checkin', slot: 'morning', day, uid: PAT }));
+  await assertSucceeds(write(PAT, p(day + '_morning_part'), { type: 'checkinpart', slot: 'morning', day, uid: PAT }));
+  await assertSucceeds(write(PAT, p(day + '_morning_fx_0'), { type: 'symptom', what: 'Sickness', day, addedBy: 'Pat' }));
+  await assertSucceeds(write(OLD, `households/${B}/entries/${day}_morning`, { type: 'checkin', slot: 'morning', day, uid: OLD }));
+  await assertSucceeds(deleteDoc(doc(as(PAT), p(day + '_week'))));
+  await assertFails(updateDoc(doc(as(FRI), p('e-mood-pat')), { value: 1 }));
+  await assertFails(deleteDoc(doc(as(FRI), p('e-mood-pat'))));
+  await assertFails(updateDoc(doc(as(FRI), `households/${A}/profile/main`), { moodWordsToTeam: true }));
+  await assertFails(updateDoc(doc(as(ALEX), p('e-note-pat')), { type: 'mood', value: 1 }));
+  await assertFails(write(ALEX, p('e-mood-x'), { type: 'mood', value: 1, day }));
+  await assertSucceeds(write(ALEX, p('e-mood-y'), { type: 'mood', value: 1, day, view: 'carer', uid: ALEX }));
+});
+
+test('figures are figures and notes stay a sensible size', async () => {
+  const m = (id, extra) => write(ALEX, `households/${A}/medicines/${id}`, { name: 'Paracetamol', kind: 'prn', active: true, ...extra });
+  await assertFails(m('f1', { maxPerDay: '<b>4</b>' }));
+  await assertFails(m('f2', { minGapHours: { a: 1 } }));
+  await assertSucceeds(m('f3', { maxPerDay: 4, minGapHours: 4.5, perDay: null }));
+  await assertSucceeds(m('f4', { maxPerDay: '4' }));
+  await assertFails(write(ALEX, `households/${A}/entries/big`, { type: 'note', note: 'x'.repeat(200000), day: '2026-12-01' }));
+  await assertSucceeds(write(ALEX, `households/${A}/entries/long`, { type: 'note', note: 'x'.repeat(60000), day: '2026-12-01' }));
+  await assertFails(updateDoc(doc(as(ALEX), `households/${A}/profile/main`), { calls: 7 }));
+});

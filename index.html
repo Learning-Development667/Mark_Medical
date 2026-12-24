@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=619">
+  <link rel="stylesheet" href="styles.css?v=620">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -91,7 +91,7 @@
       <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p class="strapline">Your companion between appointments.</p>
       <p class="muted">Only the people you choose see your records: your care circle.</p>
-      <form id="signin-form" autocomplete="on">
+      <form id="signin-form" autocomplete="on" novalidate>
         <label class="field">
           <span>Email</span>
           <input id="signin-email" type="email" inputmode="email" autocomplete="username" required>
@@ -147,7 +147,7 @@
       <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p class="strapline">Your companion between appointments.</p>
       <p id="signup-intro" class="muted">Your own Daybook, for you and the people you invite.</p>
-      <form id="signup-form" autocomplete="on">
+      <form id="signup-form" autocomplete="on" novalidate>
         <div id="signup-who" class="signup-who" role="group" aria-labelledby="signup-who-q">
           <h2 class="fieldlabel signup-who-q" id="signup-who-q">How are you starting?</h2>
           <button class="preset signup-who-btn" type="button" data-who="patient" aria-pressed="false"><b>I'm the patient</b><span>Start my own Daybook.</span></button>
@@ -178,14 +178,6 @@
           <label for="signup-password">Password (at least 10 characters; three random words work well)</label>
           <span class="pw-box"><input id="signup-password" type="password" autocomplete="new-password" minlength="10" required><button class="pw-show" type="button" aria-controls="signup-password" aria-label="Show password">Show</button></span>
         </div>
-        <label class="field" id="signup-beta-field">
-          <span>Beta code (from whoever told you about Daybook)</span>
-          <input id="signup-beta" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24">
-        </label>
-        <label class="field" id="signup-heard-field">
-          <span>Who told you about Daybook? (optional)</span>
-          <input id="signup-heard" type="text" autocomplete="off" maxlength="80">
-        </label>
         <p class="hint">Your entries are stored in Google's data centre in London and seen only by the people you invite, apart from anything you choose to send to an AI service. Not medical advice. By creating an account you agree to the <button class="btn-inline" type="button" data-page="terms">terms of use</button> and have read the <button class="btn-inline" type="button" data-page="privacy">privacy policy</button>.</p>
         <p id="signup-error" class="error" role="alert" hidden></p>
         <button id="signup-submit" class="btn btn-primary btn-block" type="submit">Create my account</button>
@@ -200,7 +192,7 @@
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
       <span class="pill pill-stage" data-stage hidden>Beta</span>
       <p class="muted" id="nohousehold-who">This sign-in is not in a care circle yet.</p>
-      <form id="nohousehold-form">
+      <form id="nohousehold-form" novalidate>
         <label class="field">
           <span>Your own first name</span>
           <input id="nohousehold-name" type="text" autocomplete="given-name" maxlength="40" required>
@@ -210,14 +202,6 @@
         <label class="field" id="nohousehold-for-field" hidden>
           <span>Their first name (the circle is theirs)</span>
           <input id="nohousehold-for" type="text" autocomplete="off" maxlength="40">
-        </label>
-        <label class="field" id="nohousehold-beta-field">
-          <span>Beta code (from whoever told you about Daybook)</span>
-          <input id="nohousehold-beta" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24">
-        </label>
-        <label class="field" id="nohousehold-heard-field">
-          <span>Who told you about Daybook? (optional)</span>
-          <input id="nohousehold-heard" type="text" autocomplete="off" maxlength="80">
         </label>
         <label class="field">
           <span>Invite link (only if someone sent you one)</span>
@@ -235,8 +219,8 @@
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
       <span class="pill pill-stage" data-stage hidden>Beta</span>
-      <p><strong>config.js is missing.</strong></p>
-      <p class="muted">Copy <code>config.example.js</code> to <code>config.js</code>, paste in the Firebase web config, then commit it. Accounts and care circles are made from the app itself.</p>
+      <p><strong>Daybook could not start.</strong></p>
+      <p class="muted">Check the signal, then close Daybook and open it again.</p>
     </div>
   </section>
 
@@ -246,7 +230,7 @@
       <div class="topbar-right">
         <button id="guest-pill" class="pill pill-teal pill-leave" type="button" hidden>Leave demo</button>
         <span id="viewer-pill" class="pill pill-teal" hidden>View only</span>
-        <span id="readonly-pill" class="pill pill-teal" hidden>Supporter</span>
+        <span id="readonly-pill" class="pill pill-teal" hidden>View only</span>
         <span id="offline-pill" class="pill pill-amber" hidden>Offline</span>
         <button id="user-chip" class="chip chip-btn" type="button" aria-haspopup="dialog" aria-label="Your care circles"></button>
       </div>
@@ -273,6 +257,12 @@
           <button id="day-next" class="iconbtn" type="button" aria-label="Next day">&#8250;</button>
         </div>
 
+        <p id="readonly-note" class="hint readonly-note" hidden></p>
+        <button id="setup-now" class="checkin-row setup-now" type="button" hidden>
+          <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-check"/></svg>
+          <span class="checkin-main"><span class="checkin-title">Finish setting up</span><span class="checkin-sub">About two minutes: what Daybook is for, the name on reports and who to contact</span></span>
+          <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
         <section id="unsaved-now" class="due-now" aria-label="Not saved" hidden></section>
         <section id="due-now" class="due-now" aria-label="Due now" hidden></section>
         <div class="status" role="group" aria-label="Today at a glance">
@@ -477,6 +467,7 @@
           </div>
         </div>
         <div id="trends-body" hidden>
+        <div data-guide></div>
         <div id="trends-overview"></div>
         <div id="trends-charts" hidden>
         <div class="segmented" role="group" aria-label="Range">
@@ -709,7 +700,7 @@
         </div>
         <label id="food-nutrition-row" class="check food-toggle">
           <input id="food-nutrition" type="checkbox">
-          <span>Show calorie and macro estimates</span>
+          <span>Show calories, protein, carbs and fat (estimates)</span>
         </label>
         <p class="hint food-targets-line"><span id="food-targets-sub"></span> <button id="food-targets" class="btn btn-link btn-small" type="button">Targets and saved meals</button></p>
         <button id="food-totals" class="btn btn-secondary btn-block" type="button">Day totals from your food app</button>
@@ -941,7 +932,7 @@
         <div id="notes-appts" class="reclist"></div>
         <div id="notes-questions" class="cards"></div>
         <h3 class="section-title">Summary</h3>
-        <p class="hint">Simple checks on the readings by the app, worst first. Not medical advice. Anything that worries you, call the team.</p>
+        <p class="hint">Simple checks on the readings by the app, highest first. Not medical advice. Anything that worries you, call the team.</p>
         <button class="btn-link src-link" type="button" data-page="sources">Where these figures come from</button>
         <div id="notes-flags" class="flags"></div>
         <h3 class="section-title">Notes</h3>
@@ -1012,7 +1003,7 @@
           </button>
           <button id="more-guide" class="checkin-row menu-row" type="button">
             <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-eye"/></svg>
-            <span class="checkin-main"><span class="checkin-title">Help and what's new</span><span class="checkin-sub">The Guide, what has changed, and telling Mark what you think</span></span>
+            <span class="checkin-main"><span class="checkin-title">Help and what's new</span><span class="checkin-sub">The Guide, what has changed, and telling us what you think</span></span>
             <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
           </button>
           <button id="more-usage" class="checkin-row menu-row" type="button" hidden>
@@ -1136,7 +1127,7 @@
           <div id="settings-food" class="card settings-group">
             <label class="check settings-toggle">
               <input id="settings-nutrition" type="checkbox">
-              <span>Show calorie and macro estimates</span>
+              <span>Show calories, protein, carbs and fat (estimates)</span>
             </label>
             <p class="hint">Rough calorie, protein, carb and fat figures from typical portions. Estimates only, not medical advice.</p>
             <div id="settings-foodstats" class="foodstats" hidden>
@@ -1226,10 +1217,11 @@
         <div class="settings-group-view" data-group="limits" hidden>
           <div id="settings-limits" class="card settings-group">
             <div id="lim-list-view">
-              <p class="hint">The figures that turn a reading amber or red. Daybook starts with general figures for adults, which are nobody's own. Put in the figures your healthcare team gave you. Daybook only colours a reading; it never says what a reading means and never alerts anyone.</p>
+              <p class="hint">The figures that turn a reading amber or red. Daybook only colours a reading; it never says what a reading means and never alerts anyone.</p>
+              <div data-guide="here"></div>
               <div id="lim-rows"></div>
               <p class="hint" id="lim-who" hidden></p>
-              <p class="hint">Daybook's general figures follow the NHS early warning score (NEWS2, Royal College of Physicians), NICE's guidance on high blood pressure (NG136, for readings taken at home), the NHS and the UK Oncology Nursing Society. They are general guide figures, not advice for you: always check your own figures with your healthcare team.</p>
+              <p class="hint">Daybook's general figures follow the NHS early warning score (NEWS2, Royal College of Physicians), NICE's guidance on high blood pressure (NG136, for readings taken at home), the NHS and the UK Oncology Nursing Society.</p>
               <button id="lim-sources" class="btn btn-link btn-small" type="button">See our sources</button>
             </div>
             <div id="lim-measure-view" hidden>
@@ -1237,8 +1229,8 @@
               <h2 class="settings-sub" id="lim-m-title"></h2>
               <p class="hint" id="lim-m-guide"></p>
               <div id="lim-m-fields"></div>
-              <label class="field"><span>Who gave these figures</span><input id="lim-m-who" type="text" maxlength="120" autocomplete="off"></label>
-              <label class="check settings-toggle"><input id="lim-m-team" type="checkbox"><span>These figures came from my healthcare team</span></label>
+              <label class="field"><span>Who set or agreed these limits, such as your nurse or GP</span><input id="lim-m-who" type="text" maxlength="120" autocomplete="off"></label>
+              <label class="check settings-toggle"><input id="lim-m-team" type="checkbox"><span id="lim-m-team-text"></span></label>
               <p class="hint" id="lim-m-saved" hidden></p>
               <p class="hint" id="lim-m-cannot" hidden></p>
               <button id="lim-m-save" class="btn btn-primary btn-block" type="button"></button>
@@ -1279,6 +1271,7 @@
             </label>
             <p class="hint" id="settings-rem-pause-hint"></p>
           </div>
+          <p class="hint" id="settings-rem-uk">Reminders go by UK time, wherever this phone is.</p>
           <p class="hint">The times are set on each medicine, under Meds. The gentle exercise nudge is on the Exercise tab.</p>
         </div>
 
@@ -1401,7 +1394,7 @@
     <h3>Your care circle</h3>
     <p>A care circle is one patient's records and the people they have let in. It is set up by the patient, or by a carer for someone they look after. A carer setting it up names the patient and says either that the patient can decide for themselves, in which case nothing can be recorded until the patient joins and agrees in their own right, or that the carer holds legal authority to act for them (a Lasting Power of Attorney for health and welfare, a Court of Protection deputyship, or parental responsibility for a child). Mark 1 Apps Ltd checks the authority, and nothing can be recorded until that is done. A power of attorney or deputyship is checked using its GOV.UK access code or a copy. A parent gives their full name and the year the child was born, and we may email them a question. The records are the patient's, whoever typed them in: the patient's rights below come first, and the patient can take charge of the circle at any time. Only the patient, and the person who set the circle up until they hand it over, can invite someone in or remove them. Everyone else in the circle has exactly the access they were given and nothing more.</p>
     <h3>What Daybook stores</h3>
-    <p><b>Your sign-in:</b> your email address and password (held by Google's Firebase Authentication, which is not tied to the London region and may be handled outside the UK under Google's data processing terms; Daybook never sees the password), your first name, your role in the circle (family, supporter, or medicines and treatment only), for a supporter which parts of the records they may see, whether you are the patient or a carer, and which circle you belong to.</p>
+    <p><b>Your sign-in:</b> your email address and password (held by Google's Firebase Authentication, which is not tied to the London region and may be handled outside the UK under Google's data processing terms; Daybook never sees the password), your first name, whether you can add and change the records or only look, for someone who can only look which parts of the records they may see, whether you are the patient or a carer, and which circle you belong to.</p>
     <p><b>What your circle records:</b> check-ins (pain, mood, sleep, sickness, appetite, energy, how much you felt low, worried or enjoyed something each evening, a weekly check whose questions follow the conditions Daybook is set up for, a carer's own weekly check, and their own mood score and notes at the patient's morning and evening times, all on how the patient seemed, with Crohn's or colitis tummy pain, whether your gut stopped you doing anything, nights up for the toilet, whether you are fasting that day and which kind, and a weekly question about joints, eyes, skin and mouth, and what you write), readings (temperature, heart rate, blood pressure, oxygen, weight and BMI), food and drink, notes, questions for the care team and their answers, including any voice recordings you choose to make, medicines, doses and reminder times, letters and documents you photograph or paste in and the explanations saved with them, bowel movements (the type, any blood, urgency and accidents, and with Crohn's or colitis your usual number a day and whether you have a stoma), blood test and calprotectin results you type in or read from a photo, as the team gave them, with Crohn's or colitis the flare plan your team gave you, which days you mark as flare days and the calls you log to the advice line, symptoms between check-ins, each night's sleep (when you went to bed and woke, whether you felt rested, whether it was broken, what broke it and roughly for how long), whether you use a watch or health app, which conditions Daybook is set up for, treatment sessions and the calendar, exercise ticks, steps, sleep, workouts and food totals if you connect Apple Health, saved meals, who to contact (names, roles, phone numbers, any extension or menu option, and email addresses), and your settings.</p>
     <p><b>On your phone:</b> a copy of your account record and of the records you have opened, so the app works on a weak signal, and a few settings (which charts you view as tables, the exercise filter, the weight unit, the opener). Words typed into a note or a question are kept on the phone until you save or close that screen, so they are not lost if the phone closes the app; they are cleared when you save, cancel or clear them, and after 7 days at most. A check-in you have started is kept whole (the scores, the words and the step you were on) on the phone and in your circle's space until it is saved or you start it again, 7 days at most, so it comes back as you left it on either phone. When you sign out, Daybook clears its copy of the records, the words kept as typed and the unfinished check-ins from that phone; only settings such as the weight unit stay. Your browser holds these and they go when you clear its data.</p>
     <p><b>If you turn on reminders:</b> each phone's push address and browser type, so the reminder reaches it. <b>For Daybook Assistant:</b> a daily count per circle of how many requests were made and how many words they used, for the cost.</p>
@@ -1409,7 +1402,7 @@
     <p>In Google Cloud's Firestore database in London (the europe-west2 region), through Google's Firebase service and under Google's security measures. Everything travels encrypted (HTTPS), and Google encrypts it when stored. It is not end-to-end encrypted, so Google's systems and the operator can technically reach it. Two things go to the United States, and only when you start them: anything you send with a Daybook Assistant button goes to Anthropic, and emails (a report you send, a password reset, feedback) go through Resend. Your sign-in is held by Google's Firebase Authentication, described above. The app itself is served from GitHub Pages.</p>
     <h3>Who can see it</h3>
     <ul>
-      <li><b>The members of your care circle,</b> the people the patient, or whoever set the circle up, chose, according to the access they were given. Family members can add, change and delete. A supporter changes nothing, and sees everything or only the parts the patient, or whoever set the circle up, chose for them (for example, everything except mood and wellbeing). That choice can be changed at any time, and the database enforces it, not just the screen. A "medicines and treatment only" member sees medicines, the treatment calendar (without the mood marks) and the readings, sleep and drinks charts, and nothing else. The database itself enforces these rules, not just the app.</li>
+      <li><b>The members of your care circle,</b> the people the patient, or whoever set the circle up, chose, according to the access they were given. Someone who can add and change can also delete. Someone who can only look changes nothing, and sees everything or only the parts the patient, or whoever set the circle up, chose for them (for example, everything except mood and wellbeing). That choice can be changed at any time, and the database enforces it, not just the screen. Someone given only medicines, treatment and readings sees medicines, the treatment calendar (without the mood marks) and the readings, sleep and drinks charts, and nothing else. The database itself enforces these rules, not just the app.</li>
       <li><b>Mark 1 Apps Ltd,</b> as the operator, has administrative access to the database in order to run it. Faults are in the code, not in anyone's circle, so running Daybook never involves reading your records. The only times anyone at Mark 1 Apps Ltd would open a circle's records are if you ask for help with something only your own records can explain and agree to it first, or where the law requires it. Both would be rare, and you would know.</li>
       <li><b>Usage counts.</b> To see which parts of Daybook are used and keep it running well, the operator sees counts, worked out once a night: how many circles there are, how many logged anything in the last week, how many check-ins were done, how many times each Daybook Assistant feature and the Send by email button were used, and which conditions circles are set up for. Each circle appears as a short code that cannot be traced back to it, with those counts and the date something was last logged. The counts never include anything you wrote, any reading, any name or any address, and the daily totals are kept for 90 days.</li>
       <li><b>Google,</b> as the company hosting the database, under its own data processing terms.</li>
@@ -1542,6 +1535,6 @@
   </div>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=619"></script>
+  <script type="module" src="scripts.js?v=620"></script>
 </body>
 </html>

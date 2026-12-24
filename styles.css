@@ -502,6 +502,7 @@ body.is-viewer #meds-docs-section { display: none; }
 body.is-viewer .cal-cell { pointer-events: none; }
 
 body.is-readonly .qa,
+body.is-readonly #today-tiles,
 body.is-readonly #food-nutrition-row,
 body.is-readonly #food-totals,
 body.is-readonly #meds-manage,
@@ -681,7 +682,7 @@ body.is-readonly #calls-add, body.is-readonly #calls-edit{ display: none; }
 .wiz-buttons .btn { margin-top: 0; }
 .wiz-buttons .btn-back { flex: 0 0 auto; padding: var(--s-3) var(--s-4); }
 .wiz-buttons .btn-next { flex: 1; }
-.wiz-skip { flex: 0 0 auto; min-width: 48px; padding-inline: 8px; }
+.wiz-skip { flex: 0 0 auto; min-width: 48px; min-height: 44px; padding-inline: 8px; }
 .wiz-summary { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .wiz-summary button { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); width: 100%; text-align: left; border: 0; border-radius: var(--r-sm); background: var(--surface-sunken); box-shadow: var(--elev-sunken); padding: var(--s-3) 14px; min-height: var(--tap); cursor: pointer; color: var(--text-primary); transition: background var(--t-base) ease; }
 .wiz-summary .k { color: var(--text-secondary); }
@@ -1143,7 +1144,7 @@ body.is-med-dragging { overflow: hidden; }
 .cal-cell.is-selected { background: var(--teal); color: var(--teal-ink); font-weight: 600; }
 .cal-cell.is-today.is-selected { box-shadow: inset 0 0 0 2px var(--teal-ink); }
 .cal-cell:disabled { opacity: 0.35; cursor: default; }
-@media (max-width: 359px) { .cal-grid { gap: 2px; } .cal-cell { min-height: 0; } }
+@media (max-width: 359px) { .cal-grid { gap: 2px; } .cal-cell { min-height: 44px; aspect-ratio: auto; } }
 .cal-face { width: 10px; height: 10px; display: block; }
 .cal-face .mood-fill { fill: var(--mood-c); stroke: none; }
 .cal-face .mood-ring { fill: none; stroke: var(--mood-c); stroke-width: 2; }
@@ -1229,7 +1230,7 @@ body.is-med-dragging { overflow: hidden; }
 .legal-links { margin-top: var(--s-3); }
 .legal-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 var(--s-5); margin: var(--s-2) 0 0; }
 .legal-link { font-size: var(--fs-md); }
-.btn-inline { background: none; border: 0; padding: 0; font: inherit; color: var(--teal); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.btn-inline { background: none; border: 0; padding: 10px 2px; margin: -10px -2px; font: inherit; color: var(--teal); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .madeby { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border-subtle); color: var(--text-secondary); }
 .madeby img { width: 88px; height: auto; border-radius: var(--r-sm); background: var(--opener-bg); flex: none; }
 
@@ -1648,7 +1649,7 @@ body.is-readonly #more-setup{ display: none; }
 
 .med-side { margin-top: var(--s-2); text-align: left; }
 .med-sidefx { min-height: 44px; padding-left: 0; }
-body.is-readonly .med-side, body.is-viewer .med-side, body.is-readonly #sidefx-add { display: none; }
+body.is-readonly .med-side, body.is-viewer .med-side { display: none; }
 .sidefx-list { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-2); }
 .sidefx-inner { display: grid; gap: 2px; width: 100%; text-align: left; padding: var(--s-2) var(--s-3); border: 1.5px solid var(--border-subtle); border-radius: var(--r-sm); background: var(--surface); color: var(--text-primary); font: inherit; min-height: 44px; }
 button.sidefx-inner { cursor: pointer; }
@@ -2772,6 +2773,14 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 .recipe-ing-facts { margin: 6px 0 0; }
 .recipe-usepack { min-height: 44px; padding: 0 2px; font-weight: 600; }
 .label-energy { margin: 0 0 8px; }
+
+.guide-box { margin: var(--s-3) 0; padding: var(--s-3); border: 2px solid var(--teal-fill); border-radius: var(--r-sm); background: var(--teal-light); color: var(--text-primary); font-size: 16px; line-height: 1.45; }
+.guide-box p { margin: 0; }
+.guide-box p + p { margin-top: var(--s-2); }
+.guide-box .guide-box-title { font-weight: 700; font-size: 18px; }
+.setup-now { margin: 0 0 var(--s-3); }
+.readonly-note { margin: 0 0 var(--s-3); }
+.setup .wiz-buttons .btn-link { min-height: 44px; min-width: 56px; }
 
 .kindnote { margin: var(--s-3) 0; padding: var(--s-3) var(--s-3) var(--s-1); border-radius: var(--r-sm); background: var(--teal-light); color: var(--text-primary); font-size: 17px; line-height: 1.45; }
 .kindnote p { margin: 0; }
