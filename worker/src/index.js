@@ -2157,7 +2157,7 @@ async function handleCircles(request, env) {
   if (circleList(arec).length >= CIRCLES_MAX) return json({ error: 'limit', message: askerName + ' is already in as many care circles as one sign-in can hold.' }, 400);
   const role = ['family', 'readonly', 'viewer'].includes(body.role) ? body.role : 'readonly';
   await fs.remove('askCodes/' + code);
-  await fs.set(hp(me.hid, 'members/' + asker), { name: strVal(askerName), role: strVal(role), relation: strVal('carer'), addedBy: strVal(who.uid), addedAt: nowTs(), ...(role === 'family' ? { sendReports: { booleanValue: false } } : {}) });
+  await fs.set(hp(me.hid, 'members/' + asker), { name: strVal(askerName), role: strVal(role), relation: strVal('carer'), addedBy: strVal(who.uid), addedAt: nowTs(), ...(role === 'family' ? { sendReports: { booleanValue: false }, ai: { booleanValue: false } } : {}) });
   const alist = circleList(arec);
   await setCircles(fs, asker, [...alist, me.hid], alist.length ? f(arec.fields, 'household') : me.hid, alist.length ? null : askerName);
   return json({ ok: true, name: askerName, role });
