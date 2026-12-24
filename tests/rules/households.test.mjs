@@ -185,6 +185,16 @@ test('a read-only member with chosen groups sees only those, and the check-in wi
   await assertSucceeds(read(PRIYA, `households/${A}/meals/meal1`));
 });
 
+test("a carer cannot delete the patient's own mood", async () => {
+  const at = (id) => `households/${A}/entries/${id}`;
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), at('mood_pat')), { type: 'mood', value: 4, day: '2026-09-29', uid: PAT });
+    await setDoc(doc(c.firestore(), at('mood_view')), { type: 'mood', view: 'carer', value: 4, day: '2026-09-29', uid: ALEX });
+  });
+  await assertFails(deleteDoc(doc(as(ALEX), at('mood_pat'))));
+  await assertSucceeds(deleteDoc(doc(as(ALEX), at('mood_view'))));
+  await assertSucceeds(deleteDoc(doc(as(PAT), at('mood_pat'))));
+});
 test("the day's mood mark follows Wellbeing, never Treatment (v498)", async () => {
   await assertFails(read(OLLIE, `households/${A}/daymood/2026-09-29`));
   await assertFails(list(OLLIE, `households/${A}/daymood`));

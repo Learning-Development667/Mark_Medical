@@ -92,7 +92,7 @@ service cloud.firestore {
         function writerHasLeft() {
           return 'uid' in resource.data && resource.data.uid is string && !exists(/databases/$(database)/documents/households/$(hid)/members/$(resource.data.uid));
         }
-        allow delete: if isFamily(hid) && ((notSomeoneElsesCheckin() && oldPatientCheckinOk()) || (writerHasLeft() && isPatient(hid)));
+        allow delete: if isFamily(hid) && ((notSomeoneElsesCheckin() && notThePatientsMood() && oldPatientCheckinOk()) || (writerHasLeft() && isPatient(hid)));
       }
 
       function medicineOk() {

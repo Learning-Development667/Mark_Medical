@@ -553,9 +553,9 @@ function payloadFor(sub, payload, privateBody) {
 
 const PLAN_PATH = 'bridge/reminderPlan';
 const PLAN_BUILD_BATCH = 6;
-const PHONES_A_CIRCLE = 10;
+const PHONES_A_CIRCLE = 20;
 const TIMES_A_MEDICINE = 12;
-const TIMES_A_CIRCLE = 60;
+const TIMES_A_CIRCLE = 120;
 const NAME_MAX = 80, DOSE_MAX = 60;
 function shiftDay(day, n) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function inTreatWindow(fields, day, sessions) {
@@ -634,7 +634,9 @@ async function buildPlanEntry(fs, hid, londonDay) {
     const docs = await Promise.all(days.map((d) => fs.get(hp(hid, 'days/' + d)).catch(() => null)));
     docs.forEach((doc, k) => { if (doc && doc.fields && f(doc.fields, 'chemo') === true && f(doc.fields, 'notGiven') !== true && !['appt', 'other'].includes(f(doc.fields, 'treatment'))) sessions.add(days[k]); });
   }
-  return planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions);
+  const entry = planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions);
+  if (subs.length > PHONES_A_CIRCLE || entry.times.length >= TIMES_A_CIRCLE) console.error('plan', hidden(hid), 'over a limit: phones', subs.length, 'times', entry.times.length);
+  return entry;
 }
 const planTimes = (list) => ({ arrayValue: { values: list.map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), t: { integerValue: String(x.t) }, name: strVal(x.name), dose: strVal(x.dose), ...(x.bf ? { bf: { booleanValue: true } } : {}) } } })) } });
 const readTimes = (field) => (((field || {}).arrayValue || {}).values || []).map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), t: Number(f(t, 't')), name: f(t, 'name') || 'Medicine', dose: f(t, 'dose') || '', bf: f(t, 'bf') === true }; });
@@ -762,6 +764,15 @@ async function runReminders(env, opts = {}) {
   }
   const due = Object.entries(plan.households).map(([hid, e]) => [hid, e, e.tz ? londonNow(new Date(), e.tz) : now]).filter(([, e, here]) => planEntryDue(e, here));
   await inTurns(due, CIRCLES_AT_ONCE, async ([hid, e, here]) => {
+    if (e.day !== here.day) {
+      try {
+        const ne = await buildPlanEntry(fs, hid, now.day);
+        changed = true; touched.add(hid);
+        if (!ne) { delete plan.households[hid]; return; }
+        plan.households[hid] = e = ne;
+        if (!planEntryDue(e, here)) return;
+      } catch (err) { console.error('plan', hidden(hid), err && err.message); }
+    }
     try {
       const r = await runHouseholdReminders(env, fs, hid, e, here);
       out[hid] = r;
@@ -844,6 +855,12 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
   const lateDoses = lateDue.length ? await fs.query(hp(hid, 'entries'), { day: yesterday, type: 'med' }, PLAN_READ_MAX) : [];
   const minutesOf = (list, medId, skip) => list.filter((d) => f(d.fields, 'medId') === medId && (f(d.fields, 'forDay') || '') !== skip).map((d) => londonNow(new Date(f(d.fields, 'at')), plan.tz || '').minutes);
   const doseMinutes = (medId) => minutesOf(doses, medId, yesterday);
+  let nightDoses = lateDue.length ? lateDoses : null;
+  const takenLastNight = async (medId, t, times, taken) => {
+    if (t >= 180) return false;
+    if (!nightDoses) nightDoses = await fs.query(hp(hid, 'entries'), { day: yesterday, type: 'med' }, PLAN_READ_MAX);
+    return dosesCover([...times.filter((y) => y >= 180), ...times.map((y) => y + 1440)], [...minutesOf(nightDoses, medId, shiftDay(yesterday, -1)), ...taken.map((n) => n + 1440)]).has(t + 1440);
+  };
   const out = [];
   const send = async (key, payload, privateBody) => {
     const results = [];
@@ -858,7 +875,8 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
     const taken = doseMinutes(medId);
     {
       const key = `${medId}|${t}`;
-      const takenSince = dosesCover(plan.times.filter((y) => y.medId === medId).map((y) => y.t), taken).has(t);
+      const itsTimes = plan.times.filter((y) => y.medId === medId).map((y) => y.t);
+      const takenSince = dosesCover(itsTimes, taken).has(t) || await takenLastNight(medId, t, itsTimes, taken);
       if (!sentSet.has(key) && now.minutes >= t && now.minutes < t + REMINDER_WINDOW_MIN && !takenSince) {
         await send(key, { title: 'Daybook', body: `${name} ${dose}`.trim() + ' is due' + bf, tag: key, url: appUrl('today') }, 'A medicine is due');
       }
@@ -1128,9 +1146,11 @@ async function whoIs(request, env) {
   fs.onScreen = /^[A-Za-z0-9_-]{6,40}$/.test(onScreen) ? onScreen : null;
   return { who, demo, fs, sa };
 }
-async function readJson(request) { try { return await request.json(); } catch (e) { return null; } }
+const BODY_MAX = 30000000;
+async function readJson(request, max = BODY_MAX) { try { return await readCapped(request, max); } catch (e) { return null; } }
 const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
-const ROLES = ['family', 'readonly', 'viewer'];
+const ROLES = ['family', 'readonly'];
+const VIEWER_SEES = ['medicines', 'treatment', 'readings'];
 const SEE_GROUPS = {
   medicines: { types: ['med'], cols: ['medicines'] },
   treatment: { types: [], cols: ['days'] },
@@ -1191,6 +1211,13 @@ async function dropCircle(fs, uid, hid) {
   if (!list.length) { await fs.remove('users/' + uid); return; }
   const cur = f(rec.fields, 'household');
   await setCircles(fs, uid, list, cur === hid ? list[0] : cur);
+}
+async function dropInvitesOf(fs, hid, uid) {
+  for (const inv of await fs.list(hp(hid, 'invites'))) {
+    if (f(inv.fields, 'createdBy') !== uid || f(inv.fields, 'used') === true) continue;
+    await fs.remove(hp(hid, 'invites/' + inv.id));
+    await fs.remove('inviteCodes/' + inv.id).catch(() => {});
+  }
 }
 async function circleOf(fs, hid) {
   const house = await fs.get('households/' + hid);
@@ -1563,6 +1590,7 @@ async function leaveOtherCircles(fs, uid, others) {
   for (const o of others) {
     if (o.runs) continue;
     await fs.remove(hp(o.hid, 'members/' + uid));
+    await dropInvitesOf(fs, o.hid, uid);
     for (const sub of await fs.list(hp(o.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
   }
 }
@@ -1622,6 +1650,7 @@ async function handleCircleDelete(request, env) {
     }
     await fs.deleteMany(names);
   }
+  await fs.mergePaths(PLAN_PATH, {}, ['households.`' + hid + '`'], true).catch(() => {});
   const { deleted, done } = await wipeCircle(fs, hid);
   if (!done) return json({ ok: true, done: false, deleted });
   const rest = await otherCircles(fs, who.uid, hid);
@@ -1652,6 +1681,7 @@ async function handleAccountDelete(request, env) {
       await fs.merge('households/' + me.hid, { owner: strVal(circle.patientUid), ownerChangedAt: nowTs(), ownerChangedBy: strVal(who.uid) });
     } else if (circle.house && runsCircle(circle, who.uid, me)) return json({ error: 'runs-circle', message: 'You run this care circle. Hand it to someone else in Settings first, or delete the whole circle.' }, 409);
     await fs.remove(hp(me.hid, 'members/' + who.uid));
+    await dropInvitesOf(fs, me.hid, who.uid);
     for (const sub of await fs.list(hp(me.hid, 'pushSubs'))) if (f(sub.fields, 'uid') === who.uid) await fs.remove(sub.path);
   }
   await leaveOtherCircles(fs, who.uid, others);
@@ -1757,8 +1787,7 @@ async function countToday(request, fs, name, limit, day) {
 }
 async function handleResetPassword(request, env) {
   const quiet = json({ ok: true, message: 'If that address has a Daybook sign-in, a reset email is on its way. Check the junk folder too.' });
-  let body = {};
-  try { body = await request.json(); } catch (e) { body = {}; }
+  const body = (await readJson(request, 4000)) || {};
   const email = String(body && body.email || '').trim().toLowerCase();
   if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/.test(email)) return json({ error: 'email', message: 'Type your email address first, then tap Forgotten your password.' }, 400);
   if (!env.RESEND_API_KEY) return json({ error: 'not-set-up', message: 'Daybook cannot send this email yet.' }, 503);
@@ -2107,7 +2136,7 @@ async function handleInvite(request, env) {
   const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
   const relation = relationOf(body.relation);
   const role = relation === 'patient' ? 'family' : ROLES.includes(body.role) ? body.role : 'readonly';
-  const see = role === 'readonly' ? cleanSee(body.see) : null;
+  const see = role === 'readonly' ? cleanSee(body.role === 'viewer' ? VIEWER_SEES : body.see) : null;
   const name = clean(body.name, 40);
   if (relation === 'patient' && circle.patientUid) return json({ error: 'bad-request', message: 'This circle already has its patient.' }, 400);
   const code = randomCode();
@@ -2177,7 +2206,7 @@ async function tellInviter(env, fs, hid, inviter, name, role) {
   if (!inviter || !env.VAPID_PRIVATE_KEY) return;
   const subs = (await fs.list(hp(hid, 'pushSubs'))).filter((s) => f(s.fields, 'uid') === inviter);
   for (const sub of subs) {
-    const priv = sub.fields.private && sub.fields.private.booleanValue === true;
+    const priv = isPrivateSub(sub);
     await sendPush(env, fs, sub, { title: 'Daybook', body: priv ? 'Someone has joined your care circle.' : name + ' has joined your care circle (' + (ROLE_WORDS[role] || role) + ').', tag: 'joined', url: appUrl() }).catch(() => {});
   }
 }
@@ -2279,8 +2308,9 @@ async function handleJoin(request, env) {
   if (body.consent && f(inv.fields, 'relation') === 'patient' && (joinCons.agreed !== true || !consentWords(joinCons))) return json({ error: 'consent', message: 'Please tick the box to agree to Daybook keeping your health information.' }, 400);
   const got = await fs.mergeIf(hp(inv.hid, 'invites/' + code), { used: { booleanValue: true }, usedBy: strVal(who.uid), usedAt: nowTs() }, inv.updateTime);
   if (!got) return json({ error: 'invite', message: 'That invite link has already been used.' }, 400);
-  const invRole = f(inv.fields, 'relation') === 'patient' ? 'family' : f(inv.fields, 'role') || 'readonly';
-  const invSee = invRole === 'readonly' ? cleanSee(seeOfFields(inv.fields)) : null;
+  const wasViewer = f(inv.fields, 'role') === 'viewer';
+  const invRole = f(inv.fields, 'relation') === 'patient' ? 'family' : wasViewer ? 'readonly' : f(inv.fields, 'role') || 'readonly';
+  const invSee = invRole === 'readonly' ? cleanSee(wasViewer ? VIEWER_SEES : seeOfFields(inv.fields)) : null;
   await fs.set(hp(inv.hid, 'members/' + who.uid), { name: strVal(name), role: strVal(invRole), relation: strVal(f(inv.fields, 'relation') || ''), addedBy: strVal(f(inv.fields, 'createdBy') || 'invite'), addedAt: nowTs(), ...(invRole === 'family' && f(inv.fields, 'relation') !== 'patient' ? { sendReports: { booleanValue: false }, ai: { booleanValue: false } } : {}), ...(invSee ? seeFieldsOf(invSee) : {}) });
   await tellInviter(env, fs, inv.hid, f(inv.fields, 'createdBy'), name, invRole).catch((e) => console.error('join: tell', e && e.message));
   await setCircles(fs, who.uid, [...circleList(urecJoin), inv.hid], inv.hid, name);
@@ -2345,9 +2375,10 @@ async function handleCircles(request, env) {
   if (await fs.get(hp(me.hid, 'members/' + asker))) { await fs.remove('askCodes/' + code); return json({ ok: true, already: true, name: askerName }); }
   const arec = await fs.get('users/' + asker);
   if (circleList(arec).length >= CIRCLES_MAX) return json({ error: 'limit', message: askerName + ' is already in as many care circles as one sign-in can hold.' }, 400);
-  const role = ['family', 'readonly', 'viewer'].includes(body.role) ? body.role : 'readonly';
+  const role = ROLES.includes(body.role) ? body.role : 'readonly';
+  const see = body.role === 'viewer' ? VIEWER_SEES : null;
   await fs.remove('askCodes/' + code);
-  await fs.set(hp(me.hid, 'members/' + asker), { name: strVal(askerName), role: strVal(role), relation: strVal('carer'), addedBy: strVal(who.uid), addedAt: nowTs(), ...(role === 'family' ? { sendReports: { booleanValue: false }, ai: { booleanValue: false } } : {}) });
+  await fs.set(hp(me.hid, 'members/' + asker), { name: strVal(askerName), role: strVal(role), relation: strVal('carer'), addedBy: strVal(who.uid), addedAt: nowTs(), ...(see ? seeFieldsOf(see) : {}), ...(role === 'family' ? { sendReports: { booleanValue: false }, ai: { booleanValue: false } } : {}) });
   const alist = circleList(arec);
   await setCircles(fs, asker, [...alist, me.hid], alist.length ? f(arec.fields, 'household') : me.hid, alist.length ? null : askerName);
   return json({ ok: true, name: askerName, role });
@@ -2526,6 +2557,7 @@ async function handleOwnerTransfer(request, env) {
   if (circle.owner !== who.uid && !claiming) return json({ error: 'unauthorised', message: 'Only whoever set the circle up can hand it over.' }, 403);
   if (uid === circle.owner) return json({ ok: true, owner: uid });
   await fs.merge('households/' + me.hid, { owner: strVal(uid), ownerChangedAt: nowTs(), ownerChangedBy: strVal(who.uid) });
+  if (circle.owner && circle.owner !== circle.patientUid) await dropInvitesOf(fs, me.hid, circle.owner);
   return json({ ok: true, owner: uid });
 }
 
@@ -2547,11 +2579,7 @@ async function handleRemoveMember(request, env) {
   if (!target) return json({ error: 'bad-request', message: 'That person is not in this circle.' }, 400);
   await fs.remove(hp(me.hid, 'members/' + uid));
   await dropCircle(fs, uid, me.hid);
-  for (const inv of await fs.list(hp(me.hid, 'invites'))) {
-    if (f(inv.fields, 'createdBy') !== uid || f(inv.fields, 'used') === true) continue;
-    await fs.remove(hp(me.hid, 'invites/' + inv.id));
-    await fs.remove('inviteCodes/' + inv.id).catch(() => {});
-  }
+  await dropInvitesOf(fs, me.hid, uid);
   const subs = await fs.list(hp(me.hid, 'pushSubs'));
   for (const sub of subs) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
   return json({ ok: true });
@@ -2633,7 +2661,8 @@ async function handleExplain(request, env) {
   }
 
   let body;
-  try { body = await request.json(); } catch (e) { return json({ error: 'bad-request', message: 'Could not read what was sent. Try again.' }, 400); }
+  body = await readJson(request);
+  if (!body || typeof body !== 'object') return json({ error: 'bad-request', message: 'Could not read what was sent. Try again.' }, 400);
   if (!demo) {
     if (!(await circleAiState(fs, hid))) return json({ error: 'ai-consent', circle: true, message: 'Daybook Assistant has not been allowed for this care circle yet. The patient, or someone they chose, can allow it under More, their care circle.' }, 403);
     const ua = rec.fields && rec.fields.aiConsent && rec.fields.aiConsent.mapValue && rec.fields.aiConsent.mapValue.fields;
