@@ -1864,7 +1864,7 @@ const PROOF_REASONS = {
   copy: 'No copy of the document has reached us, or we could not read it.',
   parent: 'We need to ask you something before we can approve this. Please email us.'
 };
-const PARENT_CHECKED = false;
+const PARENT_CHECKED = true;
 const PROOF_DAYS = 30, PROOF_KEEP_DAYS = 365, PROOF_TRIES_A_DAY = 10;
 const checkPath = (n) => 'authorityChecks/' + n;
 const houseConsent = (house) => (house && house.fields && house.fields.consent && house.fields.consent.mapValue && house.fields.consent.mapValue.fields) || null;
@@ -1917,7 +1917,7 @@ async function tellSupportProof(env, fs, n, type) {
   const key = randomCode() + randomCode();
   await fs.merge(checkPath(n), { keyHash: strVal(await sha256Hex(key)) });
   const ok = await mailFrom(env, 'support@mymedicaldaybook.co.uk', 'Daybook: a carer to check, Circle ' + n,
-    'A carer has asked to act for someone who cannot decide for themselves. Circle ' + n + ', ' + AUTHORITY_TYPES[type] + '. They cannot record anything until this is checked.',
+    (type === 'parent' ? 'A parent has asked to act for a child under 18. Circle ' : 'A carer has asked to act for someone who cannot decide for themselves. Circle ') + n + ', ' + AUTHORITY_TYPES[type] + '. They cannot record anything until this is checked.',
     'Check it now', APP_ORIGIN + '/check.html#' + n + '.' + key, '', 'The link only works with a company sign-in, and only for this check. We tell carers to expect an answer within two working days.');
   await fs.merge(checkPath(n), { told: { booleanValue: ok } });
   return ok;
