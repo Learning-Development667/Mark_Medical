@@ -33,6 +33,7 @@ beforeEach(async () => {
     for (const [uid, hid] of [[PAT, A], [ALEX, A], [PRIYA, A], [VIV, A], [OLLIE, A], [PIP, A], [JANE, B]]) await put(`users/${uid}`, { household: hid });
     await put(`users/${SAM}`, { household: 'nowhere' });
     await put(`households/${A}/entries/e-med`, { type: 'med', day: '2026-09-29', medName: 'Creon', addedBy: 'Pat' });
+    await put(`households/${A}/entries/e-skip`, { type: 'medskip', day: '2026-09-29', medName: 'Creon', slot: '08:00', why: 'Refused', addedBy: 'Pat' });
     await put(`households/${A}/entries/e-food`, { type: 'food', day: '2026-09-29', note: 'Toast', addedBy: 'Pat' });
     await put(`households/${A}/entries/e-note`, { type: 'note', day: '2026-09-29', note: 'Tired', addedBy: 'Pat' });
     await put(`households/${A}/entries/2026-09-29_morning`, { type: 'checkin', slot: 'morning', day: '2026-09-29', pain: 3, mood: 4, uid: PAT });
@@ -164,6 +165,10 @@ test('a viewer sees medicines, the calendar and readings, nothing else', async (
 
 test('a read-only member with chosen groups sees only those, and the check-in without how they feel', async () => {
   await assertSucceeds(read(OLLIE, `households/${A}/entries/e-med`));
+  await assertSucceeds(read(OLLIE, `households/${A}/entries/e-skip`));
+  await assertSucceeds(getDocs(query(collection(as(OLLIE), `households/${A}/entries`), where('type', 'in', ['med', 'medskip', 'pain', 'symptom', 'bowel', 'track', 'checkinpart']), where('day', '>=', '2026-09-01'))));
+  await assertFails(write(OLLIE, `households/${A}/entries/o2`, { type: 'medskip' }));
+  await assertFails(read(PIP, `households/${A}/entries/e-skip`));
   await assertSucceeds(read(OLLIE, `households/${A}/entries/2026-09-29_morning_part`));
   await assertFails(read(OLLIE, `households/${A}/entries/2026-09-29_morning`));
   await assertFails(read(OLLIE, `households/${A}/entries/e-food`));

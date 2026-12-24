@@ -16,7 +16,7 @@ service cloud.firestore {
     function canRead(hid) { return hasRole(hid, ['family', 'readonly']); }
     function memberData(hid) { return get(memberPath(hid)).data; }
     function limited(hid) { return role(hid) == 'readonly' && memberData(hid).get('seeTypes', null) != null; }
-    function seesType(hid, t) { return !limited(hid) || t in memberData(hid).seeTypes; }
+    function seesType(hid, t) { return !limited(hid) || t in memberData(hid).seeTypes || (t == 'medskip' && 'med' in memberData(hid).seeTypes); }
     function seesCol(hid, c) { return canRead(hid) && (!limited(hid) || c in memberData(hid).get('seeCols', [])); }
     function notWaiting(hid) {
       return get(/databases/$(database)/documents/households/$(hid)).data.get('consent', {}).get('status', '') != 'waiting';
@@ -66,7 +66,7 @@ service cloud.firestore {
         function notSomeoneElsesCheckin() {
           return !(resource.data.type in ['checkin', 'checkinpart']) || !('uid' in resource.data) || resource.data.uid == request.auth.uid;
         }
-        allow read: if (canRead(hid) && seesType(hid, resource.data.type)) || (isViewer(hid) && resource.data.type in ['med', 'temp', 'vitals', 'weight', 'sleep', 'drink']);
+        allow read: if (canRead(hid) && seesType(hid, resource.data.type)) || (isViewer(hid) && resource.data.type in ['med', 'medskip', 'temp', 'vitals', 'weight', 'sleep', 'drink']);
         function patientSlot(d) { return d.get('type', null) == 'checkin' && d.get('slot', '') in ['morning', 'evening', 'week']; }
         function isPatient(hid) { return get(memberPath(hid)).data.get('relation', '') != 'carer'; }
         function forSlot(d) { return d.get('slot', '') in ['formorning', 'forevening']; }
