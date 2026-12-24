@@ -2852,3 +2852,18 @@ html.text-huge .medrow, html.text-huge .med-head { gap: 8px; }
 
 .mailslip-address { overflow-wrap: anywhere; }
 .mailslip-choice { display: flex; flex-wrap: wrap; gap: 0 var(--s-5); }
+
+.remphones { list-style: none; margin: var(--s-2) 0; padding: 0; }
+.remphone { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.remphone-main { min-width: 0; }
+.remphone-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.remphone-main .hint { margin: 0; display: block; }
+.remphone-out { flex: none; min-height: 48px; }
+.counted, .medfix { margin: var(--s-3) 0; padding: var(--s-3); border-radius: var(--r-sm); background: var(--teal-light); color: var(--text-primary); }
+.counted-as { margin: 0 0 4px; font-weight: 600; overflow-wrap: anywhere; }
+.counted .hint { color: var(--text-primary); }
+.medfix-row p { margin: 0 0 var(--s-2); }
+.medfix-row + .medfix-row { margin-top: var(--s-3); }
+#settings-rem-phones { margin-top: var(--s-4); }
+.counted .btn { margin-top: var(--s-2); }
+.wiz-q + .hint + .field { margin-top: var(--s-4); }

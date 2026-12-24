@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '614';
+const APP_VERSION = '615';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -713,6 +713,7 @@ function stopReadBack() {
 function readAloud({ text, btn, box, show, names, may }) {
   stopReadBack(); stopSpeech();
   if (!text) return;
+  if (!/[a-z0-9]/i.test(text)) { toast('Daybook can only read English aloud.'); return; }
   const R = READER, job = R.job, pick = voiceChoice(), spans = sentenceSpans(text), mine = () => job === R.job;
   if (!spans.length) return;
   if (!R.player) { R.player = new Audio(); R.player.setAttribute('playsinline', ''); }
@@ -758,7 +759,8 @@ function readAloud({ text, btn, box, show, names, may }) {
     if (!bar) { bar = put(h('div', { class: 'voicewait' }, h('p', { role: 'status', text: may ? 'Getting the voice' : 'Getting ready' }), h('p', { class: 'hint voicewait-n' }), h('div', { class: 'voicewait-bar', role: 'progressbar', 'aria-label': 'Getting the voice', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')))); }
     bar.children[1].textContent = t; const n = Math.round((part || 0) * 100); bar.lastChild.setAttribute('aria-valuenow', String(n)); bar.lastChild.firstChild.style.width = n + '%';
   };
-  const gone = () => { if (bar) { bar.remove(); bar = null; } };
+  const gone = () => { clearTimeout(slow); if (bar) { bar.remove(); bar = null; } };
+  const slow = setTimeout(() => { if (mine() && !bar && !R.playing) wait('This can take a few seconds.', 0); }, 900);
   const next = () => {
     if (!mine()) return;
     if (R.url) { URL.revokeObjectURL(R.url); R.url = ''; }
@@ -1083,7 +1085,7 @@ function markMissing(el, on = true, label = 'Missing information') {
 }
 function missing(el, why, label = 'Missing information') {
   document.querySelectorAll('#sheet .is-missing').forEach((w) => { if (w._missEl && w._missEl !== el) markMissing(w._missEl, false); });
-  markMissing(el, true, label);
+  markMissing(el, true, label === 'Missing information' ? label : why);
   toast(label === 'Missing information' ? 'Missing information. ' + why : why);
   if (el) { if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); if (el.focus) el.focus({ preventScroll: true }); }
   return { hold: true };
@@ -1551,7 +1553,8 @@ $('forgot-button').addEventListener('click', async () => {
   const email = $('signin-email').value.trim(), err = $('signin-error');
   if (!email) { err.textContent = 'Type your email address first, then tap Forgotten your password.'; err.hidden = false; $('signin-email').focus(); return; }
   const btn = $('forgot-button'); btn.disabled = true;
-  try { toast(await askForReset(email)); err.hidden = true; }
+  const say = $('signin-sent'); say.hidden = true;
+  try { await askForReset(email); say.textContent = 'If ' + email + ' has a sign-in, a reset email is on its way. It can take a few minutes. Look in junk too, then open the link in it.'; say.hidden = false; err.hidden = true; }
   catch (e) { err.textContent = e && e.plain ? e.message : friendlyAuthError(e); err.hidden = false; }
   finally { btn.disabled = false; }
 });
@@ -1656,7 +1659,7 @@ function sourcesPage() {
        src('NHS England: pulse oximetry at home', 'https://www.england.nhs.uk/coronavirus/documents/covid-19-standard-operating-procedure-covid-oximetry-home/')]),
     ...part('Pain and symptom scores', ['Scored 0 to 10: none 0, mild 1 to 3, moderate 4 to 6, severe 7 to 10.'],
       [src('Annals of Palliative Medicine: cut points for mild, moderate and severe pain, a review', 'https://apm.amegroups.org/article/view/7959/8893')]),
-    ...part('Bowels', ['With cancer treatment: loose stools are counted against your usual number a day before treatment, as the triage tool grades them: amber at 4 to 6 more than usual, red at 7 or more. Any at night, or any blood, is shown in red. With Crohn\'s or colitis: six or more a day with blood is the line the guidance uses for a severe flare.'],
+    ...part('Bowels', ['With cancer treatment: loose stools are counted against your usual number a day before treatment, as the triage tool grades them: amber at 4 to 6 more than usual, red at 7 or more. Any at night, or any blood, is shown in red. With Crohn\'s or colitis: six or more a day with blood is the line the guidance uses for a flare that needs medical help quickly.'],
       [src('UK Oncology Nursing Society (UKONS): Triage Tool, version 3', 'https://www.ukons.org/site/assets/files/1224/ukons_triage_tool_poster_a3_v3_final.pdf'),
        src('NICE TA329: ulcerative colitis, how severity is described', 'https://www.nice.org.uk/guidance/ta329/chapter/2-Clinical-need-and-practice')]),
     ...part('Body mass index (BMI)', ['Worked out from the weight and height you give, the standard way: weight in kilograms divided by height in metres squared. Daybook shows the number only.'],
@@ -2799,17 +2802,17 @@ function watchMedicines() {
 
 const RECENT_DAYS = 6;
 const SEE_GROUPS = [
-  ['medicines', 'Medicines', 'What is taken and when, and the reminders'],
+  ['medicines', 'Medicines', 'What is taken and when, and doses not given'],
   ['treatment', 'Treatment', 'Sessions, cycles and how the days after went'],
   ['readings', 'Readings', 'Temperature, blood pressure, weight, sleep and exercise'],
-  ['pain', 'Pain and symptoms', 'Pain, symptoms, side effects and your own tracked things'],
-  ['food', 'Food and drink', 'Meals, drinks and the food diary'],
+  ['pain', 'Pain and symptoms', 'Pain, symptoms, bowels, side effects and your own tracked things'],
+  ['food', 'Food and drink', 'Meals, drinks, recipes and the food diary'],
   ['wellbeing', 'Wellbeing', 'Mood, how you feel in the check-ins, and Your week'],
   ['notes', 'Notes and questions', 'Your own notes, and questions for the team'],
   ['letters', 'Letters and results', 'Letters and test results kept in Daybook']
 ];
 const SEE_KEYS = SEE_GROUPS.map((g) => g[0]);
-const VIEWER_TYPES = ['med', 'temp', 'vitals', 'weight', 'sleep', 'drink'];
+const VIEWER_TYPES = ['med', 'medskip', 'temp', 'vitals', 'weight', 'sleep', 'drink'];
 const NO_DOCS = { docs: [], empty: true, size: 0, forEach() {} };
 function setSeeFrom(account) {
   state.see = null; state.seeTypes = null; state.seeCols = null;
@@ -2817,7 +2820,7 @@ function setSeeFrom(account) {
   if (account.role === 'viewer') { state.seeTypes = VIEWER_TYPES; state.seeCols = ['medicines', 'days']; return; }
   if (account.role === 'readonly' && Array.isArray(account.seeTypes)) {
     state.see = Array.isArray(account.see) ? account.see : null;
-    state.seeTypes = account.seeTypes; state.seeCols = Array.isArray(account.seeCols) ? account.seeCols : [];
+    state.seeTypes = account.seeTypes.includes('med') && !account.seeTypes.includes('medskip') ? [...account.seeTypes, 'medskip'] : account.seeTypes; state.seeCols = Array.isArray(account.seeCols) ? account.seeCols : [];
   }
   applySeeToReports();
 }
@@ -2934,6 +2937,8 @@ function watchProfile() {
     renderCalls();
     renderExercise();
     syncSettings();
+    syncPaused();
+    renderDueNow();
     renderMeds();
     renderWhatsNew();
   }, (e) => console.error(e));
@@ -3530,7 +3535,7 @@ function openSetup(kind, opts = {}) {
         const box = h('div');
         const words = {
           apple: 'In the iPhone app, Connect Apple Health under More: sleep, steps, workouts, weight and food totals then come in by themselves. Until a night arrives, the morning check-in asks a few simple questions about it.',
-          android: 'In the Android app, Connect Health Connect under More, then Settings: sleep, steps, workouts, weight and food totals then come in by themselves. Until a night arrives, the morning check-in asks a few simple questions about it.',
+          android: 'In the Android app, Connect Health Connect under More: sleep, steps, workouts, weight and food totals then come in by themselves. Until a night arrives, the morning check-in asks a few simple questions about it.',
           none: 'No problem. Each morning the check-in asks when you went to bed, when you woke and how the night was, and works out the hours.'
         };
         const redraw = () => box.replaceChildren(
@@ -3556,7 +3561,7 @@ function openSetup(kind, opts = {}) {
           : /Android/i.test(navigator.userAgent)
             ? ['Tap the three dots at the top right of Chrome.', 'Tap Add to Home screen, or Install app.', 'Tap Add, or Install.']
             : ['In the address bar, tap the install icon, or open the browser menu and choose Install Daybook.', 'On a phone, open this address in Safari or Chrome and use its Add to Home Screen.'];
-        return [para('Finish these steps first, then come back and do this; the set-up waits here.'), h('ol', { class: 'setup-list' }, ...items.map((t) => h('li', { text: t })))];
+        return [para('Finish these steps first. This one can be done any time, under More.'), h('ol', { class: 'setup-list' }, ...items.map((t) => h('li', { text: t })))];
       } },
     { key: 'speak', title: 'Talk instead of type', hint: 'Under every note box there is a Tap to speak button.', next: 'Done',
       body: () => {
@@ -4103,7 +4108,7 @@ function openDeleteSheet(whole) {
         signInLeft = r.signIn === false;
       }
       for (let i = 0; i < 2 && signInLeft; i++) { const r = await bridgeCall('/account-delete', { confirm: 'DELETE' }, 'Could not delete just now. Try again in a minute.'); signInLeft = r.signIn === false; }
-      if (signInLeft) throw new Error('Could not delete just now. Try again in a minute.');
+      if (signInLeft) throw new Error('Your records are deleted, but the sign-in is not yet. Try again in a minute, or email support@mymedicaldaybook.co.uk.');
     } catch (e) { said.textContent = e.message; go.disabled = false; box.disabled = false; if (!whole) watchMyPlace(); return; }
     try { if (uid) localStorage.removeItem('daybook.account.' + uid); } catch (e) {  }
     closeSheet({ force: true });
@@ -4567,6 +4572,7 @@ $('settings-advkcal-save').addEventListener('click', async () => {
   if (await saveAdvisedKcal({ list }, 'Advised calorie intake saved')) { nEl.value = ''; fromEl.value = todayStr(); }
 });
 async function removeAdvisedKcal(x) {
+  if (!await confirmSheet('Remove this figure?', Number(x.kcal).toLocaleString(loc()) + ' kcal, from ' + fmtDayNum(x.from) + '.', 'Remove', true)) return;
   await saveAdvisedKcal({ list: advisedKcalList().filter((y) => !(y.from === x.from && y.kcal === x.kcal)) }, 'Figure removed');
 }
 function treatmentWeekday() {
@@ -4855,6 +4861,7 @@ function packMl(text) {
   return v >= 20 && v <= 3000 ? Math.round(v) : 0;
 }
 const POWDER_KCAL = 300;
+const PACK_ASK = 500;
 function powderDrink(name, quantity, serving, drink, per100) {
   if (!drink) return false;
   if (packMl(quantity) || packMl(serving)) return false;
@@ -4876,7 +4883,7 @@ function drinkInfo(name) {
   if (custom && (custom.drink || custom.ml)) {
     const powder = Boolean(custom.drink && !custom.ml && (/\bpowder\b/i.test(n) || (custom.packG > 0 && !(custom.kcal != null && custom.kcal < POWDER_KCAL))));
     const byWeight = !powder && custom.drink && !custom.ml && custom.packG >= 20 && custom.packG <= 3000 ? custom.packG : 0;
-    return { ml: custom.ml || byWeight || (DRINK_ML.find(([re]) => re.test(n)) || [0, 250])[1], nutri: custom.noFigures ? NUTRI_DRINK_RE.test(n) : Boolean(custom.kcal || custom.prot), powder };
+    return { big: Math.max(custom.ml || 0, byWeight) > PACK_ASK, ml: custom.ml || byWeight || (DRINK_ML.find(([re]) => re.test(n)) || [0, 250])[1], nutri: custom.noFigures ? NUTRI_DRINK_RE.test(n) : Boolean(custom.kcal || custom.prot), powder };
   }
   if (NOT_A_DRINK_RE.test(n) && !/hot chocolate/i.test(n)) return null;
   if (!NUTRI_DRINK_RE.test(n)) return null;
@@ -5144,22 +5151,31 @@ function dosesFor(medId, day) {
   const src = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
   return src.filter((e) => e.type === 'med' && e.medId === medId && (e.forDay || e.day) === day);
 }
+function skipsFor(medId, day) {
+  const src = day >= (state.recentFrom || '') ? state.recentEntries : state.dayEntries;
+  return src.filter((e) => e.type === 'medskip' && e.medId === medId && e.day === day);
+}
+function openTimes(m, day) {
+  const gone = skipsFor(m.id, day).map((e) => e.slot);
+  return medTimes(m).filter((t) => !gone.includes(t));
+}
 function minsOnDay(e, day) {
   const d = entryDate(e);
   return d.getHours() * 60 + d.getMinutes() + 1440 * dayGap(day, dayStr(d));
 }
 function dosesOn(m, day) {
   const need = m.perDay || 1, doses = dosesFor(m.id, day), count = doses.length;
-  const times = day === todayStr() ? medTimes(m) : [];
-  if (!times.length) return { need, count, covered: Math.min(count, need), left: [] };
+  const skipped = Math.min(need, skipsFor(m.id, day).length);
+  const times = day === todayStr() ? openTimes(m, day) : [];
+  if (!times.length) return { need, count, skipped, covered: Math.min(count, need - skipped), left: [] };
   const done = dosesCover(times.map(toMins), doses.map((e) => minsOnDay(e, day)));
   const left = times.filter((t) => !done.has(toMins(t)));
-  return { need, count, covered: Math.max(0, need - left.length), left };
+  return { need, count, skipped, covered: Math.max(0, need - skipped - left.length), left };
 }
 function lastNightTimes(m, day, late) {
   const y = addDays(day, -1);
   if (!m || m.hospital || !activeScheduled(y).includes(m)) return [];
-  const times = medTimes(m);
+  const times = openTimes(m, y);
   const taken = dosesFor(m.id, y).map((e) => minsOnDay(e, y))
     .concat(dosesFor(m.id, day).filter((e) => !e.forDay && entryDate(e).getHours() < 6).map((e) => minsOnDay(e, y)));
   const done = dosesCover(times.map(toMins), taken);
@@ -5174,14 +5190,66 @@ function dueNow(now = new Date()) {
     });
   }
   activeScheduled(day).filter((m) => !m.hospital).forEach((m) => {
-    const times = medTimes(m);
+    const times = openTimes(m, day);
     const done = dosesCover(times.map(toMins), dosesFor(m.id, day).map((e) => minsOnDay(e, day)));
     const due = times.filter((t) => toMins(t) <= mins && mins - toMins(t) <= DUE_WINDOW_MIN && !done.has(toMins(t))).pop();
     if (due) out.push({ m, at: due });
   });
   return out.sort((a, b) => (a.night ? 0 : 1) - (b.night ? 0 : 1) || a.at.localeCompare(b.at) || String(a.m.name).localeCompare(String(b.m.name)));
 }
+function remindersPaused() { const x = state.profile && state.profile.remindersOff; return x && x.since ? x : null; }
+async function setRemindersPaused(on) {
+  const x = on ? { since: todayStr(), by: state.name || '' } : null;
+  if (state.demo) { state.profile = { ...state.profile, remindersOff: x }; renderDueNow(); toast(on ? 'Reminders paused' : 'Reminders are back on'); return true; }
+  try { await setDoc(hdoc('profile', 'main'), { remindersOff: x || deleteField() }, { merge: true }); touchReminderPlan(); toast(on ? 'Reminders paused for the whole circle' : 'Reminders are back on'); return true; }
+  catch (e) { console.error(e); toast('Could not change this setting'); return false; }
+}
+function pausedWords(x) { return 'In hospital since ' + fmtDayShort(x.since) + '. No phone in the circle gets a reminder until they are turned back on.' + (x.by ? ' Paused by ' + x.by + '.' : ''); }
+const SKIP_WHYS = ['Refused', 'Being sick', 'Asleep', 'Told to hold it back', 'Nothing by mouth', 'Ran out', 'Other'];
+function openNotGiven(m, day, slot) {
+  const gone = dosesOn(m, day).left, times = slot ? [slot] : day === todayStr() ? gone : openTimes(m, day);
+  const now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+  let at = day === todayStr() && !slot ? times.filter((t) => toMins(t) <= mins).pop() || times[0] || '' : times.length === 1 ? times[0] : '';
+  let why = '';
+  const pick = (list, label, get, set) => {
+    const row = h('div', { class: 'presets', role: 'group', 'aria-label': label });
+    const draw = () => row.replaceChildren(...list.map(([v, t]) => h('button', { class: 'preset' + (get() === v ? ' is-active' : ''), type: 'button', 'aria-pressed': String(get() === v), onclick: () => { set(v); draw(); const b = [...row.children][list.findIndex((x) => x[0] === v)]; if (b) b.focus({ preventScroll: true }); } }, t)));
+    draw();
+    return row;
+  };
+  const when = times.length > 1 ? pick(times.map((t) => [t, showClock(t)]), 'Which dose', () => at, (v) => { at = v; }) : null;
+  const reason = pick(SKIP_WHYS.map((w) => [w, w]), 'Why it was not given', () => why, (v) => { why = v; });
+  const note = h('textarea', { rows: '2', placeholder: 'Optional' });
+  openSheet('Not given', h('div', null,
+    h('p', { class: 'wiz-q', text: m.name + (times.length === 1 ? ', ' + showClock(times[0]) : '') }),
+    h('p', { class: 'hint', text: 'This keeps a record that the dose was not taken, and stops its reminder.' + (day === todayStr() ? '' : ' For ' + fmtDayLong(day) + '.') }),
+    when ? h('div', { class: 'field' }, h('span', { class: 'fieldlabel', text: 'Which dose?' }), when) : null,
+    h('div', { class: 'field' }, h('span', { class: 'fieldlabel', text: 'Why?' }), reason),
+    field('Anything to add', note), speakButton(note) || '',
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+      if (when && !at) { missing(when, 'Please choose which dose'); return; }
+      if (!why) { missing(reason, 'Please choose a reason'); return; }
+      if (why === 'Other' && !note.value.trim()) { missing(note, 'Please say why in a few words'); return; }
+      const t = at ? atFromInputs(day, at) : day === todayStr() ? new Date() : atFromInputs(day, '12:00');
+      closeSheet({ force: true });
+      const id = await addEntry({ type: 'medskip', medId: m.id, medName: m.name, dose: (taperOn(m, day) || {}).dose || m.dose || '', slot: at || '', why, note: note.value.trim(), at: t > new Date() ? new Date() : t });
+      renderDueNow();
+      toast(m.name + (at ? ', ' + showClock(at) + ',' : '') + ' recorded as not given', { label: 'Undo', onClick: () => deleteEntry(id) });
+    } }, 'Save'),
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Cancel')));
+}
+function skipWhy(e) { return e.why === 'Other' ? e.note || 'Other' : [e.why, e.note].filter(Boolean).join(': '); }
+function skipLines(list) {
+  const by = new Map();
+  list.slice().sort((a, b) => entryDate(a) - entryDate(b)).forEach((e) => { const k = medListName(e.medName || 'Medicine'); if (!by.has(k)) by.set(k, []); by.get(k).push(e); });
+  return [...by].map(([name, l]) => {
+    const whys = new Map();
+    l.forEach((e) => { const w = skipWhy(e); whys.set(w, [...(whys.get(w) || []), rDay(e.day) + (e.slot ? ' ' + showClock(e.slot) : '')]); });
+    return capFirst(name) + ': ' + [...whys].map(([w, d]) => w + ' (' + joinAnd(d) + ')').join('; ');
+  });
+}
 async function remindIn15(m) {
+  if (remindersPaused()) { toast('Reminders are paused. Turn them back on first, under More, Reminders.'); return; }
   if (state.demo) { toast('Reminders are not sent from the preview'); return; }
   const at = new Date(Date.now() + 15 * 60 * 1000);
   try {
@@ -5193,17 +5261,27 @@ async function remindIn15(m) {
 function renderDueNow() {
   const box = $('due-now');
   if (!box) return;
+  const off = state.selectedDay === todayStr() ? remindersPaused() : null;
+  if (off) {
+    box.hidden = false;
+    box.setAttribute('aria-label', 'Reminders are paused');
+    box.replaceChildren(h('p', { class: 'due-kick', text: 'Reminders are paused' }), h('p', { class: 'due-sub', text: pausedWords(off) }),
+      ...(state.readOnly || state.viewer ? [] : [h('div', { class: 'due-btns' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: () => setRemindersPaused(false) }, 'Turn reminders back on'))]));
+    return;
+  }
+  box.setAttribute('aria-label', 'Due now');
   const list = state.readOnly || state.viewer || state.selectedDay !== todayStr() ? [] : dueNow();
   box.hidden = !list.length;
   if (!list.length) { box.replaceChildren(); return; }
   box.replaceChildren(
-    h('p', { class: 'due-kick', text: list.length === 1 ? 'Due now, from the ' + list[0].at + ' reminder' : 'Due now' }),
+    h('p', { class: 'due-kick', text: list.length === 1 ? 'Due now, set for ' + list[0].at : 'Due now' }),
     ...list.map(({ m, at, night }) => h('div', { class: 'due-row' },
       h('p', { class: 'due-name', text: m.name }),
       h('p', { class: 'due-sub', text: [list.length > 1 ? at : '', (taperOn(m, night || todayStr()) || {}).dose || m.dose, medBeforeFood(m) ? 'before food' : ''].filter(Boolean).join(' \u00b7 ') }),
       h('div', { class: 'due-btns' },
-        h('button', { class: 'btn btn-primary', type: 'button', 'aria-label': 'Log ' + m.name + ' now', onclick: async () => { await logMed(m, null, '', undefined, undefined, night); renderDueNow(); } }, 'Log it'),
-        state.pushEnabled ? h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Remind me about ' + m.name + ' in 15 minutes', onclick: () => remindIn15(m) }, 'In 15 minutes') : null))),
+        h('button', { class: 'btn btn-primary', type: 'button', 'aria-label': 'Log it, ' + m.name, onclick: async () => { await logMed(m, null, '', undefined, undefined, night); renderDueNow(); } }, 'Log it'),
+        state.pushEnabled ? h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Remind me about ' + m.name + ' in 15 minutes', onclick: () => remindIn15(m) }, 'In 15 minutes') : null,
+        h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': m.name + ', not given', onclick: () => openNotGiven(m, night || todayStr(), at) }, 'Not given')))),
     ...(navigator.onLine === false && (state.recentEntries || []).some((e) => e.addedBy && e.addedBy !== state.name) ? [h('p', { class: 'due-sub', text: 'This phone is offline. It cannot see what others have logged.' })] : []));
 }
 setInterval(() => { if (!document.hidden && state.household && $('due-now')) renderDueNow(); }, 60000);
@@ -5243,10 +5321,11 @@ function renderToday() {
 function entryTitle(e) {
   switch (e.type) {
     case 'med': return [h('span', { text: e.medName || 'Medicine' }), e.hospital ? h('span', { class: 'pill pill-hosp', text: 'Given in hospital' }) : null];
+    case 'medskip': return [h('span', { text: e.medName || 'Medicine' }), h('span', { class: 'pill pill-amber', text: 'Not given' })];
     case 'temp': return [h('span', { class: 'val ' + tempClass(e.value), text: fmtTemp(e.value) }), tempLevel(e.value) ? h('span', { text: ', ' + tempLevel(e.value).toLowerCase() + (limOwn('temp') ? ' (your limit ' + tempNum(tempLine(e.value)) + ')' : '') }) : null];
     case 'drink': return [h('span', { text: e.note || 'Drink' }), e.value ? h('span', { class: 'val', text: '  ' + fmtVol(e.value) }) : null];
     case 'food': return [h('span', { text: e.note || 'Food' })];
-    case 'sleep': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: ' asleep' })];
+    case 'sleep': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: bedTimeOnly(e) ? ' in bed' : ' asleep' })];
     case 'nap': return [h('span', { class: 'val', text: fmtHm(e.value) }), h('span', { text: ' nap' })];
     case 'checkin': return [h('span', { text: checkinTitle(e.slot) })];
     case 'pain': return [h('span', { class: 'val', text: 'Pain ' + e.value + '/10' }), painBandWord(e.value) ? h('span', { text: ', ' + painBandWord(e.value).toLowerCase() }) : null];
@@ -5281,6 +5360,7 @@ function entryTitle(e) {
 
 function entrySub(e) {
   const bits = [];
+  if (e.type === 'medskip') bits.push([e.slot ? 'the ' + showClock(e.slot) + ' dose' : '', skipWhy(e)].filter(Boolean).join(', '));
   if (e.type === 'med' && e.dose) bits.push(e.dose + (e.waterMl || (!e.hospital && medWaterOf(e.id)) ? ', counted in drinks' : ''));
   if (e.type === 'med' && e.hospital && e.route) bits.push(ROUTE_WORDS[e.route] || e.route);
   if (e.type === 'med' && e.forUse) bits.push('for ' + e.forUse.toLowerCase());
@@ -5302,7 +5382,7 @@ function entrySub(e) {
   if (e.type === 'nap') { const d0 = entryDate(e); if (d0) bits.push(fmtTime(d0) + ' to ' + showClock(addMinutesHm(hhmm(d0), e.value))); bits.push('A nap, kept apart from the night'); if (e.note) bits.push(e.note); }
   if (e.type === 'checkin') { const s = checkinSummary(e); if (s) bits.push(s); }
   if (e.type === 'pain' && e.note) bits.push(e.note);
-  if (e.type === 'mood') { bits.push(isCarerMood(e) ? 'Their view of ' + patientWord() + "'s mood" : 'Logged between the check-ins'); if (e.note) bits.push(e.note); }
+  if (e.type === 'mood') { bits.push(isCarerMood(e) ? (e.uid && e.uid === myUid() ? 'Your' : 'Their') + ' view of ' + patientWord() + "'s mood" : 'Logged between the check-ins'); if (e.note) bits.push(e.note); }
   if (e.type === 'track') { bits.push('Something you track'); if (e.note) bits.push(e.note); }
   if (e.type === 'symptom') { const c = causeOf(e); bits.push(c ? 'Side effect of ' + c.name + (e.sessionDay ? ' on ' + fmtDayShort(e.sessionDay) : '') : 'Symptom'); if (e.fromCheckin) bits.push('From the ' + slotWord(e.fromCheckin).toLowerCase() + ' check-in'); if (e.note) bits.push(e.note); }
   if (e.type === 'bowel') { const ts = bowelTypes(e); if (ts.length > 1) bits.push(ts.map((t) => bristolName(t)).join(', ')); const f = bowelFlagWords(e); if (f) bits.push(f); if (e.note) bits.push(e.note); }
@@ -5429,7 +5509,7 @@ function entryOptions(e) {
   );
   openSheet(ENTRY_SHEET_TITLES[e.type] || 'Entry', body);
 }
-const ENTRY_SHEET_TITLES = { call: 'Call', result: 'Result', temp: 'Temperature', vitals: 'Vitals', weight: 'Weight', med: 'Medicine', drink: 'Drink', food: 'Food', note: 'Note', sleep: 'Sleep', nap: 'Nap', pain: 'Pain', mood: 'Mood', bowel: 'Bowels', symptom: 'Symptom', question: 'Question for the team' };
+const ENTRY_SHEET_TITLES = { call: 'Call', result: 'Result', temp: 'Temperature', vitals: 'Vitals', weight: 'Weight', med: 'Medicine', medskip: 'Not given', drink: 'Drink', food: 'Food', note: 'Note', sleep: 'Sleep', nap: 'Nap', pain: 'Pain', mood: 'Mood', bowel: 'Bowels', symptom: 'Symptom', question: 'Question for the team' };
 function readingRows(e) {
   if (e.type === 'temp') return [['Temperature', fmtTemp(e.value), tempClass(e.value) === 'is-red' ? 'red' : tempClass(e.value) === 'is-amber' ? 'amber' : null, tempLevel(e.value).toLowerCase() + (tempLevel(e.value) && limOwn('temp') ? ' (your limit ' + tempNum(tempLine(e.value)) + ')' : '')]];
   if (e.type !== 'vitals') return [];
@@ -5546,9 +5626,9 @@ function stillToTake(day) {
   const out = [];
   activeScheduled(day).filter((m) => !m.hospital).forEach((m) => {
     const c = dosesOn(m, day);
-    if (c.covered >= c.need) return;
-    const times = medTimes(m);
-    const left = c.need - c.covered;
+    if (c.covered + c.skipped >= c.need) return;
+    const times = openTimes(m, day);
+    const left = c.need - c.covered - c.skipped;
     const at = c.left.length ? c.left : times.slice(Math.max(0, times.length - left));
     out.push({ m, left, at, first: at[0] || '99:99' });
   });
@@ -5571,15 +5651,18 @@ function openTileList(kind) {
   const day = state.selectedDay;
   const when = day === todayStr() ? 'today' : 'on ' + fmtDayShort(day);
   const list = state.dayEntries.filter((e) => e.type === k.type);
+  const missed = kind === 'meds' ? state.dayEntries.filter((e) => e.type === 'medskip') : [];
   let sum = '';
   if (kind === 'drink') { const ml = list.reduce((t, e) => t + (Number(e.value) || 0), 0); sum = `${plural(list.length, 'drink')}, ${fmtMl(ml)} in all, ${when}.`; }
   else if (kind === 'temp') sum = `${plural(list.length, 'reading')} ${when}.`;
-  else { const sched = activeScheduled(day).filter((m) => !m.hospital); const need = sched.reduce((t, m) => t + (m.perDay || 1), 0); const done = sched.reduce((t, m) => t + dosesOn(m, day).covered, 0); sum = `${plural(list.length, 'dose')} logged ${when}` + (need ? `, ${done} of the ${need} scheduled.` : '.'); }
+  else { const sched = activeScheduled(day).filter((m) => !m.hospital); const need = sched.reduce((t, m) => t + (m.perDay || 1), 0); const done = sched.reduce((t, m) => t + dosesOn(m, day).covered, 0); sum = `${plural(list.length, 'dose')} logged ${when}` + (need ? `, ${done} of the ${need} scheduled` : '') + (missed.length ? `, ${missed.length} not given.` : '.'); }
   if (kind === 'sleep' || kind === 'weight') sum = plural(list.length, kind === 'sleep' ? 'entry' : 'reading') + ' ' + when + '.';
   const body = h('div', { class: 'tile-list' },
-    h('p', { class: 'hint', text: list.length ? sum : k.none + ' ' + when + '.' }),
+    h('p', { class: 'hint', text: list.length || missed.length ? sum : k.none + ' ' + when + '.' }),
     kind === 'meds' ? stillToTakeBox(day, list.length > 0) : null,
     list.length ? h('ul', { class: 'timeline' }, ...list.map((e) => renderEntry(e))) : '',
+    missed.length ? h('p', { class: 'fieldlabel', text: 'Not given' }) : '',
+    missed.length ? h('ul', { class: 'timeline' }, ...missed.map((e) => renderEntry(e))) : '',
     state.readOnly || state.viewer ? '' : h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => { closeSheet({ force: true }); k.open(); } }, k.add),
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet({ force: true }) }, 'Close'));
   openSheet(k.title + ' ' + when, body);
@@ -5607,6 +5690,15 @@ function fbRead(what, fallback) { try { const v = JSON.parse(localStorage.getIte
 function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(what)); else localStorage.setItem(fbKey(what), JSON.stringify(v)); } catch (e) {  } }
 
 const WHATS_NEW = [
+  { id: '2026-12-24', items: [
+    { tag: 'new', text: 'Not given: when a dose is not taken, tap Not given beside it, or on the medicine, and pick why. Reminders stop asking about that dose, and it goes on the reports.' },
+    { tag: 'new', text: 'In hospital? Pause reminders, under More, Reminders, stops them on every phone in the circle until someone turns them back on. Today says so in the meantime.' },
+    { tag: 'new', text: 'Lost a phone? More, Reminders now lists the phones that get reminders, and you can remove your own.' },
+    { tag: 'improved', text: 'The report for the GP now has weight, energy, naps and the things you track. The cancer report shows the highest temperature, and why a session was not given. A chart line now stops where nothing was logged.' },
+    { tag: 'improved', text: 'Your own words are printed exactly as you typed them. If Tap to speak hears a medicine wrong, Daybook asks if you meant the right name, and you choose.' },
+    { tag: 'new', text: 'Food says what it is counted as before you save, with a way to say that is not right. A big pack asks how much of it was eaten.' },
+    { tag: 'improved', text: 'Many small messages are plainer, and stay on the screen for as long as you need them.' }
+  ] },
   { id: '2026-12-23', items: [
     { tag: 'new', text: 'Read it back to me has two natural voices, a woman and a man, and lights up each sentence as it is read. Your notes are never changed or sent anywhere. The first time, it asks to download the voice, about 55 MB. Choose the voice and speed under More, Reading aloud.' },
     { tag: 'new', text: 'A medicine said wrong? Open it, tap Edit, and type it the way it sounds under How to say it. The name on your list and reports stays as it is.' },
@@ -6414,8 +6506,26 @@ function speakButton(target) {
     want = false; rec = null; letGo(); clearTimeout(quietTimer); setState(false);
     document.removeEventListener('visibilitychange', onHide);
     if (speechLive === quietStop) speechLive = null;
-    if (focus && target.isConnected) target.focus();
+    if (focus && target.isConnected) { target.focus(); if (everHeard) offerFix(); }
   };
+  const offerFix = () => {
+    if (!target.isConnected || !btn.isConnected) return;
+    const old = btn.parentElement.querySelector('.medfix'); if (old) old.remove();
+    const had = new Set((startText.match(/[A-Za-z][A-Za-z-]{4,}/g) || []).map((w) => w.toLowerCase()));
+    const seen = new Set();
+    const rows = (target.value.match(/[A-Za-z][A-Za-z-]{4,}/g) || []).map((w) => {
+      const canon = medCanon(w), k = w.toLowerCase();
+      if (!canon || canon.toLowerCase() === k || had.has(k) || seen.has(k)) return null;
+      seen.add(k);
+      const row = h('div', { class: 'medfix-row' }, h('p', { text: 'Heard "' + w + '". Did you mean ' + canon + '?' }),
+        h('div', { class: 'btnrow' },
+          h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: () => { target.value = target.value.replace(new RegExp('\\b' + w + '\\b', 'g'), canon); target.dispatchEvent(new Event('input', { bubbles: true })); row.remove(); } }, 'Change to ' + canon),
+          h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Keep it, ' + w, onclick: () => row.remove() }, 'Keep it')));
+      return row;
+    }).filter(Boolean);
+    if (rows.length) btn.insertAdjacentElement('afterend', h('div', { class: 'medfix', role: 'status' }, ...rows));
+  };
+  let startText = '';
   const quietStop = () => {
     const was = rec; rec = null;
     finish(false);
@@ -6450,7 +6560,7 @@ function speakButton(target) {
       if (rec !== r) return;
       if (ev.error !== 'no-speech') { lastErr = ev.error || 'error'; if (want) setState(true); }
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { want = false; toast('Allow the microphone for this site to speak your notes'); }
-      else if (ev.error !== 'aborted' && ev.error !== 'no-speech') toast('Could not hear that. Try again, or type it.');
+      else if (ev.error !== 'aborted' && ev.error !== 'no-speech') toast(ev.error === 'network' || navigator.onLine === false ? 'Tap to speak needs a connection. Type it for now.' : 'Could not hear that. Try again, or type it.');
     };
     r.onend = () => {
       if (rec !== r) return;
@@ -6475,8 +6585,8 @@ function speakButton(target) {
     }
     stopSpeech();
     speechLive = quietStop;
-    want = true; dead = 0; everHeard = false; lastErr = '';
-    try { begin(); setState(true); clearTimeout(quietTimer); quietTimer = setTimeout(() => { if (want && !everHeard) { setState(true); toast('Not hearing anything yet. Check Settings, Siri, Dictation is on, or use the keyboard microphone.'); } }, 6000); document.addEventListener('visibilitychange', onHide); }
+    want = true; dead = 0; everHeard = false; lastErr = ''; startText = target.value;
+    try { begin(); setState(true); clearTimeout(quietTimer); quietTimer = setTimeout(() => { if (want && !everHeard) { setState(true); toast(/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'Not hearing anything yet. Check Settings, Siri, Dictation is on, or use the keyboard microphone.' : 'Not hearing anything yet. Try again closer to the phone, or use the keyboard microphone.'); } }, 6000); document.addEventListener('visibilitychange', onHide); }
     catch (e) { finish(false); toast('Speech is not available here. The keyboard microphone still works.'); }
   });
   return btn;
@@ -6699,13 +6809,40 @@ function openAdd(type, editEntry, preset) {
     const mlPresets = presets(isUS() ? ['2', '4', '6', { value: '8', label: '8 cup' }, { value: '12', label: '12 can' }, { value: '16', label: '16 pint' }, { value: '20', label: '20 bottle' }, '32']
       : ['50', '100', '150', '200', '250', { value: '300', label: '300 cup' }, { value: '568', label: '568 pint' }, { value: '900', label: '900 bottle' }], ml, mlDefault);
     const howMany = stepper(1, 1, 1, 'How many');
-    if (!editEntry) loadFoodTable();
     const nutriLine = h('p', { class: 'hint drink-nutri' });
+    const countedBox = h('div', { class: 'counted', role: 'status' });
+    countedBox.hidden = true;
+    let countedWrong = '';
+    const notCounted = () => countedWrong !== '' && countedWrong === what.value.trim().toLowerCase();
+    const syncCounted = () => {
+      const name = what.value.trim(), info = !editEntry && detailedNutritionOn() && drinkInfo(name);
+      const m = info && info.nutri && foodIndex ? entryMacros(foodIndex, { note: name }) : null;
+      const c = m && m.components.length === 1 ? m.components[0] : null;
+      const own = customFoodByName(name);
+      if (!c || !c.food || (own && !own.noFigures)) { countedBox.hidden = true; countedBox.replaceChildren(); return; }
+      countedBox.hidden = false;
+      if (notCounted()) {
+        countedBox.replaceChildren(h('p', { class: 'counted-as', text: 'Counted as a drink only' }), h('p', { class: 'hint', text: 'No calories or protein are added.' + (explainAvailable() ? ' A photo of the label adds its own figures.' : '') }),
+          h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: () => { countedWrong = ''; syncNutri(); } }, 'Use the estimate after all'));
+        return;
+      }
+      const v = readNum(ml).value, g = v > 0 ? Math.round(volToMl(v) * (howMany.value() || 1)) : 0;
+      const mac = g ? componentMacros(c.phrase, c.food, { size: 'M', override: null, qty: { unit: 'g', n: g } }, 1, 1) : null;
+      countedBox.replaceChildren(h('p', { class: 'counted-as', text: 'Counted as: ' + c.food.n }),
+        mac ? h('p', { class: 'hint', text: `About ${Math.round(mac.kcal)} kcal and ${Math.round(mac.prot)} g protein for ${fmtVol(g)}. An estimate, not the figures on your label.` }) : '',
+        h('button', { class: 'btn btn-secondary btn-small', type: 'button', onclick: () => { countedWrong = what.value.trim().toLowerCase(); syncNutri(); } }, 'That is not right'));
+    };
     const syncNutri = () => {
       const info = !editEntry && drinkInfo(what.value);
-      nutriLine.hidden = !(info && info.nutri);
+      nutriLine.hidden = !(info && info.nutri) || notCounted();
       nutriLine.textContent = info && info.nutri ? what.value.trim() + ' has food in it, so it counts in the food totals as well as the drinks. One entry on the timeline.' : '';
+      syncCounted();
     };
+    ml.addEventListener('input', syncCounted);
+    ml.addEventListener('change', syncCounted);
+    howMany.el.addEventListener('click', () => setTimeout(syncCounted, 0));
+    howMany.input.addEventListener('input', syncCounted);
+    if (!editEntry) loadFoodTable().then(() => { if (countedBox.isConnected) syncCounted(); });
     const labelBox = h('div');
     let labelFor = null;
     let labelSaved = '';
@@ -6740,7 +6877,7 @@ function openAdd(type, editEntry, preset) {
     const drinkScan = !editEntry && explainAvailable() ? foodScanControl((r) => {
       what.value = r.name;
       const ml0 = drinkPackMl(r.name, r.quantity, r.serving, true, r.hasFigures ? r.per100 : null);
-      if (ml0) ml.value = String(volNum(ml0));
+      if (ml0) ml.value = ml0 > PACK_ASK ? '' : String(volNum(ml0));
       if (!r.mine) saveCustomFood(r.name, r.hasFigures ? r.per100 : {}, { barcode: r.code, source: r.source, drink: true, ml: ml0, noFigures: !r.hasFigures });
       if (r.fresh) labelSaved = r.name.trim().toLowerCase();
       what.dispatchEvent(new Event('input')); ml.dispatchEvent(new Event('input'));
@@ -6749,7 +6886,7 @@ function openAdd(type, editEntry, preset) {
       else toast('Found ' + r.name + (r.source === 'USDA FoodData Central' ? ' (US food database)' : '') + (ml0 ? ', ' + fmtVol(ml0) : '') + (r.hasFigures ? '. Its nutrition counts in the food totals too.' : '. No nutrition figures for it yet: take a photo of the label to add them.'));
     }, { drink: true }) : null;
     body.append(
-      field('Drink', what), sugg, ...(drinkScan ? [drinkScan] : []), whatPresets, nutriLine, labelBox,
+      field('Drink', what), sugg, ...(drinkScan ? [drinkScan] : []), whatPresets, nutriLine, countedBox, labelBox,
       field('Amount of each (' + volUnit() + ')', ml), mlPresets,
       h('p', { class: 'fieldlabel', text: 'How many' }), howMany.el,
       field('Time', time)
@@ -6764,7 +6901,7 @@ function openAdd(type, editEntry, preset) {
       if (total < 1) return missing(ml, 'Type the amount as a number of ' + (isUS() ? 'fl oz, like 8' : 'ml, like 250'), CHECK);
       const name = what.value.trim() || 'Drink';
       const info = !editEntry && drinkInfo(name);
-      if (info && info.nutri && total > 0) {
+      if (info && info.nutri && total > 0 && !notCounted()) {
         const data = { type: 'food', note: name, amount: 'All of it', meal: mealSlot(time.value), drinkMl: total };
         if (foodIndex) {
           const comps = entryMacros(foodIndex, { note: name }).components;
@@ -6816,13 +6953,13 @@ function openAdd(type, editEntry, preset) {
     const refreshTotals = () => {
       if (!macroOn || !foodIndex) return;
       const m = entryMacros(foodIndex, draft());
-      const unsaid = !amount.value && !amountBlock.hidden;
+      const unsaid = (!amount.value && !amountBlock.hidden) || (!m.any && Object.values(portionsState).some((q) => q && q.qty && q.qty.ask && !q.qty.n));
       dayPanel.update(details.hidden || unsaid ? null : m.totals);
       if (!lastComponents.length && !recipeSel) { totalsEl.hidden = true; return; }
       totalsEl.hidden = false;
       if (unsaid) { totalsEl.textContent = 'Say how much was eaten to see the estimate.'; return; }
       totalsEl.textContent = m.any
-        ? 'Estimated: ' + fmtMacroLine(m.totals) + (m.excluded.length ? '. Not counted: ' + m.excluded.join(', ') : '')
+        ? 'Estimated: ' + fmtMacroLine(m.totals) + (m.excluded.length ? '. No figures for: ' + m.excluded.join(', ') : '')
         : 'No estimate for this yet. Enter it from the packet if you want one.';
     };
     const overridePanel = (c, portion, rebuild) => {
@@ -6875,9 +7012,10 @@ function openAdd(type, editEntry, preset) {
       const product = c.food && String(c.food.c || '').startsWith('custom:') ? c.food.n : null;
       const sub = product ? (portion.qty && portion.qty.pack ? `From My foods, ${portion.qty.each} g a ${portion.qty.name}` : 'From My foods, weighed')
         : portion.qty ? (portion.qty.unit === 'piece' ? `about ${portion.qty.each} g each, estimate` : 'weighed') : custom ? 'From My foods' : c.food ? 'Typical portion, estimate' : 'Not in the food table';
-      const typedWord = c.food && !String(c.food.n || '').toLowerCase().startsWith(String(c.phrase || '').toLowerCase()) ? ` · for "${c.phrase}"` : '';
-      const row = h('div', { class: 'macro-row' + (portion.removed ? ' is-removed' : '') }, h('p', { class: 'macro-row-label' }, label, h('small', { text: portion.removed ? 'Taken out of this meal' : sub + typedWord })));
-      const outBtn = h('button', { class: 'btn btn-link btn-small macro-out', type: 'button', onclick: () => { portion.removed = !portion.removed; rebuild(); } }, portion.removed ? 'Put it back' : 'Take it out');
+      const swapped = Boolean(c.food) && !product && !String(c.food.n || '').toLowerCase().startsWith(String(c.phrase || '').toLowerCase());
+      const typedWord = swapped ? ` · for "${c.phrase}"` : '';
+      const row = h('div', { class: 'macro-row' + (portion.removed ? ' is-removed' : '') }, h('p', { class: 'macro-row-label' }, (swapped ? 'Counted as: ' : '') + label, h('small', { text: portion.removed ? 'Taken out of this meal' : sub + typedWord })));
+      const outBtn = h('button', { class: 'btn btn-link btn-small macro-out', type: 'button', onclick: () => { portion.removed = !portion.removed; rebuild(); } }, portion.removed ? 'Put it back' : swapped ? 'Not right? Take it out' : 'Take it out');
       if (portion.removed) { row.append(outBtn); return row; }
       if (portion.override) { row.append(overridePanel(c, portion, rebuild), outBtn); return row; }
       if (portion.qty && portion.qty.unit === 'piece') {
@@ -6890,13 +7028,14 @@ function openAdd(type, editEntry, preset) {
       } else if (portion.qty && portion.qty.unit === 'g') {
         const q = portion.qty;
         let remember = null;
-        const st = stepper(q.n, 0, 10, 'How much in grams', (v) => { q.n = v; if (remember) remember.textContent = rememberText(); refreshTotals(); }, 'g');
+        const st = stepper(q.n == null ? '' : q.n, 0, 10, 'How much in grams', (v) => { q.n = v; if (remember) remember.textContent = rememberText(); refreshTotals(); }, 'g');
         const chips = product ? [['50', '50 g'], ['100', '100 g'], ['150', '150 g'], ['200', '200 g']] : [['20', 'small handful 20 g'], ['30', 'handful 30 g'], ['50', '50 g'], ['100', '100 g']];
+        if (q.ask) { st.input.dataset.askGrams = '1'; row.append(h('p', { class: 'hint', text: `The pack is ${fmtQtyNumber(q.ask)} g, so say how much of it was eaten.` })); }
         row.append(h('p', { class: 'fieldlabel', text: 'How much' }), st.el,
           h('div', { class: 'presets' }, ...chips.map(([v, l]) => h('button', { class: 'preset', type: 'button', text: l, onclick: () => st.set(parseFloat(v)) }))));
         const word = product ? packWord(product)[0] : '';
         const rememberText = () => `Save ${fmtQtyNumber(q.n)} g as one ${word} for next time`;
-        if (product && editEntry == null) {
+        if (product && editEntry == null && !q.ask) {
           remember = h('button', { class: 'btn btn-link btn-small', type: 'button', onclick: async () => {
             if (!(q.n >= 5)) return;
             await rememberPackSize(product, q.n);
@@ -6915,9 +7054,9 @@ function openAdd(type, editEntry, preset) {
           h('p', { class: 'hint', text: group.label + (scale < 1 ? `, scaled for "${amount.value.toLowerCase()}"` : '') })
         );
       } else if (macroOn) {
-        row.append(h('p', { class: 'hint hint-warn', text: `Not counted in the estimate: "${label}" is not in the food table. Scan its barcode, or enter it from the packet.` }));
+        row.append(h('p', { class: 'hint hint-warn', text: `Daybook has no figures for "${label}". Scan its barcode, or type them from the packet.` }));
       }
-      if (macroOn && c.food && c.food.noFigures && !portion.override) row.append(h('p', { class: 'hint hint-warn', text: 'Not counted in the estimate: the food database has no figures for this. Enter them from the packet below to count it.' }));
+      if (macroOn && c.food && c.food.noFigures && !portion.override) row.append(h('p', { class: 'hint hint-warn', text: 'There are no figures for this one. Type them from the packet below.' }));
       if (macroOn && explainAvailable() && ((c.food && c.food.noFigures) || !known || product)) row.append(labelPhotoControl({ name: () => product || c.phrase, drink: Boolean(drinkHint), onSaved: () => {
         const cf = customFoodByName(product || c.phrase);
         if (drinkHint && cf && cf.ml) { drinkHint.ml = cf.ml; if (!drinkTyped) drinkMlIn.value = String(volNum(cf.ml)); }
@@ -6995,7 +7134,7 @@ function openAdd(type, editEntry, preset) {
       drinkPowder = Boolean(info && info.powder);
       powderHint.hidden = !drinkPowder;
       if (drinkPowder) amountBlock.hidden = false;
-      if (info && !drinkTyped) drinkMlIn.value = String(info.ml ? volNum(info.ml) : '');
+      if (info && !drinkTyped) drinkMlIn.value = String(info.ml && !(info.big || info.ml > PACK_ASK) ? volNum(info.ml) : '');
       rebuildRows();
       syncFood();
       if (saveBtn) saveBtn.scrollIntoView({ block: 'nearest' });
@@ -7081,9 +7220,9 @@ function openAdd(type, editEntry, preset) {
         }
         if (explainAvailable() && tq.length >= 3) {
           const hits = packaged.get(tq);
-          if (hits === undefined || hits === null) { if (hits === undefined) askPackaged(tq); rows.push(h('p', { class: 'hint pack-wait', text: 'Looking in packaged foods…' })); }
+          if (hits === undefined || hits === null) { if (hits === undefined) askPackaged(tq); rows.push(h('p', { class: 'hint pack-wait', text: 'Looking for the words you typed on Open Food Facts…' })); }
           else if (hits.length) {
-            rows.push(heading('Packaged foods'));
+            rows.push(heading('Packaged foods'), h('p', { class: 'hint', text: 'Searched on Open Food Facts, with only the words you typed.' }));
             hits.forEach((p) => rows.push(pickRow(p.name, [p.quantity, p.hasFigures && p.per100.kcal != null ? Math.round(p.per100.kcal) + ' kcal per 100 g' : ''].filter(Boolean).join(' · ') || 'Open Food Facts', () => takePackaged(p))));
           }
         }
@@ -7125,9 +7264,10 @@ function openAdd(type, editEntry, preset) {
     const SERVES = [0.5, 1, 1.5, 2];
     const servesChips = SERVES.map((v) => h('button', { class: 'preset', type: 'button', text: fmtServes(v), 'aria-label': servesText(v), onclick: () => servesSt.set(v) }));
     const markServes = () => servesChips.forEach((b, i) => { const on = SERVES[i] === servesN; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
-    const servesSt = stepper(servesN, 0.5, 0.5, 'How many portions', (v) => { servesN = v; markServes(); refreshTotals(); });
+    const servesBig = h('p', { class: 'hint hint-warn', hidden: true });
+    const servesSt = stepper(servesN, 0.5, 0.5, 'How many portions', (v) => { servesN = v; servesBig.hidden = !(v > 6); servesBig.textContent = v > 6 ? 'Is that right? ' + plural(v, 'portion') + '.' : ''; markServes(); refreshTotals(); });
     markServes();
-    const servesBlock = h('div', { class: 'recipe-serves' }, h('p', { class: 'fieldlabel', text: 'How many portions?' }), servesSt.el,
+    const servesBlock = h('div', { class: 'recipe-serves' }, h('p', { class: 'fieldlabel', text: 'How many portions?' }), servesSt.el, servesBig,
       h('div', { class: 'presets', role: 'group', 'aria-label': 'Portions' }, ...servesChips));
     const partsField = field('What is in it (optional)', parts);
     const recTick = h('input', { type: 'checkbox', id: 'food-save-recipe' });
@@ -7209,6 +7349,8 @@ function openAdd(type, editEntry, preset) {
       const detail = parts.value.trim();
       const kept = lastComponents.map((c) => [c.key, portionsState[c.key]]).filter(([, p]) => p && (macroOn || (p.qty && p.qty.n > 0)));
       const portions = kept.length ? Object.fromEntries(kept.map(([k, p]) => [k, { size: p.size || 'M', override: p.override || null, qty: p.qty || null, ...(p.removed ? { removed: true } : {}) }])) : null;
+      const unasked = [...rowsWrap.querySelectorAll('input[data-ask-grams]')].find((i) => !(readNum(i).value > 0));
+      if (unasked) return missing(unasked, 'How much of the pack was eaten, in grams?');
       if (amountBlock.hidden) amount.value = 'All of it';
       if (!amount.value) return missing(amountBlock, 'Say how much was eaten');
       const existing = findMeal(name) || (pickedRawName ? findMeal(pickedRawName) : null);
@@ -7564,6 +7706,7 @@ function openAdd(type, editEntry, preset) {
     drawTeams();
     body.append(
       field('Question', text), speakButton(text) || '',
+      h('p', { class: 'hint', text: 'Daybook does not send this to anyone. It is kept for your next appointment and goes on your report.' }),
       h('div', { class: 'field' }, h('span', { text: 'Who is it for?' }), teamRow), teamHint,
       field('Time', time)
     );
@@ -7938,17 +8081,17 @@ function nightBlock(init, opts = {}) {
     box.append(line, h('div', { class: 'chips' }, shortBtn), shortHint, times);
     box._syncShort = syncShort;
   } else box.append(times);
-  rested = nightChips('Do you feel rested', NIGHT_RESTED, n0.rested, false);
-  broken = nightChips('Was your sleep broken', NIGHT_BROKEN, n0.broken, false, showSubs);
+  rested = nightChips(isCarerUser() ? 'Do they feel rested' : 'Do you feel rested', NIGHT_RESTED, n0.rested, false);
+  broken = nightChips(isCarerUser() ? 'Was their sleep broken' : 'Was your sleep broken', NIGHT_BROKEN, n0.broken, false, showSubs);
   why = nightChips('What broke it', NIGHT_WHY, n0.brokenWhy, true, showSubs);
-  awake = nightChips('Roughly how long were you awake', NIGHT_AWAKE.map((a) => [a[0], a[1]]), n0.awakeFor, false, showTotal);
+  awake = nightChips(isCarerUser() ? 'Roughly how long were they awake' : 'Roughly how long were you awake', NIGHT_AWAKE.map((a) => [a[0], a[1]]), n0.awakeFor, false, showTotal);
   toilet = nightChips('How many times for the toilet', [[1, 'Once'], [2, 'Twice or more']], n0.toilet != null ? Number(n0.toilet) : null, false);
   whyWrap.append(h('p', { class: 'fieldlabel', text: 'What broke it? Tick any that apply.' }), why.el, otherWrap);
   toiletWrap.append(h('p', { class: 'fieldlabel', text: 'How many times for the toilet?' }), toilet.el);
-  awakeWrap.append(h('p', { class: 'fieldlabel', text: 'Roughly how long were you awake?' }), awake.el);
+  awakeWrap.append(h('p', { class: 'fieldlabel', text: isCarerUser() ? 'Roughly how long were they awake?' : 'Roughly how long were you awake?' }), awake.el);
   box.append(
-    h('p', { class: 'fieldlabel', text: 'Do you feel rested?' }), rested.el,
-    h('p', { class: 'fieldlabel', text: 'Was your sleep broken?' }), broken.el,
+    h('p', { class: 'fieldlabel', text: isCarerUser() ? 'Do they feel rested?' : 'Do you feel rested?' }), rested.el,
+    h('p', { class: 'fieldlabel', text: isCarerUser() ? 'Was their sleep broken?' : 'Was your sleep broken?' }), broken.el,
     whyWrap, toiletWrap, awakeWrap);
   if (box._syncShort) box._syncShort(); else showSubs();
   const value = () => {
@@ -8133,7 +8276,7 @@ function foodDayPanel(day, excludeId, onAdd) {
     const adds = draft && estimates() ? draft : null;
     const all = totals ? (adds ? addMacros({ ...totals }, adds) : totals) : null;
     const target = proteinTarget();
-    const advLine = adv ? h('p', { class: 'daybar-adv', text: (all ? (adds ? 'With this' : day === todayStr() ? 'Eaten today' : 'Eaten') + ': ' + fmtStatValue('kcal', all.kcal) + ' kcal · ' : '') + advisedWords(adv) }) : null;
+    const advLine = adv ? h('p', { class: 'daybar-adv', text: (all ? (adds ? 'With this' : day === todayStr() ? 'Eaten today' : 'Eaten') + ': about ' + fmtStatValue('kcal', all.kcal) + ' kcal · ' : '') + advisedWords(adv) }) : null;
     if (!shown.length) { bar.replaceChildren(h('p', { class: 'daybar-head', text: when }), ...(advLine ? [advLine] : [])); return; }
     bar.replaceChildren(
       h('p', { class: 'daybar-head', text: (adds ? when + ' with this' : when + ' so far') + (source ? ' · ' + source : '') }),
@@ -8359,7 +8502,7 @@ function openRecipeEdit(r) {
     estBox.replaceChildren(
       h('p', null, h('b', { text: 'Whole pot: ' }), all.any ? macroShort(all.totals) : 'no estimate yet'),
       h('p', null, h('b', { text: 'One portion: ' }), !(n >= 1) ? 'say how many portions it makes' : all.any ? macroShort(Object.fromEntries(MACRO_KEYS.map((k) => [k, all.totals[k] / n]))) : 'no estimate yet'),
-      ...(all.excluded.length ? [h('p', { class: 'hint', text: 'Not counted: ' + all.excluded.join('; ') })] : []));
+      ...(all.excluded.length ? [h('p', { class: 'hint', text: 'No figures for: ' + all.excluded.join('; ') })] : []));
   };
   const makes = stepper(r ? (Number(r.makes) || 1) : '', 1, 1, 'Makes how many portions', est);
   const rows = h('div', { class: 'recipe-ings' });
@@ -8556,7 +8699,7 @@ function renderMoreRows() {
   $('more-limits').hidden = Boolean(state.viewer);
   $('more-packs-sub').textContent = names.length ? names.join(', ') + (setupDone() ? '' : '. Set-up not finished yet') : 'Not set yet';
   const demo = state.demo || state.demoLive;
-  $('more-reminders-sub').textContent = demo ? 'Not available in the demo' : state.pushEnabled ? 'On this phone' + ($('settings-private').checked ? ', medicine names kept off the lock screen' : '') : 'Off on this phone';
+  $('more-reminders-sub').textContent = remindersPaused() ? 'Paused, in hospital' : demo ? 'Not available in the demo' : state.pushEnabled ? 'On this phone' + ($('settings-private').checked ? ', medicine names kept off the lock screen' : '') : 'Off on this phone';
   $('more-reminders').hidden = Boolean(state.readOnly || state.viewer);
   $('more-about-sub').textContent = versionText();
   { const v = voiceChoice(); $('more-voice').hidden = !ownVoices(); $('more-voice-sub').textContent = VOICE_WHO[v.who] + ', ' + VOICE_SPEED[v.speed].toLowerCase(); }
@@ -8573,7 +8716,7 @@ function renderMoreRows() {
   $('more-health').hidden = !healthShown;
   const last = Number(lsGet(HEALTH_LAST_KEY)) || 0;
   const when = last ? new Date(last).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '';
-  const healthSub = !ios ? 'Connect it in the Daybook app on your phone' : !healthOn() ? 'Not connected' : when ? 'Connected, brought in at ' + when : 'Connected';
+  const healthSub = !ios ? 'Connect it in the Daybook app on your phone' : !healthOn() ? 'Not connected' : when ? 'Connected, last brought in ' + (dayStr(new Date(last)) === todayStr() ? 'today' : fmtDayShort(dayStr(new Date(last)))) + ', ' + when : 'Connected';
   $('more-health-sub').textContent = healthSub;
   $('ex-health-section').hidden = !(healthShown || !$('ex-workouts').hidden);
   $('ex-health').hidden = !healthShown;
@@ -8995,7 +9138,7 @@ function openEditMeal(m) {
       toast(isNew ? 'Meal saved' : 'Meal updated');
     } }, isNew ? 'Save meal' : 'Save changes'),
     isNew ? null : h('button', { class: 'btn btn-danger btn-block', type: 'button', onclick: async () => {
-      closeSheet();
+      if (!await confirmSheet('Remove ' + m.name + '?', 'It comes out of your saved meals. Food already logged stays.', 'Remove', true)) return;
       await deleteMeal(m.id);
       toast('Meal removed');
     } }, 'Remove this meal'),
@@ -9911,6 +10054,7 @@ function packWord(name) {
 }
 function packQty(name) {
   const custom = customFoodByName(name);
+  if (custom && custom.packG > PACK_ASK && custom.packUnit !== 'serving') return { unit: 'g', n: null, name: '', ask: custom.packG };
   if (custom && custom.packG > 0) { const [one, many] = custom.packUnit === 'serving' ? ['serving', 'servings'] : packWord(name); return { unit: 'piece', n: 1, each: custom.packG, name: one, many, pack: true }; }
   return { unit: 'g', n: 100, name: '' };
 }
@@ -10064,6 +10208,7 @@ function componentMacros(phrase, food, portion, scale, plate) {
     return { ...zeroMacros(), ...per100 };
   }
   if (food && food.noFigures) return null;
+  if (portion && portion.qty && portion.qty.ask && !(portion.qty.n > 0)) return null;
   const custom = customFoodByName(phrase);
   if (custom && !custom.noFigures) return scaleMacro(custom, grams);
   if (food) return scaleMacro(food, grams);
@@ -11009,11 +11154,23 @@ async function buildSummary(spec, from, to, patient) {
     p('Changes in this period:', ch.length ? ch.join(' ') : 'None logged.', !ch.length);
     const { meds, hospital } = twoPageMeds(entries, from, to);
     p('Taken when needed:', meds);
+    const missed = entries.filter((e) => e.type === 'medskip');
+    if (missed.length) p('Not given:', skipLines(missed).join('. ') + '.');
     if (hospital) p(hospital.label, hospital.text);
   }
   if (has('symptoms')) {
     sec('Symptoms and readings', 'averages over the period');
     tileRows(tiles.filter((t) => !['Pain', 'Mood', 'Protein'].includes(t.k)));
+    const hot = entries.filter((e) => e.type === 'temp' && Number(e.value) > 0).reduce((a, e) => (!a || Number(e.value) > Number(a.value) ? e : a), null);
+    if (hot) p('Highest temperature:', fmtTemp(hot.value) + ', on ' + rDay(hot.day) + ' at ' + fmtTime(entryDate(hot)) + '.');
+    const wts = entries.filter((e) => e.type === 'weight' && Number(e.value) > 0).sort((a, b) => entryDate(a) - entryDate(b));
+    if (wts.length) { const a = wts[0], b = wts[wts.length - 1]; p('Weight:', wts.length === 1 || a.day === b.day ? `${fmtKg(b.value)} on ${rDay(b.day)}.` : `${fmtKg(a.value)} on ${rDay(a.day)}, ${fmtKg(b.value)} on ${rDay(b.day)}.`); }
+    const ens = entries.filter((e) => isPatientCheckin(e) && e.energy != null && e.energy !== '' && Number.isFinite(Number(e.energy)));
+    if (ens.length) { const vals = ens.map((e) => Number(e.energy)); p('Energy:', `about ${Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10} out of 10 on average, lowest ${Math.min(...vals)}, on ${plural(new Set(ens.map((e) => e.day)).size, 'day')}.`); }
+    const nps = entries.filter((e) => e.type === 'nap' && Number(e.value) > 0);
+    if (nps.length) { const nd = new Set(nps.map((e) => e.day)).size; p('Naps:', `${plural(nps.length, 'nap')} on ${plural(nd, 'day')}, about ${fmtHm(Math.round(nps.reduce((a, e) => a + Number(e.value), 0) / nps.length))} each.`); }
+    const own = ownTally(entries, from, to);
+    if (own.length) p('Tracked by choice:', own.map((t) => t.text).join(' '));
     const sx = new Map();
     entries.filter((e) => e.type === 'symptom' && e.what).forEach((e) => {
       const k = capFirst(String(e.what).trim());
@@ -11044,7 +11201,7 @@ async function buildSummary(spec, from, to, patient) {
   if (has('calendar')) {
     sec('Treatment and appointments', 'from the calendar');
     const cal = chemoDays().filter((d) => d >= from && d <= to).sort();
-    p('', cal.length ? cal.map((d) => `${rDay(d)}: ${capFirst(sessionLabel(state.days[d]))}${state.days[d].notGiven ? ' (not given)' : ''}`).join('. ') + '.' : 'Nothing on the calendar in this period.', !cal.length);
+    p('', cal.length ? cal.map((d) => `${rDay(d)}: ${capFirst(sessionLabel(state.days[d]))}${state.days[d].notGiven ? ' (not given' + (state.days[d].notGivenWhy ? ': ' + state.days[d].notGivenWhy : '') + ')' : ''}`).join('. ') + '.' : 'Nothing on the calendar in this period.', !cal.length);
     const next = chemoDays().filter((d) => d > to && !state.days[d].notGiven).sort()[0];
     if (next) p('Next on the calendar:', `${rDay(next)}, ${sessionLabel(state.days[next])}.`);
   }
@@ -11376,7 +11533,7 @@ function twoPageTiles(entries, from, to, f) {
     const byTime = bps.slice().sort((a, b) => entryDate(a) - entryDate(b));
     const vHigh = byTime.filter((e) => e.systolic >= LB.redSys || e.diastolic >= LB.redDia), vLow = byTime.filter((e) => e.systolic <= LB.low);
     const named = (list) => list.slice(0, 3).map(bpText).join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
-    const extra = [vHigh.length ? 'Very high: ' + named(vHigh) + '.' : '', vLow.length ? 'Very low: ' + named(vLow) + '.' : ''].filter(Boolean).join(' ');
+    const extra = [vHigh.length ? 'At or above ' + LB.redSys + '/' + LB.redDia + ': ' + named(vHigh) + '.' : '', vLow.length ? 'Top number ' + LB.low + ' or under: ' + named(vLow) + '.' : ''].filter(Boolean).join(' ');
     tiles.push({ k: 'Blood pressure', v: sy + '/' + di, unit: 'average', note: (bps.some((x) => x.n > 1) ? 'Average of ' + plural(bps.length, 'sitting') + ' (readings a few minutes apart count as one).' : nRead(bps.length)) + (extra ? ' ' + extra : ''), tone: toneOf(sy >= LB.redSys || di >= LB.redDia, sy >= LB.amberSys || di >= LB.amberDia || sy <= LB.low) });
   }
   const oxs = entries.filter((e) => e.type === 'vitals' && Number(e.oxygen) > 0).map((e) => Number(e.oxygen));
@@ -11392,7 +11549,7 @@ function twoPageTiles(entries, from, to, f) {
   }
   const target = proteinTarget();
   const protDays = foodDaysFor(entries, from, to, foodIndex).days.filter((d) => !d.partial && d.p != null).map((d) => ({ prot: d.p, logged: d.source !== 'estimate' }));
-  if (!protDays.length) tiles.push({ k: 'Protein', v: 'None', note: detailedNutritionOn() ? 'No food totals in this period.' : 'Not tracked. Food estimates are off in Settings.', tone: '' });
+  if (!protDays.length) tiles.push({ k: 'Protein', v: 'None', note: detailedNutritionOn() ? 'No food totals in this period.' : 'Not tracked. Food estimates are switched off.', tone: '' });
   else {
     const mean = Math.round(avg(protDays.map((p) => p.prot)));
     const est = protDays.every((p) => p.logged) ? '' : ', estimated';
@@ -11417,6 +11574,9 @@ function twoPageMeds(entries, from, to) {
   });
   const prn = [...byName.values()].sort((a, b) => b.days.size - a.days.size || a.name.localeCompare(b.name))
     .map((m) => m.name + (m.days.size >= nDays ? ' daily' : ' on ' + plural(m.days.size, 'day')) + (m.max && Math.max(...Object.values(m.perDay)) >= m.max ? ' (daily maximum reached)' : ''));
+  const gone = new Map();
+  entries.filter((e) => e.type === 'medskip').forEach((e) => { const k = medListName(e.medName || 'Medicine'); if (!gone.has(k)) gone.set(k, { n: 0, why: new Set() }); const g = gone.get(k); g.n++; g.why.add(e.why === 'Other' ? skipWhy(e) : String(e.why || '').toLowerCase()); });
+  const missed = [...gone].map(([k, g]) => `${capFirst(k)} ${g.n === 1 ? 'once' : g.n + ' times'} (${[...g.why].join(', ')})`).join(', ');
   const meds = prn.length ? capFirst(prn.join(', ')) + '.' : 'None taken in this period.';
   const hosp = entries.filter((e) => e.type === 'med' && e.hospital);
   let hospital = null;
@@ -11427,7 +11587,7 @@ function twoPageMeds(entries, from, to) {
     const dayText = days.length === 1 ? rDay(days[0]) : days.every((d) => d.slice(0, 7) === days[0].slice(0, 7)) ? rDaysOfMonth(days) : joinAnd(days.map(rDay));
     hospital = { label: `Given in hospital (${dayText}).`, text: capFirst(names.join(', ')) + '.' };
   }
-  return { meds, hospital };
+  return { meds, hospital, missed };
 }
 
 function twoPageSideFx(entries, shown) {
@@ -11496,13 +11656,13 @@ function loggedWords(why, from, to) {
   return all.length ? capFirst(joinAnd(all.slice(0, 4))) : '';
 }
 function noteParts(n) {
-  const words = fixMedWords(String((n.src && n.src.words) || n.text || '').trim());
+  const words = String((n.src && n.src.words) || n.text || '').trim();
   const full = String(n.text || '').trim();
   let label = full.endsWith(words.trim()) || (n.src && full.endsWith(String(n.src.words || '').trim())) ? full.slice(0, full.length - String((n.src && n.src.words) || words).trim().length).replace(/[:\s]+$/, '') : '';
   if (/^What the carer noticed$/i.test(label)) label = '';
   const from = [n.context, label ? label.charAt(0).toLowerCase() + label.slice(1) : ''].filter(Boolean).join(', ')
     .replace(/^with /, 'a note with ');
-  return { words: capFirst(words), from, who: n.who && n.who !== 'unknown' ? n.who : '' };
+  return { words, from, who: n.who && n.who !== 'unknown' ? n.who : '' };
 }
 const BP_SITTING_MIN = 10;
 function bpSittings(list) {
@@ -11760,14 +11920,14 @@ function buildTwoPage(n) {
   const { days, labels } = reportDays(from, to);
   const { charts, facts } = twoPageCharts(entries, days);
   const tiles = twoPageTiles(entries, from, to, facts);
-  const { meds, hospital } = twoPageMeds(entries, from, to);
+  const { meds, hospital, missed } = twoPageMeds(entries, from, to);
   const fxLog = afterTreatmentLog(entries, from, to);
   const fine = (report.glance.fine || []).filter((t) => !/^(temperature|heart rate|blood pressure|oxygen|pain|sleep|eating|mood)$/i.test(t));
   const steady = fine.length ? capFirst(joinAnd(fine)) + ' had nothing past the app\'s fixed lines.' : null;
-  const qs = report.questions.map((q) => ({ team: q.teamLabel, text: capFirst(fixMedWords((ai && ai.questions[q.id]) || q.text).trim()), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
+  const qs = report.questions.map((q) => ({ team: q.teamLabel, text: (ai && ai.questions[q.id] ? capFirst(fixMedWords(ai.questions[q.id])) : String(q.text || '')).trim(), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   const latestRaw = latestSymptom(entries, report, to);
   const latest = latestRaw && latestRaw.day >= from && latestRaw.day <= to ? { when1: whenWords(latestRaw.day, today), when2: rDay(latestRaw.day) + (latestRaw.time ? ', ' + showClock(latestRaw.time) : ''),
-    title: fixMedWords(latestRaw.title), who: latestRaw.who, text: fixMedWords(latestRaw.text), readings: latestRaw.readings, level: latestRaw.level } : null;
+    title: latestRaw.title, who: latestRaw.who, text: latestRaw.text, readings: latestRaw.readings, level: latestRaw.level } : null;
   const allWeeks = reportWeeks(from, to);
   const shown = allWeeks.slice(-2);
   const weeks = shown.map((w) => {
@@ -11794,7 +11954,7 @@ function buildTwoPage(n) {
     title: 'Notes for the team',
     subtitle: `A patient summary for healthcare professionals.${conditionWords() ? ' ' + conditionWords().replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.') : ''} ${word} to ${rDayLong(t)}.`,
     patient, period, prepared: rDayYear(today),
-    latest, tiles, meds, hospital, steady, sideFx: twoPageSideFx(entries, new Set(fxLog ? fxLog.used : [])), results: twoPageResults(entries), own: (() => { const t = ownTally(entries, from, to); return t.length ? t.map((x) => x.short).join('. ') + '.' : null; })(),
+    latest, tiles, meds, missed, hospital, steady, sideFx: twoPageSideFx(entries, new Set(fxLog ? fxLog.used : [])), results: twoPageResults(entries), own: (() => { const t = ownTally(entries, from, to); return t.length ? t.map((x) => x.short).join('. ') + '.' : null; })(),
     flares: (() => { const l = flareSteroidLines(from, to); return l.length ? l.map((x) => x.short).join('. ') + '.' : null; })(),
     questions: qs, more: 0, older: report.older.length, olderFrom: rDay(from), extraQ: [], weeksPage3: false, lines: 3,
     charts, days: labels, weeks, carer: moodWordsToTeam() ? carerWeekLog(entries, from, to) : null, carerTail: false, carerPage1: false,
@@ -11947,10 +12107,10 @@ function buildFoodReport(n) {
 
   const span = usable.length ? `Based on complete days from ${rDay(usable[0].day)} to ${rDay(usable[usable.length - 1].day)}${leftOut.length ? ', leaving out ' + joinAnd(leftOut.map((d) => rDay(d.day))) + ' (see Points to discuss)' : ''}.${partial ? ' ' + rDay(partial.day) + ' is still in progress.' : ''}` : '';
   const banner = !D.length ? { when1: 'Food', when2: 'nothing logged', title: 'Nothing logged in this period.', text: 'Food and drinks logged on Today appear here.' }
-    : !usable.length ? { when1: 'Protein', when2: 'not tracked', title: 'No protein figures in this period.', text: 'Switch on the calorie and macro estimates under More > Settings, or add day totals from a food app.' }
+    : !usable.length ? { when1: 'Protein', when2: 'not tracked', title: 'No protein figures in this period.', text: 'Switch on the calorie and macro estimates under More, Food targets, or add day totals from a food app.' }
     : capped ? { when1: 'Protein', when2: `limit ${target} g`, title: `Within the limit on ${met.length} of ${usable.length} days. Average ${Math.round(avgP)} g a day.`, text: span }
     : target ? { when1: 'Protein', when2: `target ${target} g`, title: `Met on ${met.length} of ${usable.length} days. Average ${Math.round(avgP)} g a day.`, text: span }
-    : { when1: 'Protein', when2: 'no target set', title: `Average ${Math.round(avgP)} g a day over ${plural(usable.length, 'day')}.`, text: span + ' A target from the dietitian can be set under More > Settings > Food.' };
+    : { when1: 'Protein', when2: 'no target set', title: `Average ${Math.round(avgP)} g a day over ${plural(usable.length, 'day')}.`, text: span + ' A target from the dietitian can be set under More, Food targets.' };
 
   const tiles = [];
   const rp = avgP == null ? null : Math.round(avgP);
@@ -12065,8 +12225,8 @@ function buildFoodReport(n) {
     docTitle: `Food diary, ${patient}, ${period}`,
     patient, period, logged: first ? `${period} (${plural(D.length, 'day')})` : 'nothing in this period', prepared: rDayYear(today),
     banner, tiles, days: D, target, capped, fluidLimit: flL, pMax, pTicks, callout, lMax, lTicks, grid, points, charts, weeks,
-    questions: (n.questions || []).map((q) => ({ text: capFirst(fixMedWords(q.text || '').trim()), by: `Asked by ${q.who}, ${rDay(q.day)}` })), more: 0, extraQ: [], extraPts: [], weeksPage3: false,
-    caveat: (detailedNutritionOn() ? 'Calorie and macro figures are estimates from typical portion sizes, scaled by how much was eaten, or entered from the packet.' : 'Calorie and macro estimates are off in Settings.') + (D.some((d) => d.source === 'Apple Health' || d.source === 'food app') ? ' Days with food-app totals use those instead.' : '') + ' Not medical advice.'
+    questions: (n.questions || []).map((q) => ({ text: String(q.text || '').trim(), by: `Asked by ${q.who}, ${rDay(q.day)}` })), more: 0, extraQ: [], extraPts: [], weeksPage3: false,
+    caveat: (detailedNutritionOn() ? 'Calorie and macro figures are estimates from typical portion sizes, scaled by how much was eaten, or entered from the packet.' : 'Calorie and macro estimates are switched off.') + (D.some((d) => d.source === 'Apple Health' || d.source === 'food app') ? ' Days with food-app totals use those instead.' : '') + ' Not medical advice.'
   };
 }
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -12911,7 +13071,7 @@ function buildNotesReport(entries, questionsAll, from, to, rangeLabel) {
       if (e.rough) {
         const w = 'Rough ' + (baseSlot(e.slot) === 'evening' ? 'evening' : 'morning');
         const others = (CHECKIN_QUESTIONS[e.slot] || []).some((q) => (q.kind === 'text' ? Boolean(e[q.key]) : e[q.key] != null));
-        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.roughNote ? w + ': ' + e.roughNote : w + (others ? '' : ', nothing else logged'), context: ciCtx,
+        notes.push({ time: hhmm(entryDate(e)), who: e.addedBy || 'unknown', text: e.roughNote ? w + ': ' + e.roughNote : w + ' ticked' + (others ? '' : ', nothing written'), context: ciCtx,
           src: e.roughNote ? { id: e.id, field: 'roughNote', words: e.roughNote, label: w, day: e.day, time: hhmm(entryDate(e)), who: e.addedBy, uid: e.uid, checkin: true } : null });
       }
       keys.forEach(([k, label]) => {
@@ -13069,7 +13229,7 @@ const CHECKIN_QUESTIONS = {
     { key: 'sidefx', kind: 'sidefx', q: 'Any side effects since treatment?' },
     { key: 'settled', kind: 'text', q: 'Anything that has settled since yesterday?', ph: 'e.g. the ache has eased' },
     { key: 'own', kind: 'own', q: 'Your own things today', when: () => ownTracks().length > 0 },
-    { key: 'wb', kind: 'taps', q: 'Over today, how much did you...', hint: 'Three taps, ten seconds. The words are optional, two screens on.' },
+    { key: 'wb', kind: 'taps', q: 'Over today, how much did you...', hint: 'Three quick taps. Two screens on, you can write a few words if you want to.' },
     { key: 'mood', kind: 'slider', q: 'How is your mood?', low: '1 rough', high: '10 great', legacyNote: 'moodNote' },
     { key: 'journal', kind: 'text', q: 'How was today, really?', ph: 'e.g. rough morning with the pain, but the afternoon in the garden pulled me round', hint: 'Whatever comes to mind: what happened, how it felt, what you did. Saying it aloud is fine, and so is Skip.' },
     { key: 'goodThing', kind: 'text', q: 'One good thing about today', ph: 'e.g. sat in the garden for an hour' }
@@ -13404,6 +13564,11 @@ function changedMark(id) {
   return e && e.addedBy && state.name && e.addedBy !== state.name ? { changedBy: state.name } : {};
 }
 function whoBy(e) { return 'by ' + (e.addedBy || 'unknown') + (e.changedBy && e.changedBy !== e.addedBy ? ', changed by ' + e.changedBy : ''); }
+function bedTimeOnly(e) {
+  if (!e || !e.bedAt || !e.wokeAt || Number(e.awake) > 0 || e.stages) return false;
+  const [a, b] = [e.bedAt, e.wokeAt].map((t) => { const [x, y] = String(t).split(':').map(Number); return x * 60 + y; });
+  return (b - a + 1440) % 1440 === Number(e.value);
+}
 function isCarerMood(e) { return Boolean(e) && e.type === 'mood' && e.view === 'carer'; }
 function isPatientMood(e) { return Boolean(e) && e.type === 'mood' && e.view !== 'carer'; }
 function isPatientCheckin(e) { return e.type === 'checkin' && e.slot !== 'carer' && e.slot !== 'weekcarer' && !isCarerDaySlot(e.slot) && !isForSlot(e.slot); }
@@ -13561,15 +13726,15 @@ function renderCheckins() {
     }
     if (lastNight) {
       row.classList.add('is-due');
-      sub.textContent = !state.readOnly && readProgress('evening', due.day) ? "Last night's, unfinished. Tap to carry on" : state.readOnly ? "Last night's is due now" : "Last night's is due now, up to " + showClock('06:00');
+      sub.textContent = !state.readOnly && readProgress('evening', due.day) ? "Last night's, unfinished. Tap to carry on" : state.readOnly ? "Last night's is not filled in yet" : "Last night's is due now, up to " + showClock('06:00');
       return;
     }
     const dueHere = isToday && due.slot === slot && due.day === day;
     if (!state.readOnly && readProgress(slot, day)) { if (dueHere) row.classList.add('is-due'); sub.textContent = 'Unfinished, kept as you left it. Tap to carry on'; }
-    else if (dueHere) { row.classList.add('is-due'); sub.textContent = state.readOnly ? 'Due now' : 'Due now, a few minutes'; }
+    else if (dueHere) { row.classList.add('is-due'); sub.textContent = state.readOnly ? 'Not filled in yet' : 'Due now, a few minutes'; }
     else if (isToday && slot === 'morning' && early) sub.textContent = 'From ' + showClock('06:00');
     else if (isToday && slot === 'evening' && early) sub.textContent = 'From ' + showClock('18:00');
-    else if (isToday && slot === 'morning') sub.textContent = state.readOnly ? 'Missed this morning' : 'Missed this morning, tap to fill in';
+    else if (isToday && slot === 'morning') sub.textContent = state.readOnly ? 'Not filled in yet' : 'Not filled in this morning, tap to fill in';
     else if (isToday && slot === 'evening') sub.textContent = 'From ' + showClock('18:00');
     else if (isToday) sub.textContent = 'Later today';
     else sub.textContent = state.readOnly ? 'Not filled in' : 'Not filled in, tap to add';
@@ -13587,9 +13752,9 @@ function carerMoodRow(slot, day, isToday) {
   const cd = checkinDue();
   const due = isToday && cd.slot === (morning ? 'morning' : 'evening') && cd.day === day;
   const sub = !state.readOnly && readProgress(slot, day) ? 'Unfinished, kept as you left it. Tap to carry on'
-    : due ? (state.readOnly ? 'Due now' : 'Due now, a few minutes')
+    : due ? (state.readOnly ? 'Not filled in yet' : 'Due now, a few minutes')
     : isToday && cd.late ? 'From ' + showClock(morning ? '06:00' : '18:00')
-    : isToday && morning ? (state.readOnly ? 'Missed this morning' : 'Missed this morning, tap to fill in')
+    : isToday && morning ? (state.readOnly ? 'Not filled in yet' : 'Not filled in this morning, tap to fill in')
     : isToday ? 'From ' + showClock('18:00')
     : (state.readOnly ? 'Not filled in' : 'Not filled in, tap to add');
   const row = h('button', { class: 'checkin-row' + (due || (!state.readOnly && readProgress(slot, day)) ? ' is-due' : ''), type: 'button', id: 'carer-' + slot + (isToday ? '' : '-d'), disabled: state.readOnly, onclick: () => openCheckin(slot, day) },
@@ -15209,6 +15374,10 @@ async function loadMedDoses(m) {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'med' && e.medId === m.id);
   return getEntryDocs(['type', '==', 'med'], ['medId', '==', m.id]);
 }
+async function loadSkips(m) {
+  if (state.demo) return state.recentEntries.filter((e) => e.type === 'medskip' && (!m || e.medId === m.id));
+  try { return await getEntryDocs(['type', '==', 'medskip'], ...(m ? [['medId', '==', m.id]] : [])); } catch (e) { console.warn(e); return []; }
+}
 async function renderMoodReport() {
   const range = reportRange('mood');
   const { from, to } = range;
@@ -15480,7 +15649,7 @@ function buildMoodReport(n) {
     helped = wkChecks.filter((e) => text(e.helped)).map((e) => ({ head: weekBounds(e.day).from === from ? rDay(e.day) : rDay(weekBounds(e.day).from) + ' to ' + rDay(weekBounds(e.day).to), text: text(e.helped) }));
     hardest = wkChecks.filter((e) => text(e.hardest)).map((e) => ({ head: rDay(weekBounds(e.day).from) + ' to ' + rDay(weekBounds(e.day).to), text: text(e.hardest) }));
   }
-  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Wellbeing', text: fixMedWords(q.text), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
+  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Wellbeing', text: String(q.text || '').trim(), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   const items = [{ t: 'brief' }];
   if (quotes.length) items.push({ t: 'quotes' });
   if (reportMoments.length) { items.push({ t: 'sec', s: 'moments' }); reportMoments.forEach((_, r) => items.push({ t: 'mo', r })); }
@@ -15818,7 +15987,7 @@ function buildPainReport(n) {
     if (!said.length) said.push(words.length ? `"${keySentence(words[words.length - 1].text)}"` : 'Nothing was written under the pain scores in this period.');
     saidNote = words.length ? `From ${plural(words.length, 'note')} written under the scores; every one is in Daybook.` : '';
   }
-  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Pain team', text: fixMedWords(q.text), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
+  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Pain team', text: String(q.text || '').trim(), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   const items = [{ t: 'keys' }, { t: 'relief' }, { t: 'when' }];
   items.push({ t: 'sec', s: 'weeks' }); weeks.forEach((_, r) => items.push({ t: 'wk', r }));
   if (questions.length) { items.push({ t: 'sec', s: 'q' }); questions.forEach((_, q) => items.push({ t: 'q', q })); }
@@ -15937,7 +16106,7 @@ function buildExReport(n) {
     charts.push({ title: 'Steps a day', stat: `Average ${sAvg.toLocaleString(loc())}`, type: 'bars', min: 0, max, ticks: [0, max / 2, max], tickFmt: (t) => (t >= 1000 ? (Math.round(t / 100) / 10) + 'k' : String(t)), series: [{ c: '#1E7F86', d: steps }],
       legend: [{ c: '#1E7F86', t: 'From ' + healthName() }] });
   }
-  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Physio', text: fixMedWords(q.text), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
+  const questions = (n.questions || []).map((q) => ({ team: q.teamLabel || 'Physio', text: String(q.text || '').trim(), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   const its = [{ t: 'sec', s: 'prog' }];
   prog.forEach((_, r) => its.push({ t: 'pr', r }));
   grids.forEach((_, g) => its.push({ t: 'grid', g }));
@@ -16086,7 +16255,7 @@ function buildIbdReport(n) {
   const strip = [];
   const medLine = ibdMeds.map((m) => m.name + (m.dose ? ' ' + m.dose : '') + (m.kind === 'prn' ? ' (when needed)' : '')).join('; ');
   const lastSession = inRangeSessions.length ? inRangeSessions[inRangeSessions.length - 1] : sessions.filter((d) => d <= to).pop();
-  const sessLine = sessions.length ? `${inRangeSessions.length ? plural(inRangeSessions.length, sessionLabel(state.days[inRangeSessions[0]]).replace(/^.* /, '')) + ' in this period' + (inRangeSessions.length <= 4 ? ' (' + inRangeSessions.map(rDay).join(', ') + ')' : '') : 'None in this period'}${lastSession ? ', last ' + sessionLabel(state.days[lastSession]) + ' ' + rDay(lastSession) + (state.days[lastSession].chemoDone ? ', done' : state.days[lastSession].notGiven ? ', not given' : ', not ticked done') : ''}${nextSession ? ', next ' + rDay(nextSession) : ''}.` : '';
+  const sessLine = sessions.length ? `${inRangeSessions.length ? plural(inRangeSessions.length, sessionLabel(state.days[inRangeSessions[0]]).replace(/^.* /, '')) + ' in this period' + (inRangeSessions.length <= 4 ? ' (' + inRangeSessions.map(rDay).join(', ') + ')' : '') : 'None logged in this period'}${lastSession ? ', last ' + sessionLabel(state.days[lastSession]) + ' ' + rDay(lastSession) + (state.days[lastSession].chemoDone ? ', done' : state.days[lastSession].notGiven ? ', not given' : ', not ticked done') : ''}${nextSession ? ', next ' + rDay(nextSession) : ''}.` : '';
   const sterLine = steroids12.length ? `Steroid courses in the last 12 months: ${steroids12.length} (${steroids12.map((m) => m.name + ', ' + rDay(m.courseStart) + (m.courseEnd ? ' to ' + rDay(m.courseEnd) + (m.courseEnd > todayStr() ? ' (planned)' : '') : ' onwards')).join('; ')}).` : 'No steroid course recorded in the last 12 months.';
   strip.push({ head: 'Treatment', text: [medLine ? 'Medicines: ' + medLine + '.' : 'No Crohn\'s or colitis medicine on the list.', sessLine, sterLine].filter(Boolean).join(' ') });
   const advice = flareContact();
@@ -16094,7 +16263,7 @@ function buildIbdReport(n) {
   const resLatest = latestResultsText(results, true);
   if (resLatest) strip.push({ head: 'Results, as the team gave them', text: resLatest + '.' });
   const brief = [];
-  brief.push({ head: what, text: logged.length ? `About ${one(mean)} a day on the ${plural(logged.length, 'day')} logged${usual ? `, against ${patient}'s usual ${usual}` : ' (no usual number set in Settings)'}; most ${most} on ${rDay(mostDay)}.` + (looseN ? ` Loose (type 6 or 7) ${plural(looseN, 'time')}.` : '') + (noneDays.size ? ` None on ${plural(noneDays.size, 'day')}.` : '') : 'No bowel movements were logged in this period.' });
+  brief.push({ head: what, text: logged.length ? `About ${one(mean)} a day on the ${plural(logged.length, 'day')} logged${usual ? `, against ${patient}'s usual ${usual}` : ' (no usual number set)'}; most ${most} on ${rDay(mostDay)}.` + (looseN ? ` Loose (type 6 or 7) ${plural(looseN, 'time')}.` : '') + (noneDays.size ? ` None on ${plural(noneDays.size, 'day')}.` : '') : 'No bowel movements were logged in this period.' });
   brief.push({ head: 'Blood and urgency', text: logged.length ? [bloodDays.length ? `Blood on ${plural(bloodDays.length, 'day')}, ${bloodWord(worstBlood)} at worst` : 'No blood logged', blackDays.length ? `black or tarry on ${plural(blackDays.length, 'day')}` : '', rush ? `had to go straight away ${plural(rush, 'time')} on ${plural(rushDays.length, 'day')}` : 'never had to go straight away', accidents ? (stoma ? plural(accidents, 'bag leak') : accidentWords(accidents)) : '', nightLog].filter(Boolean).join('; ') + '.' + nightMorn + (twDays.length ? ` Six or more with blood on ${twDays.map(rDay).join(', ')}.` : '') : 'Nothing logged.' });
   { const c = stoolColourCounts(real); if (c) brief.push({ head: 'Colour', text: 'Colour as logged: ' + c.replace(/^colour: /, '') + '.' }); }
   brief.push({ head: 'Flares and treatment', text: (flareDays.length ? `Marked as flaring on ${plural(flareDays.length, 'day')}${runs.length === 1 ? ` (${runText(runs[0])})` : ''}.` : 'No flare days marked.') + (calls.length ? ` ${plural(calls.length, 'call')} to the advice line, listed below.` : '') + (steroids.length ? ` On ${steroids.map((m) => m.name).join(' and ')} in this period.` : '') + (sessLine ? ' ' + sessLine.charAt(0).toUpperCase() + sessLine.slice(1) : '') });
@@ -16123,7 +16292,7 @@ function buildIbdReport(n) {
   flareLog.sort((a, b) => a.day.localeCompare(b.day));
   const resultRows = results.map((e) => ({ day: e.day, when: resDay(e.day), text: `${resultName(e)} ${fmtResultFull(e)}${e.range ? ', range as given ' + e.range : ''}${e.source ? ', from ' + e.source : ''}${e.note ? '. ' + text(e.note) : ''}` }));
   const outsideRows = outside.map((e) => ({ when: 'Week to ' + rDay(e.day), text: e.outside.length ? outsideText(e.outside) : 'None of these' }));
-  const questions = (n.questions || []).map((q) => ({ team: 'Gastro', text: fixMedWords(q.text), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
+  const questions = (n.questions || []).map((q) => ({ team: 'Gastro', text: String(q.text || '').trim(), by: `Asked by ${q.who}, ${rDay(q.day)}` }));
   const items = [{ t: 'brief' }];
   items.push({ t: 'sec', s: 'weeks' }); weeks.forEach((_, r) => items.push({ t: 'wk', r }));
   if (flareLog.length) { items.push({ t: 'sec', s: 'flare' }); flareLog.forEach((_, r) => items.push({ t: 'fl', r })); }
@@ -16191,7 +16360,7 @@ async function loadAllMedDoses() {
   if (state.demo) return state.recentEntries.filter((e) => e.type === 'med');
   return getEntryDocs(['type', '==', 'med']);
 }
-function buildMedsReport(doses, sideFx = []) {
+function buildMedsReport(doses, sideFx = [], skips = []) {
   const today = todayStr();
   const fxLine = (m) => {
     const list = sideFx.filter((e) => { const c = causeOf(e); return c && c.kind === 'med' && c.id === m.id && e.value != null; });
@@ -16224,6 +16393,9 @@ function buildMedsReport(doses, sideFx = []) {
     const changes = kind === 'now' && Array.isArray(m.doseChanges) ? m.doseChanges.map(doseChangeText) : [];
     const r = { name: m.name, purpose: m.purpose || '', dose: shown, lines, also: [...changes, ...otherDoses(shown, st.ds)], taken: '', takenSub: '', doses: '', dosesSub: [], last14: '', bar: null, tag: null };
     r.fx = fxLine(m);
+    const sk = skips.filter((e) => e.medId === m.id), s28 = sk.filter((e) => e.day >= addDays(today, -28));
+    if (s28.length) r.also.push('Not given in the last 28 days: ' + skipLines(s28)[0].replace(/^[^:]*: /, ''));
+    else if (sk.length) r.also.push(`Not given ${sk.length === 1 ? 'once' : sk.length + ' times'}, last on ` + rDay(sk.map((e) => e.day).sort().pop()));
     if (medBeforeFood(m)) {
       if (!lines.some((l) => /before food/i.test(l))) lines.push(BEFORE_FOOD_WORDS);
       if (kind === 'now') {
@@ -16322,7 +16494,7 @@ function fittedMedsReport() {
     if (!state.medsPdf) return null;
     const doses = await loadAllMedDoses();
     if (!reportModule) reportModule = await import('./report.js?v=' + APP_VERSION);
-    const M = buildMedsReport(doses, await loadSideEffects());
+    const M = buildMedsReport(doses, await loadSideEffects(), await loadSkips());
     state.medsPdf.from = M.first;
     const res = await reportModule.fitMedsReport(reportFrame('meds'), M);
     if (!res.ok) { toast('A medicine has too much to fit on one page. Shorten its how and when text and try again.'); return null; }
@@ -16421,7 +16593,11 @@ async function openMedHistory(m, fromList) {
   catch (e) { console.error(e); out.replaceChildren(h('p', { class: 'hint', text: 'Could not load the doses. Check the connection and try again.' })); return; }
   doses.sort((a, b) => entryDate(b) - entryDate(a));
   if (doses.length && st.text !== 'Taking now') { const dl = body.querySelector('.medhist-dose'); if (dl) dl.textContent = [shownDose(m, doses), medFrequency(m)].filter(Boolean).join(' \u00b7 '); }
-  if (!doses.length) { out.replaceChildren(h('p', { class: 'empty', 'data-art': 'pill', text: 'No doses logged yet.' })); return; }
+  const skips = (await loadSkips(m)).sort((a, b) => entryDate(b) - entryDate(a));
+  const skipBox = skips.length ? [h('h3', { class: 'sidefx-title', text: 'Not given' }), h('ul', { class: 'medhist-list' }, ...skips.map((e) => h('li', { class: 'medhist-day' },
+    h('span', { class: 'medhist-date', text: fmtDayLong(e.day) }), h('span', { class: 'medhist-count', text: e.slot ? showClock(e.slot) : '' }),
+    h('span', { class: 'medhist-times', text: skipWhy(e) + (e.addedBy ? ', ' + e.addedBy : '') }))))] : [];
+  if (!doses.length) { out.replaceChildren(h('p', { class: 'empty', 'data-art': 'pill', text: 'No doses logged yet.' }), ...skipBox); return; }
   const days = [...new Set(doses.map((e) => e.day))];
   const first = doses[doses.length - 1].day, last = doses[0].day;
   const byDay = days.map((d) => {
@@ -16433,7 +16609,7 @@ async function openMedHistory(m, fromList) {
   });
   out.replaceChildren(
     h('p', { class: 'medhist-sum', text: (doses.length === 1 ? '1 dose' : doses.length + ' doses') + ' logged ' + (first === last ? 'on ' + fmtDayNum(first) : 'from ' + fmtDayRange(first, last)) + ', on ' + (days.length === 1 ? '1 day' : days.length + ' days') + '.' }),
-    h('ul', { class: 'medhist-list' }, ...byDay));
+    h('ul', { class: 'medhist-list' }, ...byDay), ...skipBox);
 }
 
 function prnStatus(m) {
@@ -16540,7 +16716,8 @@ function medCard(m, day, section) {
     const tp = taperOn(m, day);
     if (tp) line.append(h('span', { class: 'med-taper-line', text: 'Day ' + tp.dayNo + ' of ' + tp.total + ': ' + (tp.dose || fmtDoseCount(tp.n)) }));
     if (got.covered >= perDay) { card.classList.add('is-complete'); line.append(h('span', { class: 'pill pill-green', text: isToday ? 'Done for today' : 'All doses given' })); }
-    else if (!isToday && !count) line.append(h('span', { class: 'med-muted', text: 'Not logged this day' }));
+    else if (!isToday && !count && !got.skipped) line.append(h('span', { class: 'med-muted', text: 'Not logged this day' }));
+    if (got.skipped) line.append(h('span', { class: 'pill pill-amber', text: got.skipped + ' not given' }));
   } else {
     if (isToday) { const st = prnStatus(m); line.append(h('span', { class: 'pill pill-' + st.level, text: st.text })); const sh = sharedIngredientLine(m); if (sh) line.append(h('span', { class: 'med-shared', text: sh })); }
     if (m.maxPerDay) line.append(h('span', { text: isToday ? `${takenIn24h(m.id)} of ${m.maxPerDay} in 24 hours` : `${count} of ${m.maxPerDay}` }));
@@ -16588,13 +16765,15 @@ function medCard(m, day, section) {
     if (m.courseEnd && !taperOn(m, day)) status.append(h('span', { class: 'pill pill-teal', text: 'Course ends ' + fmtDayShort(m.courseEnd) }));
   }
   const doses = dosesFor(m.id, day).sort((a, b) => entryDate(a) - entryDate(b));
-  if (doses.length) {
+  const skips = skipsFor(m.id, day).sort((a, b) => entryDate(a) - entryDate(b));
+  if (doses.length || skips.length) {
     more.append(status, h('div', { class: 'med-times' },
       h('span', { class: 'med-times-label', text: isToday ? 'Today' : fmtDayShort(day) }),
       ...doses.map((e) => (state.viewer || state.readOnly)
         ? h('span', { class: 'med-time med-time-view', text: fmtTime(entryDate(e)) + ' · ' + (e.addedBy || '') })
         : h('button', { class: 'med-time', type: 'button', 'aria-label': `Dose at ${fmtTime(entryDate(e))}, tap for options`, onclick: () => entryOptions(e) },
-          fmtTime(entryDate(e)) + ' · ' + (e.addedBy || '')))));
+          fmtTime(entryDate(e)) + ' · ' + (e.addedBy || ''))),
+      ...skips.map((e) => { const t = [e.slot ? showClock(e.slot) : '', 'not given'].filter(Boolean).join(' ') + ' · ' + skipWhy(e); return state.viewer || state.readOnly ? h('span', { class: 'med-time med-time-view', text: t }) : h('button', { class: 'med-time', type: 'button', 'aria-label': t + ', tap for options', onclick: () => entryOptions(e) }, t); })));
   } else {
     if (isToday && last) status.append(h('span', { class: 'med-last', text: 'Last ' + fmtDayShort(last.day) + ' ' + fmtTime(entryDate(last)) + ' (' + (last.addedBy || '') + ')' }));
     else if (isToday) status.append(h('span', { class: 'med-last', text: 'No dose logged yet' }));
@@ -16602,6 +16781,7 @@ function medCard(m, day, section) {
   }
   more.append(h('div', { class: 'med-actions' },
     isToday ? h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => logMedAtTime(m) }, 'Other time') : null,
+    !m.hospital && m.kind === 'scheduled' && !prnNow && got.covered + got.skipped < perDay ? h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': m.name + ', not given', onclick: () => openNotGiven(m, day) }, 'Not given') : null,
     !m.hospital && m.kind !== 'prn' && rxMayChange() ? h('button', { class: 'btn btn-secondary med-collected', type: 'button', 'aria-label': 'Prescription collected, for ' + m.name, onclick: () => openCollected(m) }, 'Prescription collected') : null,
     state.readOnly || state.viewer ? null : h('button', { class: 'btn btn-secondary med-edit', type: 'button', 'aria-label': 'Edit ' + m.name, onclick: () => openEditMed(m) }, 'Edit'),
     h('button', { class: 'btn btn-secondary med-remove', type: 'button', 'aria-label': 'Remove ' + m.name + ' from my medicines', onclick: () => removeMedicine(m) }, 'Remove')));
@@ -17094,6 +17274,7 @@ function promptMealMeds(mealAt) {
       state.pushEnabled ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => {
         block.remove(); finish();
         const at = new Date(Date.now() + 15 * 60 * 1000);
+        if (remindersPaused()) { toast('Reminders are paused. Turn them back on first, under More, Reminders.'); return; }
         if (state.demo) { toast('Reminders are not sent from the preview'); return; }
         try { await setDoc(doc(hcol('reminders')), { at: Timestamp.fromDate(at), medId: m.id, medName: m.name, dose: m.dose || '', sent: false, addedBy: state.name, createdAt: serverTimestamp() }); touchReminderPlan('oneoff'); toast(`Reminder set for ${fmtTime(at)}`); }
         catch (e) { console.error(e); toast('Could not set the reminder'); }
@@ -17302,7 +17483,7 @@ function openCircles() {
       h('span', { class: 'circle-av', 'aria-hidden': 'true', text: '+' }),
       h('span', { class: 'circle-txt' }, h('span', { class: 'circle-name', text: 'Add a care circle' }), h('span', { class: 'circle-sub', text: 'Someone else you look after' }))));
   openSheet('Your care circles', h('div', null, h('p', { class: 'hint', text: 'One sign-in for all of them. Each circle keeps its own records.' }), list,
-    h('p', { class: 'hint', text: 'Turn medicine reminders on in Settings for each circle. With more than one, each reminder starts with the person\'s name.' })));
+    h('p', { class: 'hint', text: 'Turn medicine reminders on under More, Reminders, for each circle. With more than one, each reminder starts with the person\'s name.' })));
   loadCircles().then(draw);
   if (state.circles.length) draw();
 }
@@ -17422,6 +17603,7 @@ async function swapFcmToken(token) {
     const snap = await getDoc(hdoc('pushSubs', pushSubId('fcm:' + old)));
     if (!snap.exists() && !remCircles().includes(state.household)) { rememberFcmToken(token); return; }
     const keep = snap.exists() ? snap.data() : {};
+    if (phoneOff(keep)) { markRemCircle(false); rememberFcmToken(token); return; }
     await setDoc(hdoc('pushSubs', pushSubId('fcm:' + token)), { ...keep, kind: 'fcm', token, platform: window.Capacitor.getPlatform(), addedAt: serverTimestamp() }, { merge: true });
     await deleteDoc(hdoc('pushSubs', pushSubId('fcm:' + old))).catch(() => {});
     rememberFcmToken(token); touchReminderPlan();
@@ -17434,6 +17616,7 @@ async function remindersOnHere(sub) {
   if (!sub) return false;
   try {
     const snap = await getDoc(hdoc('pushSubs', sub.id));
+    if (snap.exists() && phoneOff(snap.data())) { markRemCircle(false); return false; }
     if (snap.exists()) { markRemCircle(true); return true; }
     if (snap.metadata && snap.metadata.fromCache) return remCircles().includes(state.household);
     if (!nativeApp()) markRemCircle(false);
@@ -17452,6 +17635,7 @@ async function reassertFcm() {
     const now = storedFcmToken();
     const ref = hdoc('pushSubs', pushSubId('fcm:' + now));
     const snap = await getDoc(ref);
+    if (snap.exists() && phoneOff(snap.data())) { markRemCircle(false); return; }
     if (snap.exists()) markRemCircle(true);
     else if (!remCircles().includes(state.household)) return;
     if (!snap.exists()) { await setDoc(ref, { kind: 'fcm', token: now, platform: window.Capacitor.getPlatform(), private: true, addedBy: state.name, uid: state.user ? state.user.uid : null, agent: navigator.userAgent.slice(0, 120), addedAt: serverTimestamp(), forName: circleForName() }, { merge: true }); touchReminderPlan(); }
@@ -17473,7 +17657,48 @@ async function pushPermissionDenied() {
   if (nativeApp()) { const p = await fcm().checkPermissions().catch(() => ({ receive: 'prompt' })); return p.receive === 'denied'; }
   return Notification.permission === 'denied';
 }
+function phoneOff(d) { const off = d.offAt && d.offAt.toMillis ? d.offAt.toMillis() : 0, on = d.addedAt && d.addedAt.toMillis ? d.addedAt.toMillis() : 0; return off > 0 && off >= on; }
+function phoneName(d) {
+  const a = String(d.agent || '');
+  if (d.kind === 'fcm') return (d.platform === 'ios' ? (/iPad/.test(a) ? 'iPad' : 'iPhone') : d.platform === 'android' ? 'Android phone' : 'Phone') + ', Daybook app';
+  const what = /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android phone' : /Macintosh/.test(a) ? 'Mac' : /Windows/.test(a) ? 'Windows computer' : 'Phone or computer';
+  const br = /Edg\//.test(a) ? 'Edge' : /SamsungBrowser/.test(a) ? 'Samsung Internet' : /Firefox|FxiOS/.test(a) ? 'Firefox' : /Chrome|CriOS/.test(a) ? 'Chrome' : /Safari/.test(a) ? 'Safari' : '';
+  return what + (br ? ', ' + br : '');
+}
+async function drawReminderPhones(here) {
+  const box = $('settings-rem-phones');
+  if (!box) return;
+  if (state.demoLive || state.readOnly || state.viewer || !state.household) { box.hidden = true; box.replaceChildren(); return; }
+  let list = [];
+  try { list = (await getDocs(hcol('pushSubs'))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((d) => !phoneOff(d)); }
+  catch (e) { console.warn(e); box.hidden = true; return; }
+  box.hidden = !list.length;
+  const mine = (d) => !d.uid || d.uid === myUid(), hid = here && here.id;
+  list.sort((a, b) => Number(b.id === hid) - Number(a.id === hid) || Number(mine(b)) - Number(mine(a)) || String(a.addedBy || '').localeCompare(String(b.addedBy || '')));
+  box.replaceChildren(h('p', { class: 'fieldlabel', text: 'Phones that get reminders' }),
+    h('ul', { class: 'remphones' }, ...list.map((d) => {
+      const since = d.addedAt && d.addedAt.toDate ? 'since ' + fmtDayShort(dayStr(d.addedAt.toDate())) : '';
+      const who = d.uid === myUid() ? 'Yours' : (d.addedBy || 'Someone in the circle');
+      return h('li', { class: 'remphone' }, h('div', { class: 'remphone-main' }, h('span', { class: 'remphone-name', text: phoneName(d) }), h('span', { class: 'hint', text: [d.id === hid ? 'This phone' : who, since].filter(Boolean).join(', ') })),
+        mine(d) && d.id !== hid ? h('button', { class: 'btn btn-secondary btn-small remphone-out', type: 'button', 'aria-label': 'Remove ' + phoneName(d) + (since ? ', ' + since : ''), onclick: () => removeReminderPhone(d, here) }, 'Remove') : null);
+    })),
+    h('p', { class: 'hint', text: 'Lost a phone? Remove it here and it gets no more reminders. Then change your password, so nobody can use Daybook on it.' + (list.some((d) => !mine(d)) ? ' Each person removes their own phones.' : '') }));
+}
+async function removeReminderPhone(d, here) {
+  if (!await confirmSheet('Stop reminders on this phone?', phoneName(d) + ' will get no more reminders from this circle. They can be turned on again from that phone.', 'Remove it', true)) return;
+  try { await updateDoc(hdoc('pushSubs', d.id), { offAt: serverTimestamp() }); touchReminderPlan(); toast('Removed. That phone gets no more reminders.'); }
+  catch (e) { console.error(e); toast('Could not remove it. Check the connection and try again.'); }
+  await drawReminderPhones(here);
+}
+function syncPaused() {
+  const box = $('settings-rem-pause'), x = remindersPaused();
+  if (!box) return;
+  box.checked = Boolean(x);
+  box.disabled = state.demoLive || state.readOnly || state.viewer;
+  $('settings-rem-pause-hint').textContent = x ? pausedWords(x) : 'For a stay in hospital, when the ward gives the medicines. It stops every reminder on every phone in the circle, and stays on until someone turns it off.';
+}
 async function syncReminders() {
+  syncPaused();
   const group = $('settings-reminders-group'), box = $('settings-reminders'), hint = $('settings-reminders-hint');
   if (!group) return;
   const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -17481,7 +17706,7 @@ async function syncReminders() {
   group.hidden = state.readOnly || state.viewer;
   $('settings-private-row').hidden = true;
   if (demo) { box.checked = false; box.disabled = true; hint.textContent = 'Not available in the demo.'; state.pushEnabled = false; return; }
-  if (!pushSupported()) { box.checked = false; box.disabled = true; hint.textContent = standalone || nativeApp() ? 'This phone cannot show notifications.' : 'On iPhone, add Daybook to the Home Screen first (Share, then Add to Home Screen), then turn this on from there.'; state.pushEnabled = false; return; }
+  if (!pushSupported()) { drawReminderPhones(null); box.checked = false; box.disabled = true; hint.textContent = standalone || nativeApp() ? 'This phone cannot show notifications.' : 'On iPhone, add Daybook to the Home Screen first (Share, then Add to Home Screen), then turn this on from there.'; state.pushEnabled = false; return; }
   box.disabled = false;
   try {
     const phone = await currentPushSub();
@@ -17489,13 +17714,14 @@ async function syncReminders() {
     state.pushEnabled = Boolean(sub);
     box.checked = Boolean(sub);
     await syncPrivate(sub);
+    drawReminderPhones(phone);
     hint.textContent = sub ? 'This phone gets a notification at each medicine\'s reminder times, and one nudge 30 minutes later if the dose is still not logged.' : ((await pushPermissionDenied()) ? 'Notifications are blocked for Daybook in this phone\'s settings. Allow them there, then turn this on.' : 'A notification at each medicine\'s reminder times (set under Manage medicines), only on phones where this is on.');
-  } catch (e) { console.warn(e); box.disabled = true; hint.textContent = 'Could not check notifications on this phone.'; }
+  } catch (e) { console.warn(e); box.disabled = true; hint.textContent = 'Could not check notifications on this phone.'; drawReminderPhones(null); }
   if (state.profile) renderMoreRows();
 }
 async function setReminders(on) {
   const box = $('settings-reminders');
-  const who = { private: $('settings-private').checked, addedBy: state.name, uid: state.user ? state.user.uid : null, agent: navigator.userAgent.slice(0, 120), addedAt: serverTimestamp(), forName: circleForName() };
+  const who = { private: $('settings-private').checked, addedBy: state.name, uid: state.user ? state.user.uid : null, agent: navigator.userAgent.slice(0, 120), addedAt: serverTimestamp(), offAt: deleteField(), forName: circleForName() };
   try {
     if (nativeApp()) {
       const plugin = fcm();
@@ -17536,6 +17762,7 @@ async function setReminders(on) {
   await syncReminders();
 }
 $('settings-reminders').addEventListener('change', (ev) => setReminders(ev.target.checked));
+$('settings-rem-pause').addEventListener('change', async (ev) => { ev.target.disabled = true; await setRemindersPaused(ev.target.checked); syncPaused(); renderMoreRows(); });
 (function watchNativePush() {
   if (nativeApp()) { setTimeout(() => noteOverflow(document.body.dataset.page || 'today'), 3000); setTimeout(() => noteOverflow(document.body.dataset.page || 'today'), 8000); }
   const plugin = fcm();
@@ -17589,7 +17816,7 @@ const DOSE_FORMS = [
   { key: 'drop', label: 'Drops', one: 'drop', many: 'drops' },
   { key: 'gel', label: 'Gel (pumps)', one: 'pump', many: 'pumps' },
   { key: 'iv', label: 'Drip or injection' },
-  { key: 'none', label: 'Not counted' }
+  { key: 'none', label: 'Something else' }
 ];
 const UNCOUNTED_FORMS = ['none', 'iv'];
 const doseFormOf = (key) => DOSE_FORMS.find((f) => f.key === key && !UNCOUNTED_FORMS.includes(key)) || null;
@@ -18008,7 +18235,7 @@ function openEditMed(m, prefill) {
   const perDayField = field('How many times a day', perDay);
   const perDayHint = h('p', { class: 'hint', text: 'Or, if the times vary, just say how many times a day.' });
   const remindField = h('div', null, h('label', { class: 'check' }, remind, h('span', { text: 'Remind me at these times' })),
-    h('p', { class: 'hint', text: 'A notification on each phone with reminders on (More > Settings). None is sent if the dose is already logged.' }));
+    h('p', { class: 'hint', text: 'A notification on each phone with reminders on (More, Reminders). None is sent if the dose is already logged.' }));
   const slotRows = SLOTS.map(([key, word, def]) => {
     const tick = h('input', { type: 'checkbox', 'aria-label': word });
     tick.checked = !!saved[key];
@@ -18786,7 +19013,7 @@ function trendCards(entries) {
   const cards = [];
   const reading = (key, group, name, rows, unit, f) => {
     const w = rows.filter((r) => inW(r.day)).map((r) => r.v), l = rows.filter((r) => inL(r.day)).map((r) => r.v);
-    cards.push({ key, group, name, has: rows.length > 0, val: f(ovAvg(w)), unit, was: 'Last week ' + (l.length ? f(ovAvg(l)) + (unit && unit.length < 4 ? ' ' + unit : '') : 'none'), series: perDay(rows), kind: 'average' });
+    cards.push({ key, group, name, has: rows.length > 0, val: f(ovAvg(w)), unit, was: 'Last week ' + (l.length ? f(ovAvg(l)) + (unit && unit.length < 4 ? ' ' + unit : '') + (l.length === 1 ? ', from one reading' : '') : 'none'), series: perDay(rows), kind: 'average' });
   };
   const total = (key, group, name, rows, unit, wasUnit) => {
     const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -19666,7 +19893,7 @@ function openAppointmentSheet() {
   };
   async function start() {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { toast('Daybook needs the microphone for this. Allow it in Settings and try again.'); return; }
+    catch (e) { toast('Daybook needs the microphone for this. Allow it in your phone\'s own settings, then try again.'); return; }
     const mime = recMime();
     try { recorder = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {})); }
     catch (e) { try { recorder = new MediaRecorder(stream); } catch (e2) { toast('Recording is not available on this phone'); stopStream(); return; } }
@@ -19688,7 +19915,7 @@ function openAppointmentSheet() {
     const blob = new Blob(chunks, { type });
     recorder = null;
     if (!blob.size || seconds < 1) { status.textContent = 'Nothing was recorded.'; return; }
-    status.textContent = 'Saving the recording. Keep Daybook open until it says saved.';
+    status.textContent = navigator.onLine === false ? 'Saved on this phone. It will be sent when you have signal. Keep Daybook open until then.' : 'Saving the recording. Keep Daybook open until it says saved.';
     try {
       const list = [...marks.values()].sort((a, b) => a.s - b.s);
       await saveAppointmentRecording(blob, type, seconds, list, () => list.map((m) => {
@@ -19897,7 +20124,7 @@ function openAnswerSheet(q) {
     if (busy) return;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (e) { toast('Daybook needs the microphone for this. Allow it in Settings and try again.'); return; }
+    } catch (e) { toast('Daybook needs the microphone for this. Allow it in your phone\'s own settings, then try again.'); return; }
     const mime = recMime();
     try { recorder = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {})); }
     catch (e) { try { recorder = new MediaRecorder(stream); } catch (e2) { toast('Recording is not available on this phone'); stopStream(); return; } }
@@ -20067,7 +20294,8 @@ $('doc-explain').addEventListener('click', async () => {
       } else if (!(d.text || '').trim()) throw new Error('This document has no text to explain.');
       return bridgeExplain({ kind: 'document', title: d.title, date: fmtDayNum(d.docDate || ''), text: d.kind === 'text' ? (d.text || '') : '', pages });
     });
-    const text = reply.text + (reply.cut ? '\n\n(The explanation was cut short. Tap Explain with Daybook Assistant again for another go.)' : '') + '\n\n' + NOT_MEDICAL_ADVICE;
+    const nPages = d.kind !== 'text' && state.currentDoc ? state.currentDoc.pages.filter((p) => p.data).length : 0;
+    const text = reply.text + (nPages > 8 ? '\n\n(Only the first 8 of ' + nPages + ' pages were read.)' : '') + (reply.cut ? '\n\n(The explanation was cut short. Tap Explain with Daybook Assistant again for another go.)' : '') + '\n\n' + NOT_MEDICAL_ADVICE;
     $('doc-explanation').value = text;
     if (state.demo) { d.explanation = text; renderDocsList(); }
     else await updateDoc(hdoc('documents', d.id), { explanation: text, updatedAt: serverTimestamp() });
@@ -21926,6 +22154,7 @@ function openContactsSheet(addNew) {
         if (!c.label && !c.role && !c.number && !c.ext && !c.email) continue;
         if (!c.label) { missing(l, 'Add a name for each contact'); return; }
         if (!c.number && !c.email) { missing(n, 'Add a phone number or an email for ' + c.label); return; }
+        if (c.number && (/[a-z]/i.test(c.number) || c.number.replace(/\D/g, '').length < 3)) { missing(n, 'Put only the number here. Words such as "ask for Jean" go in the next box.', CHECK); return; }
         if (c.ext && !c.number) { missing(n, 'Add the phone number that goes with the extension for ' + c.label); return; }
         if (c.email && !EMAIL_RE.test(c.email)) { missing(em, 'Check the email address for ' + c.label, CHECK); return; }
         calls.push(c);

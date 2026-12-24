@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=614">
+  <link rel="stylesheet" href="styles.css?v=615">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -102,6 +102,7 @@
           <span class="pw-box"><input id="signin-password" type="password" autocomplete="current-password" required><button class="pw-show" type="button" aria-controls="signin-password" aria-label="Show password">Show</button></span>
         </div>
         <p id="signin-error" class="error" role="alert" hidden></p>
+        <p id="signin-sent" class="nudge" role="status" hidden></p>
         <button id="signin-button" class="btn btn-primary btn-block" type="submit">Sign in</button>
         <button id="forgot-button" class="btn btn-link btn-block" type="button">Forgotten your password?</button>
       </form>
@@ -279,7 +280,7 @@
         </section>
         <div class="daynav">
           <button id="day-prev" class="iconbtn" type="button" aria-label="Previous day">&#8249;</button>
-          <button id="day-label" class="daylabel" type="button" aria-haspopup="dialog" aria-label="Choose a day"></button>
+          <button id="day-label" class="daylabel" type="button" aria-haspopup="dialog" title="Choose a day"></button>
           <button id="day-next" class="iconbtn" type="button" aria-label="Next day">&#8250;</button>
         </div>
 
@@ -383,7 +384,7 @@
       <section id="view-meds" class="view" data-view="meds" hidden>
         <div class="daynav">
           <button id="meds-day-prev" class="iconbtn" type="button" aria-label="Previous day">&#8249;</button>
-          <button id="meds-day-label" class="daylabel" type="button" aria-haspopup="dialog" aria-label="Choose a day"></button>
+          <button id="meds-day-label" class="daylabel" type="button" aria-haspopup="dialog" title="Choose a day"></button>
           <button id="meds-day-next" class="iconbtn" type="button" aria-label="Next day">&#8250;</button>
         </div>
 
@@ -601,7 +602,7 @@
       <section id="view-exercise" class="view" data-view="exercise" hidden>
         <div class="daynav">
           <button id="ex-prev" class="iconbtn" type="button" aria-label="Previous day">&#8249;</button>
-          <button id="ex-label" class="daylabel" type="button" aria-haspopup="dialog" aria-label="Choose a day"></button>
+          <button id="ex-label" class="daylabel" type="button" aria-haspopup="dialog" title="Choose a day"></button>
           <button id="ex-next" class="iconbtn" type="button" aria-label="Next day">&#8250;</button>
         </div>
         <div class="tiles tiles-2">
@@ -711,7 +712,7 @@
           <button id="food-preview" class="btn btn-tint tint-plum" type="button"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Preview</button>
           <button id="food-pdf" class="btn btn-tint tint-warm" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save as PDF</button>
         </div>
-        <p class="hint">Send by email opens your own Mail app with the diary, to a saved contact such as the dietitian.</p>
+        <p class="hint">Send by email sends the diary to a saved contact, such as the dietitian, with a copy to you.</p>
         <div id="food-questions-section" hidden>
           <h3 class="section-title">Questions for the dietitian</h3>
           <p class="hint">They go on the first page of the report.</p>
@@ -1280,6 +1281,14 @@
               </label>
               <p class="hint" id="settings-private-hint"></p>
             </div>
+            <div id="settings-rem-phones" hidden></div>
+          </div>
+          <div class="card settings-group">
+            <label class="check settings-toggle">
+              <input id="settings-rem-pause" type="checkbox">
+              <span>Pause reminders, in hospital</span>
+            </label>
+            <p class="hint" id="settings-rem-pause-hint"></p>
           </div>
           <p class="hint">The times are set on each medicine, under Meds. The gentle exercise nudge is on the Exercise tab.</p>
         </div>
@@ -1397,7 +1406,7 @@
       <li>No circle can see another circle's records. The database enforces this, not just the app.</li>
       <li>Nothing is sold, nothing is used for advertising, and nothing is used to train AI.</li>
       <li>Your health information leaves your circle's space only when you use a feature that sends it (listed below, each one started by a tap), or through the medicine reminders if you switch them on.</li>
-      <li>You can delete any entry, document or recording yourself, and you can ask for everything to be exported or erased.</li>
+      <li>You can delete any entry, document or recording yourself, and download or delete everything yourself, under More.</li>
       <li>No cookies, no tracking, no analytics.</li>
     </ul>
     <h3>Your care circle</h3>
@@ -1481,7 +1490,7 @@
     <h3>10. The code and the name</h3>
     <p>Copyright 2026 Mark 1 Apps Ltd. All rights reserved. The code is published so that it can be read, not reused: see the licence in the repository. The names My Medical Daybook and Daybook, the strapline, the artwork and the Mark 1 Apps name and mark belong to Mark 1 Apps Ltd. Third-party parts keep their own licences.</p>
     <h3>11. Ending</h3>
-    <p>You can stop at any time by signing out, and you can ask for your circle to be erased. Mark 1 Apps Ltd may close a sign-in used in breach of these terms.</p>
+    <p>You can stop at any time by signing out. You can delete your account, or the whole circle if you run it, yourself under More, Delete my account. Mark 1 Apps Ltd may close a sign-in used in breach of these terms.</p>
     <h3>12. Law</h3>
     <p>These terms are governed by the law of England and Wales.</p>
     <h3>13. Changes</h3>
@@ -1495,7 +1504,7 @@
     <p data-stage-note hidden>Daybook is in Beta while it is readied for the App Store and Google Play. It works in full; some things may still change, and anything that goes wrong is worth telling Mark about.</p>
     <p class="muted mono" data-version></p>
     <h3>Not medical advice</h3>
-    <p>Daybook helps you keep track and talk to your care team. It makes no diagnosis and is not medical advice. Any prompt to contact the team is general: follow what your own team and your alert card say. If you are worried, contact your care team or NHS 111. In an emergency call 999.</p>
+    <p>Daybook helps you keep track and talk to your care team. It makes no diagnosis and is not medical advice. Daybook does not tell you when to call for help: follow what your own team and your alert card say. If you are worried, contact your care team or NHS 111. In an emergency call 999.</p>
     <h3>Accessibility</h3>
     <p>Built to meet WCAG 2.2 level AA, the web accessibility standard, and checked on every screen in light and dark with automated tests and by hand. The main text is 17px and the buttons are large, because the person using it may be tired.</p>
     <h3 data-web-only>Add it to your Home Screen</h3>
@@ -1544,6 +1553,6 @@
   </div>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=614"></script>
+  <script type="module" src="scripts.js?v=615"></script>
 </body>
 </html>

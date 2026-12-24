@@ -759,7 +759,7 @@
     },
     {
      "file": "ibd-5.webp",
-     "caption": "The morning check-in asks whether you are fasting today, and which kind. One tap; it goes on the Food diary and the reports.",
+     "caption": "The morning check-in asks whether you are fasting today, and which kind. It goes on the Food diary and the reports.",
      "tap": {
       "x": 0.697,
       "y": 0.943
@@ -1023,7 +1023,7 @@
     },
     {
      "file": "story-10.webp",
-     "caption": "Send to the team emails the PDF to the nurse, the dietitian or the oncologist, with a copy to you. One tap, and it is done.",
+     "caption": "Send to the team emails the PDF to the nurse, the dietitian or the oncologist, with a copy to you.",
      "tap": {
       "x": 0.5,
       "y": 0.505

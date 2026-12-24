@@ -162,6 +162,13 @@ function latestHtml(L, attrs) {
 }
 const num = (v) => (Math.round(v * 10) / 10).toString();
 
+function lineBreaks(arr) {
+  const at = arr.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0);
+  const gaps = at.slice(1).map((i, k) => i - at[k]);
+  const mid = gaps.slice().sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)] || 1;
+  const most = mid === 1 ? 1 : mid * 2;
+  return new Set(at.filter((i, k) => k === 0 || i - at[k - 1] > most));
+}
 export function renderChart(cfg, days) {
   const W = 300, H = 96, L = 22, R = 6, T = 6, B = 14;
   const pw = W - L - R, ph = H - T - B, n = days.length;
@@ -211,8 +218,9 @@ export function renderChart(cfg, days) {
   } else {
     const r = n > 60 ? 0.9 : n > 31 ? 1.2 : 1.6;
     cfg.series.forEach((se) => {
-      let d = '', pen = false;
-      se.d.forEach((v, i) => { if (v == null) return; d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; pen = true; });
+      let d = '';
+      const cut = lineBreaks(se.d);
+      se.d.forEach((v, i) => { if (v == null) return; d += (cut.has(i) ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; });
       if (!se.hollow) s += `<path d="${d}" fill="none" stroke="${se.c}" stroke-width="1.5"${se.dash ? ' stroke-dasharray="3 2"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
       se.d.forEach((v, i) => { if (v != null) s += se.hollow ? `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${r + 0.4}" fill="#fff" stroke="${se.c}" stroke-width="1"/>` : `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${r}" fill="${se.c}"/>`; });
     });
@@ -348,7 +356,7 @@ function chartLegend(c) {
 
 export function reportHtml(R) {
   const strip = [];
-  const medsHtml = `<div data-sec="Medicines"><b>When-needed medicines.</b> ${esc(R.meds)}${R.hospital ? `<br><b>${esc(R.hospital.label)}</b> ${esc(R.hospital.text)}` : ''}</div>`;
+  const medsHtml = `<div data-sec="Medicines"><b>When-needed medicines.</b> ${esc(R.meds)}${R.missed ? `<br><b>Not given.</b> ${esc(R.missed)}.` : ''}${R.hospital ? `<br><b>${esc(R.hospital.label)}</b> ${esc(R.hospital.text)}` : ''}</div>`;
   strip.push(medsHtml);
   if (R.sideFx) strip.push(`<div data-sec="Side effects"><b>${R.fx ? 'Other side effects logged.' : 'Side effects logged.'}</b> ${esc(R.sideFx)}</div>`);
   if (R.results) strip.push(`<div data-sec="Results"><b>Results, as the team gave them.</b> ${esc(R.results)}</div>`);
@@ -1081,7 +1089,7 @@ function moodChart(c, days) {
   [0, 5, 10].forEach((t) => { s += `<line x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="#E3E9EE" stroke-width=".3"/><text x="${L - 1.5}" y="${(y(t) + 1.1).toFixed(1)}" font-size="3" fill="#5B6B7C" text-anchor="end">${t}</text>`; });
   const bw = Math.min(step * 0.55, 4);
   (c.sleep || []).forEach((v, i) => { if (v != null) s += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(ph - (y(v) - T)).toFixed(1)}" rx=".5" fill="#CFE4E6"/>`; });
-  const path = (arr) => { let d = '', pen = false; arr.forEach((v, i) => { if (v == null) return; d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; }); return d; };
+  const path = (arr) => { let d = ''; const cut = lineBreaks(arr); arr.forEach((v, i) => { if (v == null) return; d += (cut.has(i) ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }); return d; };
   if ((c.pain || []).some((v) => v != null)) s += `<path d="${path(c.pain)}" fill="none" stroke="#C2703D" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1.6 1.1"/>`;
   if ((c.mood || []).some((v) => v != null)) {
     s += `<path d="${path(c.mood)}" fill="none" stroke="#1E7F86" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>`;
