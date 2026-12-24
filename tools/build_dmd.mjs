@@ -1,7 +1,3 @@
-/* Builds data/dmd.json, the NHS Dictionary of Medicines and Devices (dm+d) trimmed to medicine names, for the
-   suggestions in Add medicine (v391). Run by .github/workflows/build-dmd.yml with the TRUD_API_KEY secret (a free NHS
-   TRUD account subscribed to "NHSBSA dm+d"; Open Government Licence). Keeps medicines, not devices (see below), generic
-   and branded names only, de-duplicated, A to Z. Prints counts and the release name only. Node 20, no packages; unzip from the runner. */
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -38,9 +34,6 @@ const unxml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
 const tag = (block, t) => { const m = block.match(new RegExp('<' + t + '>([^<]*)</' + t + '>')); return m ? unxml(m[1]).trim() : ''; };
 const blocks = (text, t) => text.split('<' + t + '>').slice(1).map((b) => b.split('</' + t + '>')[0]);
 
-/* Medicines, not devices: a product licensed as a device (LIC_AUTHCD 0002) is left out. A generic product (VMP) is kept
-   when it has a medicine behind it (a VTM) or at least one branded product (AMP) that is not a device; v391's first
-   build kept only VMPs with a VTM and so missed Creon, senna and macrogol. */
 const vmpText = fs.readFileSync(vmpFile, 'utf8');
 const vmps = new Map();
 for (const b of blocks(vmpText, 'VMP')) {

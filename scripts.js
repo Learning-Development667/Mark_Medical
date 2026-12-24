@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '609';
+const APP_VERSION = '610';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -17504,8 +17504,6 @@ function doseControls(parts, opts = {}) {
   return { formIn, formChips, count, countField, dose, doseField, dosePreview, ivHint, askField, askBox, syncDose, result };
 }
 
-/* The NHS medicines list (v391): data/dmd.json, built monthly by .github/workflows/build-dmd.yml from dm+d (Open
-   Government Licence), names only, loaded the first time Add medicine opens */
 let dmdNames = null, dmdLoading = null;
 function loadDmd() {
   if (dmdNames) return Promise.resolve(dmdNames);

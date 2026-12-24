@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing Daybook keeps on the phone goes into Google's cloud backup or to a new phone by device transfer:
-     a circle's records live in Firestore and come back when the person signs in. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

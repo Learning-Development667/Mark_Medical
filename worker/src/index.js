@@ -1330,12 +1330,6 @@ async function handleFeedbackInfo(request, env) {
   return json({ email: 'support@mymedicaldaybook.co.uk', phone: me && me.hid && me.role ? (env.BETA_PHONE || null) : null });
 }
 
-/* Barcode lookup (v172). POST /food { barcode }: any signed-in member (the demo included, it is only a public
-   product lookup). The bridge asks Open Food Facts (a free, open database of packaged food, ODbL licence, data
-   credited in the app) for that one number and hands back the name, brand and the per 100 g label figures; nothing
-   about the person goes with it (the request carries the bridge's own User-Agent, never the sign-in or the household),
-   and nothing is kept here beyond Cloudflare's day-long cache of the public answer. A miss is { found: false }, not
-   an error: plenty of UK own-brand products are not in the database, and the app then offers to type the label in. */
 const OFF_FIELDS = 'code,product_name,product_name_en,brands,quantity,serving_size,nutriments,categories_tags';
 const num = (v) => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return typeof n === 'number' && isFinite(n) ? n : null; };
 const r1 = (n) => (n == null ? null : Math.round(n * 10) / 10);

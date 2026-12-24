@@ -10,16 +10,17 @@ process.chdir(root);
 const problems = [];
 const words = new Set(['CLAUDE.md', 'README.md', 'native/README.md', 'tools/voice/README.md', 'voice/LICENCES.md', 'LICENSE', 'native/ios/what-to-test.txt', 'native/ios/App/CapApp-SPM/README.md', 'CNAME']);
 const skip = /^(vendor|guide|data|media|icons|voice\/(ort|uk|us)|native\/(android\/(gradle|app\/src\/main\/assets)|package-lock))/;
-const licence = /copyright|licen[cs]e|@preserve/i;
+const licence = /copyright \(c\)|copyright \d{4}|©|@licen[cs]e|@preserve|SPDX-License/i;
+const generated = /^native\/(android\/capacitor\.settings\.gradle|android\/app\/capacitor\.build\.gradle|ios\/App\/CapApp-SPM\/Package\.swift)$/;
 const files = run('git ls-files --cached --others --exclude-standard').split('\n').filter((f) => f && existsSync(f));
 for (const f of files) {
   if (/\.(md|txt|docx?|pdf|rtf)$/i.test(f) && !words.has(f) && !skip.test(f) && f !== 'robots.txt' && !/^(voice|tools\/voice)\/.*\.txt$/.test(f)) problems.push(`${f}: notes and documents are kept in the private notebook`);
-  if (skip.test(f) || !/\.(m?js|cjs|css|html|ya?ml|toml|rules|py|sh)$/.test(f) || f === 'tools/private_check.mjs') continue;
+  if (skip.test(f) || !/\.(m?js|cjs|css|html|ya?ml|toml|rules|py|sh|swift|java|kt|gradle|xml)$/.test(f) || generated.test(f) || f === 'tools/private_check.mjs') continue;
   const lines = readFileSync(f, 'utf8').split('\n');
   const hash = /\.(ya?ml|toml|py|sh)$/.test(f);
   lines.forEach((l, i) => {
     const t = l.trim();
-    const note = hash ? /^#(?!!)/.test(t) : /^(\/\*|\/\/|<!--)/.test(t) || /[;,{}]\s+(\/\*|\/\/)\s/.test(l);
+    const note = hash ? /^#(?!!)/.test(t) : /^(\/\*|\/\/|<!--|\*\s(?!\{))/.test(t) || /\S\s*<!--/.test(l) || /[;,{}]\s+(\/\*|\/\/)\s/.test(l);
     if (note && !licence.test(lines.slice(i, i + 4).join(' '))) problems.push(`${f}:${i + 1}: a comment in the code`);
   });
 }

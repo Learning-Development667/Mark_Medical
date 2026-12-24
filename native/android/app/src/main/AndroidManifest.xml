@@ -11,7 +11,6 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- Notifications: no token until reminders are switched on; no Analytics; the small white icon and the reminders channel -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_daybook" />
@@ -44,11 +43,7 @@
         </provider>
     </application>
 
-    <!-- Permissions -->
 
-    <!-- Health Connect is ON again since v457 (Google approved open testing on 9 November 2026).
-         Health Connect: Daybook reads six kinds and writes nothing. The health plugin declares every kind it can read or
-         write; all but these six are removed here, so the app asks for, and Play's declaration lists, only what it uses. -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_NUTRITION" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
@@ -64,7 +59,6 @@
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" tools:node="remove" />
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" tools:node="remove" />
     <uses-permission android:name="android.permission.health.WRITE_SLEEP" tools:node="remove" />
-    <!-- added by a newer health plugin, not used by Daybook: removed so Play lists only the six reads -->
     <uses-permission android:name="android.permission.health.READ_VO2_MAX" tools:node="remove" />
     <uses-permission android:name="android.permission.health.WRITE_VO2_MAX" tools:node="remove" />
     <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" tools:node="remove" />
@@ -100,14 +94,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Scan a barcode and photograph a letter (the camera), voice notes and Tap to speak (the microphone) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <!-- v466 (overnight review A2): since Android 11 an app cannot see the camera app unless it says so here, so "Take a
-         photo" fell back to the gallery. -->
     <queries>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
