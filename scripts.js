@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '604';
+const APP_VERSION = '605';
 const APP_STAGE = '';
 function versionText() { return 'Version ' + APP_VERSION + (APP_STAGE ? ', ' + APP_STAGE : ''); }
 function syncStage() {
@@ -3215,7 +3215,7 @@ function isStandalone() { return nativeApp() || window.matchMedia('(display-mode
 const IBD_SETUP_MEDS = ['Adalimumab (Humira)', 'Adalimumab (Amgevita)', 'Adalimumab (Yuflyma)', 'Infliximab (Remicade)', 'Infliximab (Remsima)', 'Vedolizumab (Entyvio)', 'Ustekinumab (Stelara)', 'Risankizumab (Skyrizi)', 'Mirikizumab (Omvoh)', 'Golimumab (Simponi)', 'Upadacitinib (Rinvoq)', 'Tofacitinib (Xeljanz)', 'Filgotinib (Jyseleca)', 'Azathioprine', 'Mercaptopurine', 'Methotrexate', 'Mesalazine (Pentasa)', 'Mesalazine (Octasa)', 'Mesalazine (Asacol)', 'Budesonide', 'Prednisolone'];
 async function addMedicineByName(name, purpose, everyDays = 1, everyFrom = null) {
   if ((state.medicines || []).some((m) => m.name.toLowerCase() === name.toLowerCase())) return;
-  const data = { ...(everyDays >= 2 ? { everyDays, everyFrom: everyFrom || todayStr() } : {}), name, dose: '', how: '', purpose: purpose || '', doseForm: 'none', doseCount: null, strength: '', askCount: false, kind: 'scheduled', perDay: 1, active: true, hospital: false, route: null, times: [], withMeals: false, order: Math.max(0, ...(state.medicines || []).map((x) => x.order || 0)) + 1 };
+  const data = { ...(everyDays >= 2 ? { everyDays, everyFrom: everyFrom || todayStr() } : {}), everyAsked: true, name, dose: '', how: '', purpose: purpose || '', doseForm: 'none', doseCount: null, strength: '', askCount: false, kind: 'scheduled', perDay: 1, active: true, hospital: false, route: null, times: [], withMeals: false, order: Math.max(0, ...(state.medicines || []).map((x) => x.order || 0)) + 1 };
   if (state.demo) { state.medicines.push({ id: fakeId('med'), ...data }); renderMeds(); return; }
   try { await setDoc(doc(hcol('medicines')), data, { merge: true }); touchReminderPlan(); } catch (e) { console.error(e); toast('Could not save the medicine'); }
 }
@@ -16164,11 +16164,31 @@ function medWhenWords(m) {
   const often = n ? (per === 1 ? '' : per + ' times ') + everyWords(n).toLowerCase() : per === 1 ? 'once a day' : per === 2 ? 'twice a day' : per + ' times a day';
   return each + ', ' + often;
 }
+function everyToCheck() {
+  if (!packOn('ibd') || state.demo || state.demoLive || state.readOnly || state.viewer) return [];
+  return (state.medicines || []).filter((m) => m.kind === 'scheduled' && m.active !== false && !m.hospital && !m.everyAsked && !m.treatmentDays && !everyDaysOf(m) && m.purpose === "Crohn's or colitis" && (m.perDay || 1) === 1);
+}
+function everyCheckNote(m) {
+  const id = 'everynote-' + m.id;
+  return h('section', { class: 'whatsnew rxnote', 'aria-labelledby': id },
+    h('h2', { class: 'whatsnew-title', id, text: 'Please check how often ' + m.name + ' is taken' }),
+    h('p', { class: 'whatsnew-p', text: "Daybook has it as every day. A mistake in the Crohn's and colitis set-up saved some medicines as every day when once a week, or every few weeks, was chosen. The mistake is fixed, but medicines already saved have to be put right by hand." }),
+    h('p', { class: 'whatsnew-p', text: 'If every day is wrong, tap Change it and choose the right one under How often.' }),
+    h('div', { class: 'rxnote-btns' },
+      h('button', { class: 'btn btn-primary', type: 'button', 'aria-label': 'Change how often ' + m.name + ' is taken', onclick: () => openEditMed(m) }, 'Change it'),
+      h('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Every day is right for ' + m.name, onclick: async () => {
+        m.everyAsked = true;
+        renderRxNote();
+        if (!state.demo) setDoc(hdoc('medicines', m.id), { everyAsked: true }, { merge: true }).catch((e) => { console.error(e); delete m.everyAsked; renderRxNote(); toast('Could not save. Please try again.'); });
+        const next = $('day-label'); if (next) next.focus({ preventScroll: true });
+      } }, 'Every day is right')));
+}
 function renderRxNote() {
   const box = $('rxnote'); if (!box) return;
   const due = rxMayChange() ? (state.medicines || []).filter(rxWarns) : [];
-  box.hidden = !due.length;
-  box.replaceChildren(...due.map((m) => {
+  const ask = everyToCheck();
+  box.hidden = !due.length && !ask.length;
+  box.replaceChildren(...ask.map(everyCheckNote), ...due.map((m) => {
     const rx = m.rx, left = rxLeft(rx), id = 'rxnote-' + m.id;
     const title = left > 0 ? m.name + ': about ' + left + (left === 1 ? ' day' : ' days') + ' left' : m.name + ': may have run out';
     const what = rx.qty ? fmtQtyNumber(rx.qty) + (rx.unit ? ' ' + rx.unit : '') : '';
