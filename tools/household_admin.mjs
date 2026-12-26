@@ -2,7 +2,7 @@ import fsNode from 'node:fs';
 import { loadServiceAccount, connect, str, ts, fieldString, newId, newKey, sha256Hex } from './lib/firestore_rest.mjs';
 
 const action = (process.env.ACTION || '').trim();
-const TYPED = { NAME: 'name', OWNER_NAME: 'name', HOUSEHOLD_NAME: 'household_name', CODE: 'code', LABEL: 'label', DOSE_USE: 'dose_use' };
+const TYPED = { NAME: 'name', OWNER_NAME: 'name', HOUSEHOLD_NAME: 'household_name', DOSE_USE: 'dose_use' };
 let typedIn = {};
 try { typedIn = JSON.parse(fsNode.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).inputs || {}; } catch (e) { typedIn = {}; }
 for (const v of Object.values(typedIn)) if (typeof v === 'string' && v.trim().length > 1) console.log('::add-mask::' + v.trim());
@@ -64,36 +64,6 @@ if (action === 'create') {
   await fs.set('healthKeys/' + sha256Hex(key), { household: str(hid), label: str('Made by the workflow'), createdAt: ts() });
   await fs.set(`households/${hid}/private/health`, { key: str(key), createdAt: ts() });
   console.log(`New inbox key for household ${shown(hid)} (hash ${sha256Hex(key).slice(0, 8)}...). Read it in the app under More > Settings > Apple Health.`);
-} else if (action === 'beta-code') {
-  const code = env('CODE').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24), label = env('LABEL'), off = env('OFF') === 'yes';
-  if (code.length < 4) { console.error('CODE must be at least four letters or digits'); process.exit(1); }
-  const old = await fs.get('betaCodes/' + code);
-  if (!old && off) { console.error('No Beta code ' + code); process.exit(1); }
-  if (old) await fs.merge('betaCodes/' + code, { active: { booleanValue: !off }, ...(label ? { label: str(label) } : {}) });
-  else await fs.set('betaCodes/' + code, { label: str(label || code), active: { booleanValue: true }, uses: { integerValue: '0' }, createdAt: ts() });
-  console.log(`Beta code ${hidden(code)}: ${off ? 'switched off' : old ? 'on' : 'made'}. People type it when they create an account, or use the link https://app.mymedicaldaybook.co.uk/?beta= followed by the code.`);
-} else if (action === 'beta-rotate') {
-  const codes = env('CODE').split(',').map(c => c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24)).filter(Boolean);
-  const labels = env('LABEL').split(',').map(l => l.trim());
-  if (!codes.length || codes.some(c => c.length < 6)) { console.error('CODE must list one or more new codes of six or more letters or digits, separated by commas'); process.exit(1); }
-  let off = 0, made = 0, on = 0;
-  for (const c of await fs.list('betaCodes')) {
-    if (codes.includes(c.id)) continue;
-    if (c.fields.active && c.fields.active.booleanValue === false) continue;
-    await fs.merge('betaCodes/' + c.id, { active: { booleanValue: false } });
-    off++;
-  }
-  for (const [i, code] of codes.entries()) {
-    const label = labels[i] || 'Beta';
-    const old = await fs.get('betaCodes/' + code);
-    if (old) { await fs.merge('betaCodes/' + code, { active: { booleanValue: true }, label: str(label) }); on++; }
-    else { await fs.set('betaCodes/' + code, { label: str(label), active: { booleanValue: true }, uses: { integerValue: '0' }, createdAt: ts() }); made++; }
-  }
-  console.log(`Beta codes: ${off} switched off, ${made} made, ${on} switched back on. Delete this run's log now.`);
-} else if (action === 'beta-codes') {
-  const codes = await fs.list('betaCodes');
-  for (const c of codes) console.log(`${hidden(c.id)}  ${c.fields.active && c.fields.active.booleanValue === false ? 'off' : 'on'}  used ${(c.fields.uses && c.fields.uses.integerValue) || 0} times`);
-  if (!codes.length) console.log('No Beta codes yet. Make one with beta-code.');
 } else if (action === 'unseed-check' || action === 'unseed') {
   const SEED = { dalteparin: 'Dalteparin injection', 'co-amoxiclav': 'Co-amoxiclav 500/125mg', creon: 'Creon 25000', oramorph: 'Oramorph 10mg/5ml', diazepam: 'Diazepam', metoclopramide: 'Metoclopramide', chlorphenamine: 'Chlorphenamine', 'menthol-cream': 'Menthol 2% cream', macrogol: 'Macrogol sachets', senna: 'Senna' };
   const apply = action === 'unseed';
@@ -260,19 +230,6 @@ if (action === 'create') {
     }
   }
   console.log(`${hs.length} circle${hs.length === 1 ? '' : 's'}: ${moved} day mood mark${moved === 1 ? '' : 's'} ${apply ? 'moved' : 'to move'}, ${members} member${members === 1 ? '' : 's'} given Wellbeing ${apply ? 'given' : 'to give'} the new collection`);
-} else if (action === 'beta-stamp-check' || action === 'beta-stamp') {
-  const BETA_CIRCLES_CLOSE = '';
-  const apply = action === 'beta-stamp';
-  const hs = await fs.list('households');
-  let had = 0, add = 0, late = 0;
-  for (const h of hs) {
-    if (h.fields && h.fields.betaCircle && h.fields.betaCircle.booleanValue) { had++; continue; }
-    const made = h.fields && h.fields.createdAt && h.fields.createdAt.timestampValue ? h.fields.createdAt.timestampValue : '';
-    if (BETA_CIRCLES_CLOSE && made && made >= BETA_CIRCLES_CLOSE) { late++; continue; }
-    add++;
-    if (apply) await fs.merge('households/' + h.id, { betaCircle: { booleanValue: true }, betaCircleAt: ts() });
-  }
-  console.log(`${hs.length} circles: ${had} already stamped as Beta circles, ${add} ${apply ? 'stamped now' : 'would be stamped'}, ${late} made after the launch and left alone`);
 } else if (action === 'viewers-check' || action === 'viewers-move') {
   const apply = action === 'viewers-move';
   const arr = (list) => ({ arrayValue: { values: list.map((v) => str(v)) } });
@@ -331,6 +288,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, health-source-check, viewers-check, viewers-move, beta-stamp-check, beta-stamp, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, beta-code, beta-codes, beta-rotate, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, health-source-check, viewers-check, viewers-move, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }

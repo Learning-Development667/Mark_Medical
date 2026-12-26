@@ -384,6 +384,10 @@ test("a circle waiting for its patient's agreement takes no new or changed recor
   await assertFails(updateDoc(doc(as(PAT), p('profile/main')), { checkinDrafts: { 'morning:2026-11-11': { answers: '{}' } } }));
   await assertFails(updateDoc(doc(as(PAT), p('profile/main')), { flarePlan: { steps: 'x' } }));
   await assertFails(write(PAT, p('reminders/r1'), { medName: 'Paracetamol', at: '09:00' }));
+  await assertSucceeds(write(PAT, p('profileParts/basic'), { country: 'GB', packs: { cancer: true }, reportName: 'Pat Brown' }));
+  await assertSucceeds(write(PAT, p('profileParts/medicines'), {}));
+  await assertFails(write(PAT, p('profileParts/readings'), { limits: { temp: { amber: 37 } } }));
+  await assertFails(write(PAT, p('profileParts/basic'), { country: 'GB', note: 'Held' }));
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { consent: { status: 'given' } }, { merge: true }); });
   await assertSucceeds(write(PAT, p('entries/e-new'), { type: 'note', day: '2026-11-11', note: 'Now fine', addedBy: 'Pat' }));
   await assertSucceeds(write(PAT, `households/${A}/days/2026-11-11`, { done: true }));
@@ -473,7 +477,9 @@ test('someone who sees only part of the records cannot read the profile, contact
   await assertFails(read(JANE, `${h}/profileParts/basic`));
   await assertFails(read(JANE, `${h}/drafts/morning:2026-09-29`));
   await assertSucceeds(list(ALEX, `${h}/drafts`));
-  await assertSucceeds(write(ALEX, `${h}/drafts/evening:2026-09-29`, { answers: '{}', step: 0, at: 1, by: 'Alex' }));
+  await assertFails(write(ALEX, `${h}/drafts/evening:2026-09-29`, { answers: '{}', step: 0, at: 1, by: 'Alex' }));
+  await assertSucceeds(write(ALEX, `${h}/drafts/carerevening:2026-09-29:alex`, { answers: '{}', step: 0, at: 1, by: 'Alex' }));
+  await assertSucceeds(write(PAT, `${h}/drafts/evening:2026-09-29`, { answers: '{}', step: 0, at: 1, by: 'Pat' }));
   await assertFails(write(ALEX, `${h}/drafts/evening:2026-09-29`, { answers: '{}', step: 0, at: 1, by: 'Alex', extra: 1 }));
   await assertSucceeds(deleteDoc(doc(as(PAT), `${h}/drafts/morning:2026-09-29`)));
   await assertSucceeds(write(ALEX, `${h}/profileParts/basic`, { weekEnd: 0 }));
@@ -534,4 +540,31 @@ test('figures are figures and notes stay a sensible size', async () => {
   await assertFails(write(ALEX, `households/${A}/entries/big`, { type: 'note', note: 'x'.repeat(200000), day: '2026-12-01' }));
   await assertSucceeds(write(ALEX, `households/${A}/entries/long`, { type: 'note', note: 'x'.repeat(60000), day: '2026-12-01' }));
   await assertFails(updateDoc(doc(as(ALEX), `households/${A}/profile/main`), { calls: 7 }));
+});
+
+test('a stamp cannot be taken off, a check-in lives only at its own id, and an old record can still be changed (v621)', async () => {
+  const p = (id) => `households/${A}/entries/${id}`;
+  const OLD = 'old-friend';
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `households/${A}/members/${OLD}`), { name: 'Old', role: 'family', relation: '' });
+    await setDoc(doc(db, `households/${A}/members/half`), { name: 'Half', role: 'readonly', relation: '', see: ['medicines'], seeCols: ['medicines'] });
+    await setDoc(doc(db, p('mood-alex')), { type: 'mood', view: 'carer', day: '2026-09-29', mood: 3, uid: ALEX });
+    await setDoc(doc(db, p('2026-12-25_morning_fx_0')), { type: 'checkin', slot: 'carermorning', day: '2026-12-25', uid: ALEX });
+    await setDoc(doc(db, `households/${A}/medicines/odd`), { name: 'Creon', maxPerDay: '4 to 6', kind: 'scheduled', active: true });
+    await setDoc(doc(db, `households/${A}/profile/main`), { calls: 'text' });
+  });
+  await assertFails(updateDoc(doc(as(ALEX), p('mood-alex')), { uid: deleteField(), addedBy: 'Pat' }));
+  await assertSucceeds(updateDoc(doc(as(ALEX), p('mood-alex')), { mood: 2 }));
+  await assertFails(write(ALEX, p('random1'), { type: 'checkin', slot: 'Morning', day: '2026-09-30', uid: ALEX }));
+  await assertFails(write(ALEX, p('2026-09-30_morning_partx'), { type: 'checkinpart', slot: 'morning', day: '2026-09-30', uid: ALEX }));
+  await assertFails(deleteDoc(doc(as(OLD), p('2026-09-29_morning'))));
+  await assertFails(deleteDoc(doc(as(OLD), p('2026-09-29_morning_part'))));
+  await assertSucceeds(deleteDoc(doc(as(PAT), p('2026-12-25_morning_fx_0'))));
+  await assertSucceeds(updateDoc(doc(as(PAT), `households/${A}/medicines/odd`), { active: false }));
+  await assertFails(updateDoc(doc(as(PAT), `households/${A}/medicines/odd`), { maxPerDay: 'lots' }));
+  await assertSucceeds(updateDoc(doc(as(PAT), `households/${A}/profile/main`), { reportName: 'Pat' }));
+  await assertFails(read('half', p('e-note')));
+  await assertFails(read('half', `households/${A}/profile/main`));
+  await assertSucceeds(read('half', `households/${A}/medicines/m1`));
 });

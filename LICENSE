@@ -21,7 +21,15 @@ barcodes comes from Open Food Facts under the Open Database Licence; Chart.js
 (MIT), pdf.js (Apache 2.0), mammoth.js (BSD), jsPDF (MIT), html2canvas (MIT) and
 JSZip (MIT or GPLv3, used under MIT) are kept in vendor/ with their licences
 beside them; the fonts Fraunces and Inter
-are under the SIL Open Font Licence.
+are under the SIL Open Font Licence; the medicine names (data/dmd.json) are from
+the NHS Dictionary of Medicines and Devices, NHS Business Services Authority,
+under the Open Government Licence v3.0; the reading voices and their word lists
+(voice/) keep the licences set out in voice/LICENCES.md, and where a file there
+is under a share-alike licence, that licence applies to it in place of this one.
+
+The phone apps also use Capacitor and its plug-ins (MIT), the Firebase software
+development kits (Apache 2.0) and @capgo/capacitor-health (Mozilla Public
+Licence 2.0), whose source is at https://github.com/Cap-go/capacitor-health.
 
 No warranty. Daybook is a personal record-keeping tool and is not medical
 advice.

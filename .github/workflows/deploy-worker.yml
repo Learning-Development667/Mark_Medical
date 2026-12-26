@@ -93,21 +93,6 @@ jobs:
           secrets: |
             FDC_API_KEY
 
-      - name: Set the Beta phone number
-        if: steps.check.outputs.ready == 'true' && env.PHONE != ''
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
-        env:
-          PHONE: ${{ secrets.BETA_PHONE }}
-          BETA_PHONE: ${{ secrets.BETA_PHONE }}
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: worker
-          wranglerVersion: '4.158.0'
-          command: deploy
-          secrets: |
-            BETA_PHONE
-
       - name: Set the email sending key
         if: steps.check.outputs.ready == 'true' && env.RESEND != ''
         uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65

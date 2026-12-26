@@ -18,33 +18,36 @@ const forget = async () => {
   const db = await store; if (!db) return;
   await new Promise((ok) => { const t = setTimeout(ok, 4000), end = () => { clearTimeout(t); ok(); }; try { const o = db.transaction('parts', 'readwrite'); o.objectStore('parts').clear(); o.oncomplete = end; o.onerror = end; o.onabort = end; } catch (e) { end(); } });
 };
+let cancel = null;
 async function part(url, onBytes) {
   for (let go = 1; ; go++) {
     const stop = new AbortController(); let timer; const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 20000); };
+    let dropped = false; cancel = () => { dropped = true; stop.abort(); };
     try {
       alive(); const res = await fetch(url, { signal: stop.signal }); if (!res.ok) throw new Error('answer ' + res.status);
       const bits = []; let n = 0;
       if (res.body && res.body.getReader) { const rd = res.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; alive(); bits.push(value); n += value.length; onBytes(n); } }
       else { const b = new Uint8Array(await res.arrayBuffer()); bits.push(b); n = b.length; }
-      clearTimeout(timer);
+      clearTimeout(timer); cancel = null;
       return new Uint8Array(await new Blob(bits).arrayBuffer());
-    } catch (e) { clearTimeout(timer); onBytes(0); if (go >= 4) throw new Error('The download keeps stopping. Check the Wi-Fi and try again: it carries on from where it got to.'); await new Promise((r) => setTimeout(r, go * 1500)); }
+    } catch (e) { clearTimeout(timer); if (dropped) { cancel = null; throw new Error('stopped'); } onBytes(0); if (go >= 4) throw new Error('The download keeps stopping. Check the Wi-Fi and try again: it carries on from where it got to.'); await new Promise((r) => setTimeout(r, go * 1500)); }
   }
 }
+const hex = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
 let loading = null, from = './', may = false;
 function voice() {
   if (!loading) loading = (async () => {
     const tell = (o) => self.postMessage({ job: 'all', ...o });
     const man = await (await fetch('files.json')).json(), web = from === './', all = new Uint8Array(man.bytes);
     const want = web ? [man.engine, ...man.parts] : man.parts, total = want.reduce((t, x) => t + x[1], 0);
-    let at = 0, done = 0, engine = null, reused = false;
-    for (const [name, size] of want) {
+    let room = true, at = 0, done = 0, engine = null, reused = false;
+    for (const [name, size, sum] of want) {
       const key = man.v + ':' + name; let got = await kept('readonly', key);
       if (!got || got.length !== size) {
         if (!may) throw new Error('need');
         got = await part(from + name, (n) => tell({ type: 'progress', got: done + n, total }));
-        if (got.length !== size) throw new Error('The voice did not arrive whole. Try again.');
-        await kept('readwrite', key, got);
+        if (got.length !== size || (sum && await hex(got) !== sum)) throw new Error('The voice did not arrive whole. Try again.');
+        if (!await kept('readwrite', key, got)) room = false;
       } else reused = true;
       if (name === man.engine[0]) engine = got; else { all.set(got, at); at += got.length; }
       done += size; tell({ type: 'progress', got: done, total });
@@ -54,7 +57,7 @@ function voice() {
     tell({ type: 'opening' });
     try { current = await ort.InferenceSession.create(all, { executionProviders: ['wasm'] }); }
     catch (e) { if (!reused) throw e; await forget(); throw new Error('need'); }
-    tell({ type: 'ready' });
+    tell({ type: 'ready', room });
   })().catch((e) => { loading = null; throw e; });
   return loading;
 }
@@ -88,7 +91,7 @@ const one = (f) => (turn = turn.catch(() => {}).then(f));
 self.onmessage = async ({ data: m }) => {
   const say = (o, t) => self.postMessage({ job: m.job, ...o }, t || []);
   latest = m.job;
-  if (m.stop) return;
+  if (m.stop) { if (cancel) cancel(); return; }
   if (m.from) from = m.from;
   if (m.may) may = true;
   try {
@@ -100,7 +103,7 @@ self.onmessage = async ({ data: m }) => {
     words.own(m.names || {});
     const list = m.spans.flatMap((x) => words.split(words.named(m.text.slice(x[0], x[1]))).map((t) => ({ ...words.say(t), at: x })));
     const who = VOICES[m.who] || VOICES.w, [pace, comma, colon, stop] = who[m.speed] || who.steady, v = { sid: who.sid, vary: who.vary, pace, comma, colon, stop };
-    await voice();
+    await voice().catch((e) => (e.message === 'stopped' && m.job === latest ? voice() : Promise.reject(e)));
     if (latest !== m.job) return;
     for (let i = 0; i < list.length; i++) {
       await new Promise((ok) => setTimeout(ok, 0));

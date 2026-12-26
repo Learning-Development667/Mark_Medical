@@ -42,7 +42,7 @@ async function countCircle(hh, day) {
   const packs = packsMap ? Object.keys(packsMap).filter((k) => packsMap[k].booleanValue) : ['cancer'];
   const af = af0 && f(af0, 'month') === day.slice(0, 7) ? af0 : {};
   const kinds = Object.fromEntries(Object.entries((af.monthKinds && af.monthKinds.mapValue && af.monthKinds.mapValue.fields) || {}).map(([k, v]) => [k, Number(v.integerValue || 0)]));
-  return { created: String(f(hh.fields, 'createdAt') || '').slice(0, 10), code: String(f(hh.fields, 'betaCode') || '').slice(0, 24), packs: packs.join(','),
+  return { created: String(f(hh.fields, 'createdAt') || '').slice(0, 10), packs: packs.join(','),
     members, phones, entries7, checkins7: checkins, last: latest.length ? String(f(latest[0].fields, 'day') || '') : '',
     ai: Number(f(af, 'monthReal') || 0) + Number(f(af, 'monthReports') || 0), kinds, sent, setup: !!(f(p, 'setupDone') || packsMap) };
 }
@@ -50,11 +50,11 @@ async function countCircle(hh, day) {
 const day = londonDay();
 const beforeDoc = await fs.get(USAGE_PATH);
 const beforeHistory = beforeDoc && beforeDoc.history ? plain(beforeDoc.history) : {};
-const households = (await fs.list('households')).filter((hh) => hh.id !== DEMO_HOUSEHOLD).slice(0, USAGE_MAX_ROWS);
+const everyCircle = (await fs.list('households')).filter((hh) => hh.id !== DEMO_HOUSEHOLD), households = everyCircle.slice(0, USAGE_MAX_ROWS);
+if (everyCircle.length > households.length) console.error(`Only the first ${USAGE_MAX_ROWS} of ${everyCircle.length} circles are counted.`);
 const feedback = await fs.count('feedback');
 const t = { circles: households.length, new7: 0, new30: 0, active7: 0, logging7: 0, checkins7: 0, checkinSlots: 0, members: 0, phones: 0, aiCircles: 0, aiCalls: 0, sent: 0, setup: 0, feedback, packCancer: 0, packIbd: 0, packGeneral: 0, packMenopause: 0 };
 const kinds = Object.fromEntries(AI_KINDS.map((k) => [k, 0]));
-const codes = {};
 const circles = {};
 let failed = 0;
 for (let i = 0; i < households.length; i += AT_ONCE) {
@@ -64,7 +64,7 @@ for (let i = 0; i < households.length; i += AT_ONCE) {
     const c = counted[j];
     if (!c) return;
     const pid = sha256Hex(hh.id + ':' + salt).slice(0, 8);
-    circles[pid] = { created: c.created, code: c.code, packs: c.packs, members: c.members, phones: c.phones, entries7: c.entries7, checkins7: c.checkins7, last: c.last, ai: c.ai, sent: c.sent, setup: c.setup ? 1 : 0 };
+    circles[pid] = { members: c.members, phones: c.phones, entries7: c.entries7, checkins7: c.checkins7, last: c.last, ai: c.ai, sent: c.sent, setup: c.setup ? 1 : 0 };
     if (c.created && c.created >= dayMinus(day, 6)) t.new7++;
     if (c.created && c.created >= dayMinus(day, 29)) t.new30++;
     if (c.entries7 > 0) { t.active7++; t.checkinSlots += USAGE_WEEK * 2; }
@@ -74,10 +74,9 @@ for (let i = 0; i < households.length; i += AT_ONCE) {
     for (const [k, n] of Object.entries(c.kinds)) kinds[k] = (kinds[k] || 0) + n;
     if (c.setup) t.setup++;
     for (const [pk, key] of [['cancer', 'packCancer'], ['ibd', 'packIbd'], ['general', 'packGeneral'], ['menopause', 'packMenopause']]) if (c.packs.split(',').includes(pk)) t[key]++;
-    if (c.code) codes[c.code] = (codes[c.code] || 0) + 1;
   });
 }
 const history = Object.fromEntries(Object.entries(beforeHistory).filter(([d]) => d >= dayMinus(day, USAGE_HISTORY_DAYS - 1)));
 history[day] = { circles: t.circles, active7: t.active7, logging7: t.logging7, checkins7: t.checkins7, aiCalls: t.aiCalls, sent: t.sent };
-await fs.set(USAGE_PATH, { day: strVal(day), built: { timestampValue: new Date().toISOString() }, totals: usageVal({ ...t, kinds, codes }), history: usageVal(history), circles: usageVal(circles) });
-console.log(`Counted ${t.circles} circles${failed ? ' (' + failed + ' could not be counted)' : ''} for the week to ${day}: ${t.active7} logged something, ${t.members} people, ${Object.keys(codes).length} Beta codes in use.`);
+await fs.set(USAGE_PATH, { day: strVal(day), built: { timestampValue: new Date().toISOString() }, totals: usageVal({ ...t, kinds }), history: usageVal(history), circles: usageVal(circles) });
+console.log(`Counted ${t.circles} circles${failed ? ' (' + failed + ' could not be counted)' : ''} for the week to ${day}: ${t.active7} logged something, ${t.members} people.`);

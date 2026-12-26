@@ -4,8 +4,8 @@ Your companion between appointments. A private, shared health daybook for a
 patient and the people looking after them, by Mark 1 Apps Ltd. The full name is
 My Medical Daybook; inside the app it is simply Daybook.
 
-Live: https://app.mymedicaldaybook.co.uk/ (tap Guest for
-the shared demo).
+Live: https://app.mymedicaldaybook.co.uk/ (tap Demo to look
+round with made-up people).
 
 Copyright (c) 2026 Mark 1 Apps Ltd, a company registered in England and Wales
 (company number 17510025). All rights reserved. Created by Mark Brown and

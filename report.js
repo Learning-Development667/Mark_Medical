@@ -361,7 +361,7 @@ export function reportHtml(R) {
   if (R.results) strip.push(`<div data-sec="Results"><b>Results, as the team gave them.</b> ${esc(R.results)}</div>`);
   if (R.flares) strip.push(`<div data-sec="Flares and steroids"><b>Flares and steroids.</b> ${esc(R.flares)}</div>`);
   if (R.own) strip.push(`<div data-sec="Things tracked"><b>Things tracked.</b> ${esc(R.own)}</div>`);
-  if (R.steady) strip.push(`<div class="steady" data-sec="Steady"><b>Within the fixed lines.</b> ${esc(R.steady)}</div>`);
+  if (R.steady) strip.push(`<div class="steady" data-sec="Steady"><b>Nothing past Daybook's general figures:</b> ${esc(R.steady)}</div>`);
   const qs = R.questions.map((q, i) => questionHtml({ ...q, i: i + 1, lines: R.lines }, false));
   if (qs.length % 2) qs[qs.length - 1] = qs[qs.length - 1].replace('class="q"', 'class="q wide"');
   const tail = tailPagesOf(R);
@@ -709,7 +709,7 @@ function foodTailPageHtml(F, items, p, total) {
     if (it.k === 'dq') { if (pts.length) flush(); const q = F.extraQ[it.n]; dq.push(`<li data-ti="${ti}"><b>${esc(q.text)}</b><span>${esc(q.by)}</span></li>`); return; }
     if (it.k === 'pt') { if (dq.length) flush(); pts.push(`<li data-ti="${ti}">${esc(F.extraPts[it.n])}</li>`); return; }
     flush();
-    if (!seenW) body += '<h2 class="sec tailh" style="margin-bottom:2.2mm">Week by week <small>Weeks match Notes for the team. Chips show protein in grams each day.</small></h2>';
+    if (!seenW) body += '<h2 class="sec tailh" style="margin-bottom:2.2mm">Week by week <small>The last two weeks, day by day. Chips show protein in grams each day.</small></h2>';
     seenW = true;
     body += `<div class="weeks nat">${foodWeekHtml(F.weeks[it.n], true, { nat: true, ti, from: it.from, to: it.to })}</div>`;
   });
@@ -720,7 +720,7 @@ function foodTailPageHtml(F, items, p, total) {
   return `<section class="page tail" id="page${3 + p}">
   <div class="runner"><h2>${title}</h2><span>${esc(F.patient)} · ${esc(F.period)}</span></div>
   ${body}
-  <div class="foot"><span>Food diary</span>${madeBy(3 + p, total)}</div>
+  <div class="foot"><span>Food diary. Not medical advice.</span>${madeBy(3 + p, total)}</div>
 </section>`;
 }
 
@@ -791,10 +791,10 @@ ${bar}
   <div class="runner"><h2>${F.weeksPage3 ? 'Trends' : 'Trends and weekly summary'}</h2><span>${esc(F.patient)} · ${esc(F.period)}</span></div>
   <div class="cgrid" data-sec="Charts">${F.drinksLater ? `<div class="card" data-sec="Drinks chart"><div class="cardhead"><h3>Drinks each day (litres)</h3><span>${esc(F.fluidLimit ? 'Amber: over the ' + F.fluidLimit + ' L limit' : 'Amber: 4 L or over')}</span></div>${drinks}</div>` : ''}${charts}${key}</div>
   ${F.weeksPage3 ? '' : `<div class="wwrap" data-sec="Week by week">
-    <h2 class="sec" style="margin-bottom:2.2mm">Week by week <small>Weeks match Notes for the team. Chips show protein in grams each day.</small></h2>
+    <h2 class="sec" style="margin-bottom:2.2mm">Week by week <small>The last two weeks, day by day. Chips show protein in grams each day.</small></h2>
     <div class="weeks">${weeks}</div>
   </div>`}
-  <div class="foot"><span>Food diary</span>${madeBy(2, total)}</div>
+  <div class="foot"><span>Food diary. Not medical advice.</span>${madeBy(2, total)}</div>
 </section>
 ${tail.map((items, p) => foodTailPageHtml(F, items, p, total)).join('\n')}
 </body>
@@ -1166,7 +1166,7 @@ export function moodReportHtml(W) {
     if (open === 'q') html += '</div>';
     close();
     const c = W.chart;
-    const legend = `<div class="legend"><span>${SW('#1E7F86')}Mood (1 to 10), the day's average</span><span>${SW('#C2703D')}Worst pain (0 to 10)</span><span><i class="swb" style="background:#CFE4E6"></i>Hours asleep</span>${c.sessions.length ? '<span><i class="tri"></i>Treatment session</span>' : ''}${c.hospital.length ? '<span><i class="swb" style="background:#F8E1DE"></i>In hospital</span>' : ''}${c.low.length ? '<span><i class="ring"></i>Mood 4 or under</span>' : ''}</div>`;
+    const legend = `<div class="legend"><span>${SW('#1E7F86')}Mood (1 to 10), the day's average</span><span>${SW('#C2703D')}Worst pain (0 to 10)</span><span><i class="swb" style="background:#CFE4E6"></i>Hours asleep${(c.sleep || []).some((v) => v > 10) ? ' (over 10 drawn at 10)' : ''}</span>${c.sessions.length ? '<span><i class="tri"></i>Treatment session</span>' : ''}${c.hospital.length ? '<span><i class="swb" style="background:#F8E1DE"></i>In hospital</span>' : ''}${c.low.length ? '<span><i class="ring"></i>A score of 4 or under that day</span>' : ''}</div>`;
     const first = p === 0
       ? `<div class="masthead"><div><div class="titlerow"><h1>Mood and wellbeing</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">How the period has felt, in scores and in ${esc(W.patient)}'s own words, for a therapist, counsellor or another healthcare professional.</div></div><div class="who"><strong>${esc(W.patient)}</strong>Period: ${esc(W.period)}<br>Prepared: ${esc(W.prepared)}</div></div>`
         + `<div class="tiles mood">${W.tiles.map((t) => `<div class="tile ${esc(t.tone || '')}${t.avg ? ' has-avg' : ''}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div>${t.avg ? `<div class="avg">${esc(t.avg)}<em>average mood</em></div>` : ''}<div class="n">${esc(t.n)}</div>${t.q ? `<div class="tq"><b>${esc(W.patient ? W.patient + ' wrote' : 'Written')}${t.qFrom ? ` <i>(${esc(t.qFrom)})</i>` : ''}</b>“${esc(t.q)}”</div>` : ''}</div>`).join('')}</div>`
@@ -1269,7 +1269,7 @@ export function painReportHtml(P) {
       }
       if (it.t === 'relief') {
         close();
-        const rows = P.relief.length ? P.relief.map((r) => `<div class="rrow"><span><span class="pill${r.kind !== 'Regular' ? ' prn' : ''}">${esc(r.kind)}</span><br>${esc(r.name)}<span class="sm">${esc(r.dose)}${r.how ? ' · ' + esc(r.how) : ''}${r.uses ? ' · for ' + esc(r.uses.toLowerCase()) : ''}</span></span><span class="n">${r.n ? `<b>${esc(String(r.n))}</b> ${r.n === 1 ? 'dose' : 'doses'}<span class="sm">on ${esc(String(r.days))} of the days${r.most > 1 ? ', up to ' + esc(String(r.most)) + ' a day' : ''}${r.hitMax ? ' (the maximum)' : ''}${r.usesNote ? '; ' + esc(r.usesNote) : ''}</span>` : 'None<span class="sm">in this period</span>'}</span><span>${r.last ? 'Last ' + esc(r.last) : ''}${r.maxPerDay ? `<span class="sm">At most ${esc(String(r.maxPerDay))} a day</span>` : ''}</span></div>`).join('') : '<p class="sm" style="font-size:7.7pt;color:var(--slate)">No pain relief medicine on the list, or none logged.</p>';
+        const rows = P.relief.length ? P.relief.map((r) => `<div class="rrow"><span><span class="pill${r.kind !== 'Regular' ? ' prn' : ''}">${esc(r.kind)}</span><br>${esc(r.name)}<span class="sm">${esc(r.dose)}${r.how ? ' · ' + esc(r.how) : ''}${r.uses ? ' · for ' + esc(r.uses.toLowerCase()) : ''}</span></span><span class="n">${r.n ? `<b>${esc(String(r.n))}</b> ${r.n === 1 ? 'dose' : 'doses'}<span class="sm">on ${esc(String(r.days))} of the days${r.most > 1 ? ', up to ' + esc(String(r.most)) + ' a day' : ''}${r.hitMax ? ' (the maximum)' : r.over ? '; the list says at most ' + esc(String(r.maxPerDay)) : ''}${r.usesNote ? '; ' + esc(r.usesNote) : ''}</span>` : 'None<span class="sm">in this period</span>'}</span><span>${r.last ? 'Last ' + esc(r.last) : ''}${r.maxPerDay ? `<span class="sm">At most ${esc(String(r.maxPerDay))} a day</span>` : ''}</span></div>`).join('') : '<p class="sm" style="font-size:7.7pt;color:var(--slate)">No pain relief medicine on the list, or none logged.</p>';
         html += `<div class="wsec" data-i="${i}"><h2 class="sec">Pain relief <small>Every dose logged over ${overDays(P.spanDays)}, ${esc(P.spanDates)}.</small></h2><div class="rhead"><span>Medicine</span><span>Doses</span><span>Last</span></div>${rows}</div>`;
         return;
       }
@@ -1464,7 +1464,7 @@ export function exReportHtml(X) {
   const SEC = {
     prog: ['The programme as set', 'Amounts and days as entered in Daybook; done on the days each was due.'],
     wo: ['Workouts', `From ${X.healthName}, as recorded.`],
-    nt: [`${X.first}'s notes`, 'Written under the exercise on the day, in full.'],
+    nt: ['Notes', 'Written under the exercise on the day, in full.'],
     q: ['Questions for the physio', 'Labelled Physio in the app.']
   };
   const secOf = (it) => (it.t === 'pr' ? 'prog' : it.t === 'wo' ? 'wo' : it.t === 'nt' || it.t === 'none' ? 'nt' : it.t === 'q' ? 'q' : null);
@@ -1510,7 +1510,7 @@ export function exReportHtml(X) {
       }
       if (it.t === 'nt') {
         const n = X.notes[it.r];
-        html += `<div class="nrow" data-i="${i}"><div class="lg"><b>${esc(n.when)}</b> · ${esc(n.what)}</div><div class="wr"><b>${esc(X.first)} wrote</b>“${esc(n.text)}”</div></div>`;
+        html += `<div class="nrow" data-i="${i}"><div class="lg"><b>${esc(n.when)}</b> · ${esc(n.what)}</div><div class="wr"><b>${n.who ? esc(n.who) + ' wrote' : 'Written'}</b>“${esc(n.text)}”</div></div>`;
         return;
       }
       if (it.t === 'none') { html += `<p class="nnone" data-i="${i}">No notes written in this period.</p>`; return; }
@@ -1522,7 +1522,7 @@ export function exReportHtml(X) {
     });
     closeQ();
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>Exercise and physio</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">The programme as set, what was done day by day, how it felt, and ${esc(X.first)}'s own notes, for the physio or trainer.</div></div><div class="who"><strong>${esc(X.patient)}</strong>Period: ${esc(X.period)}<br>Prepared: ${esc(X.prepared)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Exercise and physio</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">The programme as set, what was done day by day, how it felt, and the notes written, for the physio or trainer.</div></div><div class="who"><strong>${esc(X.patient)}</strong>Period: ${esc(X.period)}<br>Prepared: ${esc(X.prepared)}</div></div>`
         + `<div class="tiles ex">${X.tiles.map((t) => `<div class="tile"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div><div class="n">${esc(t.n)}</div></div>`).join('')}</div>`
       : `<div class="runner"><h2>Exercise and physio</h2><span>${esc(X.patient)} · ${esc(X.period)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${top}<div class="wbody">${html}</div><div class="foot"><span>Ticks, scores and notes as logged in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
@@ -1585,7 +1585,7 @@ export function summaryReportHtml(G) {
     });
     close();
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>${esc(G.period)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>Period: ${esc(G.period)}<br>Prepared: ${esc(G.prepared)}</div></div>`
       : `<div class="runner"><h2>${esc(G.title)}</h2><span>${esc(G.patient)} · ${esc(G.period)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${top}<div class="sbody">${html}</div><div class="foot"><span>My own record, kept in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');

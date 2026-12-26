@@ -1,11 +1,11 @@
 
 const ALLOWED_ORIGINS = ['https://mymedicaldaybook.co.uk', 'https://www.mymedicaldaybook.co.uk', 'https://app.mymedicaldaybook.co.uk', 'capacitor://localhost', 'https://localhost'];
 
-const ICS_KINDS = { chemo: 'Chemotherapy', radio: 'Radiotherapy', immuno: 'Immunotherapy', inject: 'Injection', infuse: 'Infusion', appt: 'Appointment', other: 'Treatment' };
+const ICS_KINDS = { chemo: 'Chemotherapy', radio: 'Radiotherapy', immuno: 'Immunotherapy', inject: 'Injection', infuse: 'Infusion', appt: 'Appointment', other: 'Treatment', home: 'Treatment at home' };
 const ICS_EVENT = /^(\d{4})(\d{2})(\d{2})\.([a-z]{4,6})(?:\.(\d{1,3})\.(\d{1,3}))?$/;
 function icsTitle(kind, cycle, session, plain) {
-  if (plain) return kind === 'inject' ? 'Treatment at home' : 'Hospital appointment';
-  return ICS_KINDS[kind] + (cycle ? ', cycle ' + cycle + ', session ' + session : '');
+  if (plain) return kind === 'inject' || kind === 'home' ? 'Treatment at home' : 'Hospital appointment';
+  return ICS_KINDS[kind] + (cycle ? '\\, cycle ' + cycle + '\\, session ' + session : '');
 }
 function handleIcs(url) {
   const plain = url.searchParams.get('w') !== 't';
@@ -15,14 +15,14 @@ function handleIcs(url) {
   let n = 0;
   for (const item of list) {
     const m = ICS_EVENT.exec(item);
-    if (!m || !ICS_KINDS[m[4]]) continue;
+    if (!m || !ICS_KINDS[m[4]] || +m[1] < 2000 || +m[1] > 2100) continue;
     const start = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
     if (isNaN(start) || start.getUTCDate() !== +m[3]) continue;
     const end = new Date(start.getTime() + 864e5);
     const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
-    lines.push('BEGIN:VEVENT', 'UID:' + ymd(start) + '-' + m[4] + '@mymedicaldaybook.co.uk', 'DTSTAMP:' + stamp,
+    lines.push('BEGIN:VEVENT', 'UID:' + ymd(start) + '-' + n + '@mark1apps', 'DTSTAMP:' + stamp,
       'DTSTART;VALUE=DATE:' + ymd(start), 'DTEND;VALUE=DATE:' + ymd(end), 'SUMMARY:' + icsTitle(m[4], m[5], m[6], plain),
-      'DESCRIPTION:Added from Daybook', 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      ...(plain ? [] : ['DESCRIPTION:Added from Daybook']), 'TRANSP:TRANSPARENT', 'END:VEVENT');
     n++;
   }
   lines.push('END:VCALENDAR');
@@ -73,20 +73,6 @@ export default {
         for (const d of subs) results.push(await sendPush(env, fs, d, { title: 'Daybook', body: 'Reminders are working on this phone.', tag: 'test', url: appUrl('meds') }));
         return json({ phones: subs.length, results });
       }
-      if (url.pathname === '/remind-now' && request.method === 'GET') {
-        if (!isOperatorKey(request, env)) return json({ error: 'Unauthorised' }, 401);
-        return json(await runReminders(env, { rebuild: url.searchParams.get('rebuild') === '1' }));
-      }
-      if (url.pathname === '/usage' && request.method === 'GET') {
-        if (!isOperatorKey(request, env)) return json({ error: 'Unauthorised' }, 401);
-        if (url.searchParams.get('rebuild') === '1') return json({ error: 'moved', message: 'Counted nightly by the Count usage workflow (v426)' }, 400);
-        const fs = await firestore(env);
-        return json(readUsageDoc(await fs.get(USAGE_PATH)) || { error: 'none', message: 'No counts yet. Add ?rebuild=1 to count now.' });
-      }
-      if (url.pathname === '/ai-usage' && request.method === 'GET') {
-        if (!isOperatorKey(request, env)) return json({ error: 'Unauthorised' }, 401);
-        return json(await aiUsage(env));
-      }
       return withCors(request, json({ error: 'Not found' }, 404));
     } catch (e) {
       if (e && e.circleMismatch) return withCors(request, json({ error: 'other-circle', message: 'This sign-in was switched to another care circle on another device. Close Daybook and open it again, then try once more.' }, 409));
@@ -126,14 +112,16 @@ async function sha256Hex(s) {
 }
 const hp = (hid, path) => 'households/' + hid + '/' + path;
 
+const HEALTH_A_DAY = 300, HEALTH_DAYS_EACH = 40;
 async function handleHealthApp(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   if (a.demo) return json({ ok: true, demo: true });
   const { who, fs } = a;
   const me = await memberOf(fs, who.uid);
-  if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Supporters cannot bring in health readings.' }, 403);
+  if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Someone who can only look cannot bring in health readings.' }, 403);
   const circle = await circleOf(fs, me.hid);
   if (me.relation === 'carer' || (circle.patientUid && circle.patientUid !== who.uid)) return json({ error: 'patient-only', message: 'Only the patient\'s own phone can bring in health readings.' }, 403);
+  if (!(await take(fs, hp(me.hid, 'bridge/limits'), 'health', londonNow().day, HEALTH_A_DAY))) return json({ error: 'limit', message: 'That is as many health updates as one day can take. They will catch up tomorrow.' }, 429);
   const body = await readJson(request, BODY_BIG);
   if (!body || !body.data) return json({ error: 'Expected JSON' }, 400);
   return json(await ingestHealth(fs, me.hid, body, body.source === 'health-connect' ? 'health-connect' : 'apple-health-app'));
@@ -149,13 +137,20 @@ async function ingestHealth(fs, hid, body, sourceTag) {
 
   const metrics = ((body.data && Array.isArray(body.data.metrics)) ? body.data.metrics : []).filter((m) => m && typeof m === 'object').slice(0, 60);
   const last = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
-  const dayOf = (v) => { const d = dayText(v); return d && d >= '2000-01-01' && d <= last && Number.isFinite(Date.parse(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d ? d : null; };
+  const daysTaken = new Set();
+  const dayOf = (v) => {
+    const d = dayText(v);
+    if (!d || d < '2000-01-01' || d > last || !Number.isFinite(Date.parse(d + 'T00:00:00Z')) || new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) !== d) return null;
+    if (!daysTaken.has(d) && daysTaken.size >= HEALTH_DAYS_EACH) return null;
+    daysTaken.add(d);
+    return d;
+  };
   const result = { steps: 0, sleep: 0, nutrition: 0, workouts: 0, weight: 0, pulse: 0, skipped: [] };
   const foodDays = {};
   const bodyDays = {};
 
   for (const m of metrics) {
-    const name = String(m.name || '').toLowerCase();
+    const name = String(m.name || '').toLowerCase().slice(0, 40);
     const rows = (Array.isArray(m.data) ? m.data : []).filter((r) => r && typeof r === 'object').slice(0, 20000);
     if (name === 'step_count' || name === 'steps') {
       const perDay = {};
@@ -244,7 +239,7 @@ async function ingestHealth(fs, hid, body, sourceTag) {
       result.skipped.push(name || '(unnamed metric)');
     }
   }
-  const workouts = (body.data && Array.isArray(body.data.workouts)) ? body.data.workouts : [];
+  const workouts = (body.data && Array.isArray(body.data.workouts)) ? body.data.workouts.filter((w) => w && typeof w === 'object').slice(0, 2000) : [];
   const workoutDays = {};
   for (const w of workouts) {
     const day = dayOf(w.start || w.date);
@@ -285,7 +280,7 @@ async function ingestHealth(fs, hid, body, sourceTag) {
     await fs.merge(path, fields);
     result.weight++;
   }
-  await fs.merge(hp(hid, 'bridge/last'), { result: strVal(JSON.stringify(result)) });
+  await fs.merge(hp(hid, 'bridge/last'), { result: strVal(JSON.stringify({ ...result, skipped: result.skipped.slice(0, 20) })) });
   return { ok: true, ...result };
 }
 
@@ -493,7 +488,7 @@ function b64url(bytes) {
 }
 
 const APP_ORIGIN = 'https://app.mymedicaldaybook.co.uk';
-const appUrl = (tab) => APP_ORIGIN + '/' + (tab ? '?tab=' + tab : '');
+const appUrl = (tab, hid) => APP_ORIGIN + '/' + (tab ? '?tab=' + tab + (hid ? '&c=' + hid : '') : '');
 const TZ = 'Europe/London';
 const REMINDER_WINDOW_MIN = 20;
 const NUDGE_AFTER_MIN = 30;
@@ -506,7 +501,8 @@ function dosesCover(times, taken) {
     const before = ts.filter((t) => t <= d).pop();
     const gap = d - (before != null ? before : ts[ts.length - 1] - 1440);
     const ahead = next != null && (next - d <= LOGGED_BEFORE_MIN || (next - d <= 180 && next - d < gap)) ? next : null;
-    const t = back != null ? back : ahead;
+    const nearer = back != null && next != null && next - d <= LOGGED_BEFORE_MIN && next - d < d - back;
+    const t = back != null && !nearer ? back : ahead;
     if (t != null) done.add(t);
   }
   return done;
@@ -544,7 +540,7 @@ function withJump(now, date, zone) {
   return londonNow(new Date((date || new Date()).getTime() - now.minutes * 60000), zone).day !== now.day ? { ...now, gap } : now;
 }
 const dueMinute = (t, now) => (now.gap && t >= now.gap - 60 && t < now.gap ? now.gap : t);
-const nudgeMinute = (t, now) => { const at = dueMinute(t, now); return at === t ? dueMinute(t + NUDGE_AFTER_MIN, now) : at + NUDGE_AFTER_MIN; };
+const nudgeMinute = (t, now) => { const at = dueMinute(t, now); const n = at + NUDGE_AFTER_MIN; return at === t && dueMinute(n, now) !== n ? n + 60 : n; };
 const US_ZONE = /^(America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Juneau|Sitka|Nome|Yakutat|Metlakatla|Adak|Menominee|Indiana\/[A-Za-z_]+|Kentucky\/[A-Za-z_]+|North_Dakota\/[A-Za-z_]+)|Pacific\/Honolulu)$/;
 function usZoneOk(tz) {
   if (!US_ZONE.test(String(tz || ''))) return false;
@@ -566,16 +562,17 @@ function payloadFor(sub, payload, privateBody) {
 }
 
 const PLAN_PATH = 'bridge/reminderPlan';
-const PLAN_BUILD_BATCH = 6;
+const PLAN_BUILD_BATCH = 40;
 const PHONES_A_CIRCLE = 20;
 const TIMES_A_MEDICINE = 12;
 const TIMES_A_CIRCLE = 120;
 const NAME_MAX = 80, DOSE_MAX = 60;
 function shiftDay(day, n) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const TREAT_AFTER_MAX = 14;
 function inTreatWindow(fields, day, sessions) {
   if (f(fields, 'treatmentDays') !== true) return true;
   if (f(fields, 'treatOnDay') !== false && sessions.has(day)) return true;
-  const after = Math.max(0, Math.min(7, Number(f(fields, 'treatAfter')) || 0));
+  const after = Math.max(0, Math.min(TREAT_AFTER_MAX, Number(f(fields, 'treatAfter')) || 0));
   for (let k = 1; k <= after; k++) if (sessions.has(shiftDay(day, -k))) return true;
   return false;
 }
@@ -642,16 +639,17 @@ function rxDue(medicines, day) {
 async function buildPlanEntry(fs, hid, londonDay) {
   const subs = (await fs.list(hp(hid, 'pushSubs'), PLAN_READ_MAX)).filter(phoneOn);
   if (!subs.length) return null;
-  const [profile, medicines, oneOffs] = await Promise.all([fs.get(hp(hid, 'profile/main')), fs.list(hp(hid, 'medicines'), PLAN_READ_MAX), fs.list(hp(hid, 'reminders'), PLAN_READ_MAX)]);
+  const [house, profile, medicines, oneOffs] = await Promise.all([fs.get('households/' + hid), fs.get(hp(hid, 'profile/main')), fs.list(hp(hid, 'medicines'), PLAN_READ_MAX), fs.list(hp(hid, 'reminders'), PLAN_READ_MAX)]);
   const zone = circleZone(profile && profile.fields);
   const day = zone ? londonNow(new Date(), zone).day : londonDay;
   const sessions = new Set();
-  if (medicines.some((m) => f(m.fields, 'treatmentDays') === true && f(m.fields, 'active') !== false)) {
-    const days = Array.from({ length: 9 }, (_, k) => shiftDay(day, -k));
+  const around = medicines.filter((m) => f(m.fields, 'treatmentDays') === true && f(m.fields, 'active') !== false);
+  if (around.length) {
+    const days = Array.from({ length: 1 + Math.max(...around.map((m) => Math.max(0, Math.min(TREAT_AFTER_MAX, Number(f(m.fields, 'treatAfter')) || 0)))) }, (_, k) => shiftDay(day, -k));
     const docs = await Promise.all(days.map((d) => fs.get(hp(hid, 'days/' + d)).catch(() => null)));
     docs.forEach((doc, k) => { if (doc && doc.fields && f(doc.fields, 'chemo') === true && f(doc.fields, 'notGiven') !== true && !['appt', 'other'].includes(f(doc.fields, 'treatment'))) sessions.add(days[k]); });
   }
-  const entry = planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions);
+  const entry = { ...planEntryFromDocs(subs, profile, medicines, oneOffs, day, sessions), since: String((house && f(house.fields, 'createdAt')) || '').slice(0, 10) };
   if (subs.length > PHONES_A_CIRCLE || entry.times.length >= TIMES_A_CIRCLE) console.error('plan', hidden(hid), 'over a limit: phones', subs.length, 'times', entry.times.length);
   return entry;
 }
@@ -659,7 +657,7 @@ const planTimes = (list) => ({ arrayValue: { values: list.map((x) => ({ mapValue
 const readTimes = (field) => (((field || {}).arrayValue || {}).values || []).map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), t: Number(f(t, 't')), name: f(t, 'name') || 'Medicine', dose: f(t, 'dose') || '', bf: f(t, 'bf') === true }; });
 const planEntryFields = (e) => ({ mapValue: { fields: {
   phones: { integerValue: String(e.phones) }, nudge: { booleanValue: !!e.nudge }, oneOff: { booleanValue: !!e.oneOff },
-  day: strVal(e.day || ''), ...(e.off ? { off: { booleanValue: true } } : {}), ...(e.tz ? { tz: strVal(e.tz) } : {}),
+  day: strVal(e.day || ''), ...(e.since ? { since: strVal(e.since) } : {}), ...(e.off ? { off: { booleanValue: true } } : {}), ...(e.tz ? { tz: strVal(e.tz) } : {}),
   rx: { arrayValue: { values: (e.rx || []).map((x) => ({ mapValue: { fields: { medId: strVal(x.medId), key: strVal(x.key), left: { integerValue: String(x.left) }, name: strVal(x.name) } } })) } },
   ...(e.late && e.late.length ? { late: planTimes(e.late) } : {}),
   times: planTimes(e.times)
@@ -671,7 +669,7 @@ function readPlanDoc(doc) {
   Object.keys(hh).forEach((hid) => {
     const e = (hh[hid].mapValue || {}).fields || {};
     const rx = ((e.rx || {}).arrayValue || {}).values || [];
-    households[hid] = { phones: Number(f(e, 'phones') || 0), nudge: f(e, 'nudge') === true, oneOff: f(e, 'oneOff') === true, tz: f(e, 'tz') || '', day: f(e, 'day') || '', ...(f(e, 'off') === true ? { off: true } : {}),
+    households[hid] = { phones: Number(f(e, 'phones') || 0), nudge: f(e, 'nudge') === true, oneOff: f(e, 'oneOff') === true, tz: f(e, 'tz') || '', day: f(e, 'day') || '', since: f(e, 'since') || '', ...(f(e, 'off') === true ? { off: true } : {}),
       rx: rx.map((v) => { const t = (v.mapValue || {}).fields || {}; return { medId: f(t, 'medId'), key: f(t, 'key'), left: Number(f(t, 'left') || 0), name: f(t, 'name') || 'Medicine' }; }),
       times: readTimes(e.times), late: readTimes(e.late) };
   });
@@ -684,7 +682,7 @@ async function writePlan(fs, plan) {
 const PLAN_BYTES_MAX = 880000;
 const entryBytes = (hid, e) => new TextEncoder().encode(hid + JSON.stringify(e)).length + 60;
 function trimPlan(plan) {
-  const sizes = Object.entries(plan.households).map(([hid, e]) => [hid, entryBytes(hid, e)]).sort((x, y) => y[1] - x[1]);
+  const sizes = Object.entries(plan.households).map(([hid, e]) => [hid, entryBytes(hid, e), e.since || '']).sort((x, y) => y[2].localeCompare(x[2]) || y[1] - x[1]);
   let total = sizes.reduce((n, x) => n + x[1], 0);
   const cut = [];
   while (total > PLAN_BYTES_MAX && sizes.length) { const [hid, n] = sizes.shift(); delete plan.households[hid]; total -= n; cut.push(hid); }
@@ -693,22 +691,27 @@ function trimPlan(plan) {
 }
 async function savePlan(fs, plan, touched, whole) {
   const cut = trimPlan(plan);
-  if (whole) return writePlan(fs, plan);
+  if (whole) { await writePlan(fs, plan); return cut; }
   const ids = [...new Set([...touched, ...cut])];
   const kept = Object.fromEntries(ids.filter((id) => plan.households[id]).map((id) => [id, planEntryFields(plan.households[id])]));
   try {
     await fs.commitMerge(PLAN_PATH, { day: strVal(plan.day), built: nowTs(), cursor: strVal(plan.cursor || ''), trying: strVal(''), rebuilding: { booleanValue: !!plan.rebuilding }, households: { mapValue: { fields: kept } } },
       ['day', 'built', 'cursor', 'trying', 'rebuilding', ...ids.map((id) => 'households.`' + id + '`')]);
   } catch (e) { console.error('plan save', e && e.message); await writePlan(fs, plan); }
+  return cut;
+}
+async function tellSupportFull(env, fs, day, n) {
+  if (!(await take(fs, LIMITS, 'planFull', day, 1))) return;
+  await mailFrom(env, 'support@mymedicaldaybook.co.uk', 'Daybook: the reminder list is full', 'The list that holds every reminder time is full, so ' + n + ' of the newest care circles have been left out and will not get medicine reminders. It needs making bigger now.', 'Open Daybook', APP_ORIGIN, '', 'This is sent once a day while the list is full.');
 }
 async function buildPlanStep(fs, plan, touched = new Set()) {
   const ids = (await fs.ids('households')).sort();
   const todo = ids.filter((id) => id > (plan.cursor || '')).slice(0, PLAN_BUILD_BATCH);
-  for (const hid of todo) {
+  await inTurns(todo, CIRCLES_AT_ONCE, async (hid) => {
     try { const e = await buildPlanEntry(fs, hid, plan.day); if (e) plan.households[hid] = e; else delete plan.households[hid]; touched.add(hid); }
     catch (e) { console.error('plan', hidden(hid), e && e.message); }
-    plan.cursor = hid;
-  }
+  });
+  if (todo.length) plan.cursor = todo[todo.length - 1];
   if (todo.length < PLAN_BUILD_BATCH) {
     for (const hid of Object.keys(plan.households)) if (!ids.includes(hid)) { delete plan.households[hid]; touched.add(hid); }
     plan.rebuilding = false; plan.cursor = '';
@@ -744,7 +747,7 @@ async function handlePlan(request, env) {
   if (a.demo) return json({ ok: true, demo: true });
   const { who, fs } = a;
   const me = await memberOf(fs, who.uid);
-  if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Supporters cannot change reminders.' }, 403);
+  if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Someone who can only look cannot change reminders.' }, 403);
   const body = await readJson(request);
   if (!(await take(fs, hp(me.hid, 'bridge/limits'), 'plan', londonNow().day, PLANS_A_DAY))) return json({ error: 'limit', message: 'That is as many changes to reminders as one day can take. They will catch up tomorrow.' }, 429);
   const what = body && body.what === 'oneoff' ? 'oneoff' : 'refresh';
@@ -805,7 +808,8 @@ async function runReminders(env, opts = {}) {
     changed = true;
     console.error('plan: a batch that stopped the last run was passed over');
   }
-  if (changed || rebuilt) await savePlan(fs, plan, touched, whole);
+  const cut = changed || rebuilt ? await savePlan(fs, plan, touched, whole) : [];
+  if (cut.length) await tellSupportFull(env, fs, now.day, cut.length).catch((err) => console.error('plan full email', err && err.message));
   await recordReminderHealth(env, fs, now.day, out).catch((err) => console.error('reminder health', err && err.message));
   return { households: Object.keys(plan.households).length, rebuilt, rebuilding: !!plan.rebuilding, due: Object.keys(out).length, ...out };
 }
@@ -901,11 +905,11 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       const itsTimes = plan.times.filter((y) => y.medId === medId && !gone.includes(y.t)).map((y) => y.t);
       const takenSince = dosesCover(itsTimes, taken).has(t) || await takenLastNight(medId, t, itsTimes, taken);
       if (!sentSet.has(key) && now.minutes >= at && now.minutes < at + REMINDER_WINDOW_MIN && !takenSince) {
-        await send(key, { title: 'Daybook', body: `${name} ${dose}`.trim() + ' is due' + bf, tag: key, url: appUrl('today') }, 'A medicine is due');
+        await send(key, { title: 'Daybook', body: `${name} ${dose}`.trim() + ' is due' + bf, tag: key, url: appUrl('today', hid) }, 'A medicine is due');
       }
       const nudgeKey = key + '|nudge';
       if (!sentSet.has(nudgeKey) && now.minutes >= again && now.minutes < again + REMINDER_WINDOW_MIN && !takenSince) {
-        await send(nudgeKey, { title: 'Daybook', body: `Still to take: ${name} ${dose}`.trim() + bf, tag: nudgeKey, url: appUrl('meds') }, 'A medicine is still to take');
+        await send(nudgeKey, { title: 'Daybook', body: `Still to take: ${name} ${dose}`.trim() + bf, tag: nudgeKey, url: appUrl('meds', hid) }, 'A medicine is still to take');
       }
     }
   }
@@ -918,8 +922,8 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
     const at = now.minutes + 1440, key = `${x.medId}|${x.t}`, nudged = at >= x.t + NUDGE_AFTER_MIN;
     const tag = key + (nudged ? '|nudge' : '');
     if (sentSet.has(tag + '|late') || (!nudged && at >= x.t + REMINDER_WINDOW_MIN)) continue;
-    if (nudged) await send(tag + '|late', { title: 'Daybook', body: `Still to take: ${x.name} ${x.dose}`.trim() + bf, tag, url: appUrl('meds') }, 'A medicine is still to take');
-    else await send(tag + '|late', { title: 'Daybook', body: `${x.name} ${x.dose}`.trim() + ' is due' + bf, tag, url: appUrl('today') }, 'A medicine is due');
+    if (nudged) await send(tag + '|late', { title: 'Daybook', body: `Still to take: ${x.name} ${x.dose}`.trim() + bf, tag, url: appUrl('meds', hid) }, 'A medicine is still to take');
+    else await send(tag + '|late', { title: 'Daybook', body: `${x.name} ${x.dose}`.trim() + ' is due' + bf, tag, url: appUrl('today', hid) }, 'A medicine is due');
   }
   const nudgeKey = 'stretch|' + now.day;
   if (plan.nudge && now.minutes >= STRETCH_NUDGE_AT && now.minutes < STRETCH_NUDGE_AT + REMINDER_WINDOW_MIN && !sentSet.has(nudgeKey)) {
@@ -929,7 +933,7 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       const exEntries = await fs.query(hp(hid, 'entries'), { day: now.day, type: 'exercise' }, PLAN_READ_MAX);
       const exDoc = await fs.get(hp(hid, 'exercise/' + now.day));
       const due = stretchNudgeDue({ minutes: now.minutes, nudgeOn, exerciseLogged: exEntries.length > 0, stretchTicked: stretchTickedOn(profile.fields, exDoc ? exDoc.fields : null, now.day), alreadySent: false });
-      if (due) await send(nudgeKey, { title: 'Daybook', body: 'Your gentle exercises are there if you feel up to them. No pressure.', tag: nudgeKey, url: appUrl('exercise') }, null);
+      if (due) await send(nudgeKey, { title: 'Daybook', body: 'Today\u2019s gentle exercises are there if they would help. No pressure.', tag: nudgeKey, url: appUrl('exercise', hid) }, null);
     }
   }
   const rxSent = [];
@@ -939,7 +943,7 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       if (!sentSet.has(key)) {
         const [rxOn, rxDays] = x.key.split('|');
         const last = new Date(shiftDay(rxOn, Number(rxDays) - 1) + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-        const went = await send(key, { title: 'Daybook', body: `${x.name}: your prescription ${x.left ? 'is' : 'was'} due to expire on ${last}.`, tag: key, url: appUrl('today') }, 'A prescription is due to expire');
+        const went = await send(key, { title: 'Daybook', body: `${x.name}: the prescription ${x.left ? 'is' : 'was'} due to expire on ${last}.`, tag: key, url: appUrl('today', hid) }, 'A prescription is due to expire');
         if (!went) continue;
       }
       try { await fs.mergePaths(hp(hid, 'medicines/' + x.medId), { rx: { mapValue: { fields: { alerted: strVal(x.key) } } } }, ['rx.alerted'], true); }
@@ -960,7 +964,7 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       const late = Date.now() - dueAt > 3600000;
       if (!late && madeAt && f(r.fields, 'medId') && !loggedToday) loggedToday = timesDue.length ? doses : await fs.query(hp(hid, 'entries'), { day: now.day, type: 'med' }, PLAN_READ_MAX);
       const loggedSince = !late && madeAt && [...(loggedToday || []), ...await skipsToday()].some((d) => f(d.fields, 'medId') === f(r.fields, 'medId') && new Date(f(d.fields, 'createdAt') || f(d.fields, 'at')).getTime() > madeAt);
-      const went = late || loggedSince || await send('oneoff|' + r.id, { title: 'Daybook', body: `Reminder: ${f(r.fields, 'medName') || 'medicine'} ${f(r.fields, 'dose') || ''}`.trim(), tag: 'oneoff|' + r.id, url: appUrl('today') }, 'Reminder: a medicine to take');
+      const went = late || loggedSince || await send('oneoff|' + r.id, { title: 'Daybook', body: `Reminder: ${f(r.fields, 'medName') || 'medicine'} ${f(r.fields, 'dose') || ''}`.trim(), tag: 'oneoff|' + r.id, url: appUrl('today', hid) }, 'Reminder: a medicine to take');
       if (!went) { oneOffsPending = true; continue; }
       await fs.merge(hp(hid, 'reminders/' + r.id), { sent: { booleanValue: true } });
     }
@@ -1079,6 +1083,11 @@ async function take(fs, path, name, day, limit) {
 const give = (fs, path, name, day) => fs.add(path, name + '_' + day.replace(/-/g, ''), -1).catch(() => {});
 const LIMITS = 'bridge/limits';
 const PLANS_A_DAY = 300;
+async function demoFoodLeft(fs, day) {
+  const doc = await fs.get('bridge/limitsDemo').catch(() => null);
+  if (doc && Number(f(doc.fields, 'food_' + day.replace(/-/g, '')) || 0) >= FOOD_A_DAY) return false;
+  return take(fs, 'bridge/limitsDemo', 'food', day, FOOD_A_DAY);
+}
 const circleDays = (house) => { const t = house && house.fields ? Date.parse(f(house.fields, 'createdAt') || '') : NaN; return Number.isFinite(t) ? (Date.now() - t) / 864e5 : 9999; };
 
 const EXPLAIN_MODEL = 'claude-opus-5-5';
@@ -1087,7 +1096,7 @@ const EXPLAIN_LIMIT_REAL = 40;
 const EXPLAIN_LIMIT_ALL = 600;
 const EXPLAIN_LIMIT_NEW = 10;
 const EXPLAIN_LIMIT_POOL = 200;
-const EXPLAIN_LIMIT_NET = 40;
+const EXPLAIN_LIMIT_NET = 20;
 const NEW_CIRCLE_DAYS = 7;
 const EXPLAIN_LIMIT_MONTH = 60;
 const EXPLAIN_REPORTS_MONTH = 300;
@@ -1110,7 +1119,7 @@ const EXPLAIN_SYSTEM = {
     'One item per exercise, in the order on the sheet. "sets" means sets of repetitions and amount is then the reps per set. "lengths" is swimming lengths: amount is the number of lengths and pool the pool length in metres (25 if not stated). "distance" is a distance to cover: amount in the unit given by "unit". "time" is a target time in minutes for a lengths or distance item, or null. Use "do" with amount 1 for an exercise with no count. days is null when it is every day. Put frequency such as "twice a day" and any holds or cautions in the item note. Leave out anything that is not an exercise. No em dashes.',
   flare: 'You read a flare plan, self-management plan or clinic letter from an inflammatory bowel disease (Crohn\'s or colitis) team, from photos or pasted text, for a patient recording it in an app. ' +
     'Reply with JSON only, no prose and no code fence, in exactly this shape: {"from": string or null, "given": "YYYY-MM-DD" or null, "steps": string, "when": string, "wait": string}. ' +
-    '"from" is who gave the plan (a nurse, a team, a hospital), "given" its date, "steps" what the team told the patient to do when symptoms flare, in their own words tidied into plain UK English sentences, "when" the signs they said should prompt a call (stools a day, blood, temperature, pain, weight), "wait" what to do if it does not settle or out of hours (ring again after so many hours, 111, A&E). ' +
+    '"from" is who gave the plan (a nurse, a team, a hospital), "given" its date, "steps" what the team told the patient to do when symptoms flare, copied word for word as printed, "when" the signs they said should prompt a call (stools a day, blood, temperature, pain, weight), "wait" what to do if it does not settle or out of hours (ring again after so many hours, 111, A&E). ' +
     'Copy only what the document says, never add advice, thresholds or reassurance of your own; an empty string where the document says nothing. No em dashes.',
   sessions: 'You read a treatment plan, a schedule or an appointment letter (chemotherapy, radiotherapy, immunotherapy, injections, infusions or clinic appointments) from photos or pasted text, for a patient putting the dates on a calendar in an app. ' +
     'Reply with JSON only, no prose and no code fence, in exactly this shape: {"from": string or null, "kind": "chemo" or "radio" or "immuno" or "inject" or "infuse" or "appt" or null, "name": string or null, "days": ["YYYY-MM-DD"]}. ' +
@@ -1205,7 +1214,7 @@ function seeFieldsOf(see) {
 }
 const seeOfFields = (fields) => (fields && fields.see && fields.see.arrayValue ? (fields.see.arrayValue.values || []).map((v) => v.stringValue) : null);
 const relationOf = (r) => (['patient', 'carer'].includes(r) ? r : '');
-const INVITE_DAYS = 7;
+const INVITE_DAYS = 7, INVITES_OPEN = 20;
 const HOUSEHOLDS_A_DAY = 2000;
 const HOUSEHOLDS_IP_A_DAY = 100;
 const HOUSEHOLDS_WARN = 500;
@@ -1305,7 +1314,7 @@ async function handleFeedback(request, env) {
   const logFields = logDoc ? logDoc.fields : {};
   const count = f(logFields, 'day') === day ? Number(f(logFields, 'count') || 0) : 0;
   if (count >= FEEDBACK_A_DAY) return json({ error: 'limit', message: 'That is plenty for one day, thank you. Email support@mymedicaldaybook.co.uk if it cannot wait.' }, 429);
-  if (!(await take(fs, hp(me.hid, 'bridge/limits'), 'feedback', day, FEEDBACK_A_DAY))) return json({ error: 'limit', message: 'That is plenty for one day, thank you. Email support@mymedicaldaybook.co.uk if it cannot wait.' }, 429);
+  if (!(await take(fs, 'bridge/verify-' + who.uid, 'feedback', day, FEEDBACK_A_DAY)) || !(await take(fs, hp(me.hid, 'bridge/limits'), 'feedback', day, FEEDBACK_A_DAY))) return json({ error: 'limit', message: 'That is plenty for one day, thank you. Email support@mymedicaldaybook.co.uk if it cannot wait.' }, 429);
   if (f(logFields, 'day') === day) await fs.bump(hp(me.hid, 'bridge/feedbackLog'), { count: 1 }, { updatedAt: nowTs() }); else await fs.set(hp(me.hid, 'bridge/feedbackLog'), { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
   const id = randomCode().slice(0, 20);
   const rec = { household: strVal(me.hid), uid: strVal(who.uid), name: strVal(me.name || ''), role: strVal(me.role), kind: strVal(kind), text: strVal(text), screen: strVal(clean(body.screen, 80)), version: strVal(clean(body.version, 12)), device: strVal(clean(body.device, 160)), at: nowTs() };
@@ -1361,7 +1370,8 @@ function mapOffProduct(code, p) {
   const n = (p && p.nutriments) || {};
   let kcal = num(n['energy-kcal_100g']);
   if (kcal == null) { const kj = num(n['energy-kj_100g']) != null ? num(n['energy-kj_100g']) : num(n['energy_100g']); if (kj != null) kcal = kj / 4.184; }
-  const per100 = { kcal: r1(kcal), prot: r1(num(n['proteins_100g'])), carb: r1(num(n['carbohydrates_100g'])), fat: r1(num(n['fat_100g'])), sat: r1(num(n['saturated-fat_100g'])), sugar: r1(num(n['sugars_100g'])), fibre: r1(num(n['fiber_100g'])), salt: r1(num(n['salt_100g'])) };
+  const upTo = (v, most) => (v == null || v < 0 || v > most ? null : r1(v)), g = (k) => upTo(num(n[k]), 100);
+  const per100 = { kcal: upTo(kcal, 910), prot: g('proteins_100g'), carb: g('carbohydrates_100g'), fat: g('fat_100g'), sat: g('saturated-fat_100g'), sugar: g('sugars_100g'), fibre: g('fiber_100g'), salt: g('salt_100g') };
   const name = clean(p.product_name || p.product_name_en || '', 90);
   const brand = clean(String(p.brands || '').split(',')[0], 40);
   if (!name && !brand) return { found: false, code };
@@ -1399,7 +1409,7 @@ async function handleFood(request, env) {
   const a = await whoIs(request, env); if (a.error) return a.error;
   {
     const me = a.demo ? null : await memberOf(a.fs, a.who.uid), day = londonNow().day;
-    const ok = me && me.hid && me.role ? await take(a.fs, hp(me.hid, 'bridge/limits'), 'food', day, FOOD_A_DAY) : await take(a.fs, LIMITS, 'foodDemo', day, FOOD_A_DAY);
+    const ok = me && me.hid && me.role ? await take(a.fs, hp(me.hid, 'bridge/limits'), 'food', day, FOOD_A_DAY) : await demoFoodLeft(a.fs, day);
     if (!ok) return json({ error: 'limit', message: 'That is as many food look-ups as one day can take. Type the food in for now.' }, 429);
   }
   const body = await readJson(request);
@@ -1463,8 +1473,9 @@ function reportEmailFoot(fromName, replyTo, filename) {
   ].join('\n');
 }
 const UID_RE = /^[A-Za-z0-9]{1,128}$/;
-const OFFICIAL = /\b(nhs|gp|dr|doctors?|surgery|clinic|hospital|hospice|pharmacy|pharmacist|nurse|practice|consultant|support|security|admin|team|service|daybook|medical|police|council|hmrc|gov)\b/i;
-const senderName = (n) => { const t = clean(n, 60); return t && /^[\p{L}\p{M} .'\u2019-]{1,60}$/u.test(t) && !OFFICIAL.test(t) ? t : 'Someone'; };
+const OFFICIAL = /\b(n ?h ?s|g ?p|drs?|prof|professor|admin|team|bank|gov|hm)\b|doctor|surger|clinic|hospital|hospice|pharmac|nurse|nursing|practice|consultant|oncolog|royal |support|security|service|daybook|medical|police|council|hmrc|revenue|government/i;
+const mixedLetters = (t) => /\p{Script=Latin}/u.test(t) && /[^\p{Script=Latin}\p{M} .'\u2019-]/u.test(t);
+const senderName = (n) => { const t = clean(n, 60); return t && /^[\p{L}\p{M} .'\u2019-]{1,60}$/u.test(t) && !OFFICIAL.test(t.replace(/\./g, '')) && !mixedLetters(t) ? t : 'Someone'; };
 async function circleContacts(fs, hid) {
   const prof = await fs.get(hp(hid, 'profile/main'));
   const calls = prof && prof.fields && prof.fields.calls && prof.fields.calls.arrayValue ? prof.fields.calls.arrayValue.values || [] : [];
@@ -1483,11 +1494,12 @@ async function handleSendReport(request, env) {
   const { who, fs } = a;
   const me = await memberOf(fs, who.uid);
   if (!me.hid || !me.role) return json({ error: 'unauthorised', message: 'This sign-in is not in a care circle yet.' }, 403);
-  if (me.role !== 'family') return json({ error: 'unauthorised', message: 'Supporters cannot send reports.' }, 403);
+  if (me.role !== 'family') return json({ error: 'unauthorised', message: 'Someone who can only look cannot send reports.' }, 403);
   if (me.relation !== 'patient' && !me.sendReports) return json({ error: 'not-allowed', message: 'The patient has not switched on sending reports for you. They can do it under More, Care circle.' }, 403);
   if (!who.email || !EMAIL_RE.test(who.email)) return json({ error: 'no-email', message: 'This sign-in has no email address for replies to go to.' }, 400);
   if (!who.emailVerified) return json({ error: 'unverified', message: 'Confirm your email address first: Daybook sends a link once, then reports can be sent.' }, 403);
   let body = null, pdf = null;
+  if (Number(request.headers.get('Content-Length') || 0) > SEND_PDF_CHARS + 200000) return json({ error: 'too-large', message: 'That PDF is too large to email. Use a shorter range.' }, 413);
   if (/^text\/plain/i.test(request.headers.get('Content-Type') || '')) {
     let all = null;
     try { all = await request.blob(); } catch (e) { all = null; }
@@ -1519,7 +1531,7 @@ async function handleSendReport(request, env) {
   const toName = clean(body.toName, 80);
   const typedSubject = clean(body.subject, 130);
   const about = typedSubject.replace(/^(?:my medical )?daybook\b[\s:,-]*/i, '').replace(/^report\b[\s:,-]*/i, '');
-  const subject = 'Daybook report' + (about ? ': ' + about : '');
+  const subject = 'Daybook report' + (about && !/:\/\/|www\.|@|\d{6,}/i.test(about) ? ': ' + about : '');
   const text = String(body.text || '').replace(/\r/g, '').trim().slice(0, 6000);
   const filename = (clean(body.filename, 90).replace(/[^\w .()-]/g, '').replace(/\.[A-Za-z0-9]{1,5}$/, '') || 'Daybook report') + '.pdf';
   const asked = clean(body.fromName, 60);
@@ -1543,7 +1555,7 @@ async function handleSendReport(request, env) {
   const foot = reportEmailFoot(sender, who.email, filename);
   let r, data = null;
   try {
-    const shell = JSON.stringify({ from, to: [toName ? `${toName.replace(/["<>,]/g, '')} <${to}>` : to], cc: [who.email], reply_to: who.email, subject, text: text + '\n\n--\n' + foot, html: reportEmailHtml(text, foot), attachments: [{ filename, content: '__DAYBOOK_PDF__' }], headers: { 'X-Entity-Ref-ID': randomCode().slice(0, 16) } });
+    const shell = JSON.stringify({ from, to: [toName ? `"${toName.replace(/[^\p{L}\p{M}\p{N} .'\u2019()-]/gu, '').trim()}" <${to}>` : to], cc: [who.email], reply_to: who.email, subject, text: text + '\n\n--\n' + foot, html: reportEmailHtml(text, foot), attachments: [{ filename, content: '__DAYBOOK_PDF__' }], headers: { 'X-Entity-Ref-ID': randomCode().slice(0, 16) } });
     const at = shell.indexOf('"__DAYBOOK_PDF__"');
     r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
       body: new Blob([shell.slice(0, at) + '"', pdf, '"' + shell.slice(at + '"__DAYBOOK_PDF__"'.length)]) });
@@ -1574,6 +1586,14 @@ async function signInEmail(sa, uid) {
 async function emailConfirmed(sa, who) {
   if (who.emailVerified) return true;
   try { return (await signInEmail(sa, who.uid)).confirmed; } catch (e) { console.error('email check', e && e.message); return false; }
+}
+async function confirmFirst(request, env, a, why, then) {
+  const { who, fs } = a;
+  if (await emailConfirmed(a.sa, who)) return null;
+  const sent = await fs.get('bridge/verify-' + who.uid);
+  const justSent = sent && f(sent.fields, 'day') === londonNow().day && Number(f(sent.fields, 'count') || 0) > 0 && Date.now() - Date.parse(f(sent.fields, 'updatedAt') || '') < 10 * 60000;
+  if (!justSent) { const r = await handleVerifyEmail(request, env); if (!r.ok) { const no = await r.json().catch(() => ({})); return json({ error: 'unverified', message: why + ' ' + (no.message || 'The link could not be sent just now. Try again in a minute.') }, 403); } }
+  return json({ error: 'unverified', message: why + ' A link has been sent to ' + who.email + '. Look in junk or spam too. Tap the link, then come back here and ' + then + '.' }, 403);
 }
 const FEEDBACK_KEEP_DAYS = 365;
 async function dropFeedback(fs, where) {
@@ -1739,11 +1759,11 @@ async function handleVerifyEmail(request, env) {
   if (addrCount >= VERIFY_A_DAY) return json({ error: 'limit', message: 'That is enough links for one day. Use the newest one, or try again tomorrow.' }, 429);
   const g = await fs.get('bridge/global');
   const allVerify = g && f(g.fields, 'verifyDay') === day ? Number(f(g.fields, 'verify') || 0) : 0;
-  if (allVerify >= VERIFY_ALL_A_DAY) return json({ error: 'limit', message: 'Daybook has sent all the confirmation emails it can today. Try again tomorrow.' }, 429);
+  if (allVerify >= VERIFY_ALL_A_DAY) return json({ error: 'limit', message: 'Daybook has sent all the confirmation emails it can today. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
   const enough = json({ error: 'limit', message: 'That is enough links for one day. Use the newest one, or try again tomorrow.' }, 429);
   if (!(await take(fs, logPath, 'verify', day, VERIFY_A_DAY))) return enough;
   if (!(await take(fs, addrPath, 'verify', day, VERIFY_A_DAY))) return enough;
-  if (!(await take(fs, LIMITS, 'verify', day, VERIFY_ALL_A_DAY))) return json({ error: 'limit', message: 'Daybook has sent all the confirmation emails it can today. Try again tomorrow.' }, 429);
+  if (!(await take(fs, LIMITS, 'verify', day, VERIFY_ALL_A_DAY))) return json({ error: 'limit', message: 'Daybook has sent all the confirmation emails it can today. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
   if (logDoc && f(logDoc.fields, 'day') === day) await fs.bump(logPath, { count: 1 }, { updatedAt: nowTs() }); else await fs.merge(logPath, { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
   if (addrDoc && f(addrDoc.fields, 'day') === day) await fs.bump(addrPath, { count: 1 }, { updatedAt: nowTs() }); else await fs.merge(addrPath, { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
   if (g && f(g.fields, 'verifyDay') === day) await fs.bump('bridge/global', { verify: 1 }); else await fs.merge('bridge/global', { verifyDay: strVal(day), verify: intVal(1) });
@@ -1764,7 +1784,7 @@ async function handleVerifyEmail(request, env) {
     return json({ error: 'link', message: 'Could not make the link just now. Try again in a minute.' }, 502);
   }
   const me = await memberOf(fs, who.uid);
-  const name = clean(me.name, 40);
+  const name = /^[\p{L}\p{M}.'\u2019-]{1,24}( [\p{L}\p{M}.'\u2019-]{1,24})?$/u.test(clean(me.name, 40)) ? clean(me.name, 40) : '';
   const link = APP_ORIGIN + '/?verify=' + encodeURIComponent(code);
   const subject = 'Confirm your email for My Medical Daybook';
   const text = (name ? 'Hello ' + name + ',' : 'Hello,') + '\n\n' + VERIFY_WORDS + '\n\nConfirm my email:\n' + link + '\n\n' + VERIFY_IGNORE +
@@ -1783,7 +1803,7 @@ async function handleVerifyEmail(request, env) {
   if (!r.ok) {
     await linkBack();
     console.error('verify-email: refused', r.status, await r.text().catch(() => ''));
-    return json({ error: 'refused', message: r.status === 429 ? 'Daybook has sent all the emails it can today. Try again tomorrow.' : 'The email service would not send it just now. Try again in a minute.' }, 502);
+    return json({ error: 'refused', message: r.status === 429 ? 'Daybook has sent all the emails it can today. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' : 'The email service would not send it just now. Try again in a minute.' }, 502);
   }
   return json({ ok: true, to: who.email });
 }
@@ -1813,7 +1833,7 @@ async function countToday(request, fs, name, limit, day) {
   } catch (e) { console.error('count', name, e && e.message); return true; }
 }
 async function handleResetPassword(request, env) {
-  const quiet = json({ ok: true, message: 'If that address has a Daybook sign-in, a reset email is on its way. Check the junk folder too.' });
+  const quiet = json({ ok: true, message: 'If that address has a Daybook sign-in, a reset email is on its way. Check the junk folder too. If nothing comes in ten minutes, email support@mymedicaldaybook.co.uk.' });
   const body = (await readJson(request, 4000)) || {};
   const email = String(body && body.email || '').trim().toLowerCase();
   if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/.test(email)) return json({ error: 'email', message: 'Type your email address first, then tap Forgotten your password.' }, 400);
@@ -1821,16 +1841,16 @@ async function handleResetPassword(request, env) {
   if (RESET_NEVER.includes(email.replace(/\+[^@]*@/, '@'))) return quiet;
   const fs = await firestore(env);
   const day = londonNow().day;
-  const busy = json({ error: 'busy', message: 'Daybook has sent all the reset emails it can today.' }, 429);
+  const busy = json({ error: 'busy', message: 'Daybook has sent all the reset emails it can today. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
   if (!(await countToday(request, fs, 'reset', RESET_IP_A_DAY, day))) return busy;
   const addrPath = 'bridge/reset-addr-' + (await sha256Hex(email)).slice(0, 24);
   const addrDoc = await fs.get(addrPath);
   const af = addrDoc && addrDoc.fields;
   const addrCount = af && f(af, 'day') === day ? Number(f(af, 'count') || 0) : 0;
-  if (addrCount >= RESET_A_DAY || !(await take(fs, addrPath, 'reset', day, RESET_A_DAY))) return busy;
+  if (addrCount >= RESET_A_DAY || !(await take(fs, addrPath, 'reset', day, RESET_A_DAY))) return json({ error: 'busy', message: 'Reset emails have already been asked for this address today. Use the newest one, and look in the junk folder. If it is not there, email support@mymedicaldaybook.co.uk.' }, 429);
   const g = await fs.get('bridge/global');
   const gf = g && g.fields;
-  if (gf && f(gf, 'resetDay') === day && Number(f(gf, 'reset') || 0) >= RESET_ALL_A_DAY) return json({ error: 'busy', message: 'Daybook has sent all the reset emails it can today.' }, 429);
+  if (gf && f(gf, 'resetDay') === day && Number(f(gf, 'reset') || 0) >= RESET_ALL_A_DAY) return json({ error: 'busy', message: 'Daybook has sent all the reset emails it can today. Try again tomorrow, or email support@mymedicaldaybook.co.uk.' }, 429);
   if (addrCount) await fs.bump(addrPath, { count: 1 }, { updatedAt: nowTs() }); else await fs.merge(addrPath, { day: strVal(day), count: intVal(1), updatedAt: nowTs() });
   const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT || '{}');
   let code = '';
@@ -1895,7 +1915,7 @@ function verifyEmailHtml(name, link, o = {}) {
 
 const CONSENT_MODES = ['patient', 'patient-will-agree', 'authority'];
 const AUTHORITY_TYPES = { lpa: 'Lasting Power of Attorney for health and welfare', deputy: 'Court of Protection deputy for personal welfare', parent: 'Parent with parental responsibility for a child under 18' };
-const AUTHORITY_EMAILS_A_DAY = 20;
+const AUTHORITY_EMAILS_A_DAY = 60;
 function consentWords(c) { return clean(c && c.words, 900); }
 async function recordConsent(fs, hid, rec) {
   const house = await fs.get('households/' + hid);
@@ -1929,7 +1949,7 @@ const PROOF_REASONS = {
   names: 'The names do not match the ones on the document.',
   scope: 'The document does not cover health and welfare decisions.',
   copy: 'No copy of the document has reached us, or we could not read it.',
-  parent: 'We need to ask you something before we can approve this. Please email us.'
+  parent: 'We need to ask you something before we can approve this. Please reply to this email.'
 };
 const PARENT_CHECKED = true;
 const PROOF_DAYS = 30, PROOF_KEEP_DAYS = 365, PROOF_TRIES_A_DAY = 10;
@@ -1980,6 +2000,8 @@ async function mailFrom(env, to, subject, words, button, link, name, ignore) {
   } catch (e) { console.error('proof email', e && e.message); return false; }
 }
 async function tellSupportProof(env, fs, n, type) {
+  const was = await fs.get(checkPath(n));
+  if (!(await take(fs, LIMITS, 'authority' + n, londonNow().day, 2)) && was && f(was.fields, 'keyHash')) { await fs.merge(checkPath(n), { told: { booleanValue: true } }); return true; }
   if (!(await take(fs, LIMITS, 'authority', londonNow().day, AUTHORITY_EMAILS_A_DAY))) return false;
   const key = randomCode() + randomCode();
   await fs.merge(checkPath(n), { keyHash: strVal(await sha256Hex(key)) });
@@ -2017,7 +2039,7 @@ async function handleAuthority(request, env) {
     return json({ ok: true, status: 'authority' });
   }
   await fs.set(checkPath(n), { household: strVal(me.hid), by: strVal(who.uid), state: strVal('checking'), type: strVal(got.type), carerName: strVal(got.carerName), sentAt: nowTs(),
-    copy: { booleanValue: got.copy }, email: strVal(who.email || ''), name: strVal(clean(me.name, 40)), told: { booleanValue: false },
+    copy: { booleanValue: got.copy }, email: strVal(who.email || ''), name: strVal(clean(me.name, 40)), told: { booleanValue: false }, ...(f(R, 'keyHash') ? { keyHash: strVal(f(R, 'keyHash')) } : {}),
     ...(got.patientName ? { patientName: strVal(got.patientName) } : {}), ...(got.born ? { born: intVal(got.born) } : {}), ...(got.code ? { code: strVal(got.code) } : {}) });
   await recordConsent(fs, me.hid, consentRecord(who, clean(me.name, 40), 'waiting', 'proof sent', body, { forName: circle.patientName, proof: 'checking', checkNumber: n, authorityType: got.type }));
   await tellSupportProof(env, fs, n, got.type);
@@ -2057,7 +2079,7 @@ async function handleAuthorityCheck(request, env) {
     sentAt: R.sentAt || nowTs(), checkedAt: nowTs(), checkedBy: strVal(who.email), ...(yes ? {} : { reason: strVal(reason), deleteBy: strVal(deleteBy) }) });
   const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
   const told = await mailFrom(env, f(R, 'email'), yes ? 'Your Daybook care circle is ready' : 'Daybook: we need something else from you',
-    yes ? 'We have checked your authority. You can now open Daybook and start recording.' : PROOF_REASONS[reason] + ' Please open Daybook to send it again, or reply to this email. If nothing arrives by ' + day(deleteBy) + ', we will delete the empty care circle.',
+    yes ? 'We have checked your authority. You can now open Daybook and start recording.' : PROOF_REASONS[reason] + (reason === 'parent' ? '' : ' Please open Daybook to send it again, or reply to this email.') + ' If nothing arrives by ' + day(deleteBy) + ', we will delete the empty care circle.',
     'Open Daybook', APP_ORIGIN + '/', name, 'If you did not ask for this, reply to this email and tell us.');
   return json({ ok: true, state: yes ? 'approved' : 'refused', told });
 }
@@ -2164,6 +2186,7 @@ async function handleInvite(request, env) {
   if (!me.hid || me.role !== 'family') return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can invite someone.' }, 403);
   const circle = await circleOf(fs, me.hid);
   if (!runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can invite someone.' }, 403);
+  if (who.email) { const wait = await confirmFirst(request, env, a, 'Before anyone joins your care circle, your email address has to be confirmed.', 'make the invite again'); if (wait) return wait; }
   const body = await readJson(request); if (!body) return json({ error: 'bad-request', message: 'Could not read what was sent.' }, 400);
   const relation = relationOf(body.relation);
   const role = relation === 'patient' ? 'family' : ROLES.includes(body.role) ? body.role : 'readonly';
@@ -2171,6 +2194,7 @@ async function handleInvite(request, env) {
   const name = clean(body.name, 40);
   if (relation === 'patient' && circle.patientUid) return json({ error: 'bad-request', message: 'This circle already has its patient.' }, 400);
   if (relation === 'patient') for (const x of await fs.list(hp(me.hid, 'invites'))) if (f(x.fields, 'relation') === 'patient' && f(x.fields, 'used') !== true) { await fs.remove(hp(me.hid, 'invites/' + x.id)); await fs.remove('inviteCodes/' + x.id).catch(() => {}); }
+  if ((await fs.list(hp(me.hid, 'invites'))).filter((x) => f(x.fields, 'used') !== true && Date.parse(f(x.fields, 'expiresAt') || '') > Date.now()).length >= INVITES_OPEN) return json({ error: 'limit', message: 'There are already ' + INVITES_OPEN + ' invites waiting to be used. Remove one first.' }, 429);
   const code = randomCode();
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400000).toISOString();
   await fs.set(hp(me.hid, 'invites/' + code), { name: strVal(name), role: strVal(role), relation: strVal(relation), createdBy: strVal(who.uid), createdByName: strVal(me.name || ''), createdByRelation: strVal(me.relation || ''), createdAt: nowTs(), expiresAt: { timestampValue: expiresAt }, used: { booleanValue: false }, ...(see ? { see: seeFieldsOf(see).see } : {}) });
@@ -2289,12 +2313,12 @@ async function handleMemberSee(request, env) {
   const role = f(mem.fields, 'role');
   if (typeof body.sendReports === 'boolean') {
     if (uid === who.uid) return json({ error: 'unauthorised', message: 'Only the patient can change this for you.' }, 403);
-    if (role !== 'family') return json({ error: 'bad-request', message: 'Supporters cannot send reports.' }, 400);
+    if (role !== 'family') return json({ error: 'bad-request', message: 'Someone who can only look cannot send reports.' }, 400);
     if ((f(mem.fields, 'relation') || '') === 'patient') return json({ error: 'bad-request', message: 'The patient can always send their own reports.' }, 400);
     await fs.mergePaths(path, { sendReports: { booleanValue: body.sendReports } }, ['sendReports']);
     return json({ ok: true, sendReports: body.sendReports });
   }
-  if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'Family see everything. Only a supporter can be limited.' }, 400);
+  if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'This person can add and change, so they see everything. Only someone who can only look can be limited.' }, 400);
   const see = cleanSee(body.see);
   if (see && !see.length) return json({ error: 'bad-request', message: 'Tick at least one thing they can see, or remove them from the circle.' }, 400);
   if (see) await fs.mergePaths(path, { role: strVal('readonly'), ...seeFieldsOf(see) }, ['role', 'see', 'seeTypes', 'seeCols']);
@@ -2307,7 +2331,7 @@ async function memberAi(fs, me, who, body) {
   const path = hp(me.hid, 'members/' + uid);
   const mem = await fs.get(path);
   if (!mem) return json({ error: 'not-found', message: 'That person is not in this care circle.' }, 404);
-  if (f(mem.fields, 'role') !== 'family' || f(mem.fields, 'relation') === 'patient') return json({ error: 'bad-request', message: 'Supporters cannot use Daybook Assistant.' }, 400);
+  if (f(mem.fields, 'role') !== 'family' || f(mem.fields, 'relation') === 'patient') return json({ error: 'bad-request', message: 'Someone who can only look cannot use Daybook Assistant.' }, 400);
   if (typeof body.aiDecides === 'boolean') {
     if (!(me.role === 'family' && me.relation === 'patient')) return json({ error: 'unauthorised', message: 'Only the patient can choose who decides this for them.' }, 403);
     if (!body.aiDecides) { await fs.mergePaths(path, {}, ['aiDecides']); await dropLapsedAi(fs, me.hid); return json({ ok: true, aiDecides: false, circle: !!(await circleAiState(fs, me.hid)) }); }
@@ -2336,12 +2360,7 @@ async function handleJoin(request, env) {
   if (current.hid && circleList(urecJoin).length >= CIRCLES_MAX) return json({ error: 'limit', message: 'That is as many care circles as one sign-in can hold.' }, 400);
   const name = clean(body.name, 40) || f(inv.fields, 'name') || 'Member';
   if (f(inv.fields, 'relation') === 'patient' && inv.patientUid) return json({ error: 'invite', message: 'This care circle already has its patient. Ask for a new invite as a carer or family member.' }, 409);
-  if (f(inv.fields, 'relation') === 'patient' && who.email && !(await emailConfirmed(a.sa, who))) {
-    const sent = await fs.get('bridge/verify-' + who.uid);
-    const justSent = sent && f(sent.fields, 'day') === londonNow().day && Number(f(sent.fields, 'count') || 0) > 0 && Date.now() - Date.parse(f(sent.fields, 'updatedAt') || '') < 10 * 60000;
-    if (!justSent) { const r = await handleVerifyEmail(request, env); if (!r.ok) { const why = await r.json().catch(() => ({})); return json({ error: 'unverified', message: 'This invite is for the patient, so your email address has to be confirmed first. ' + (why.message || 'The link could not be sent just now. Try again in a minute.') }, 403); } }
-    return json({ error: 'unverified', message: 'This invite is for the patient, so please confirm your email address first. A link has been sent to ' + who.email + '. Look in junk or spam too. Tap the link, then come back here and join again.' }, 403);
-  }
+  if (f(inv.fields, 'relation') === 'patient' && who.email) { const wait = await confirmFirst(request, env, a, 'This invite is for the patient, so your email address has to be confirmed first.', 'join again'); if (wait) return wait; }
   const joinCons = body.consent || {};
   if (body.consent && f(inv.fields, 'relation') === 'patient' && (joinCons.agreed !== true || !consentWords(joinCons))) return json({ error: 'consent', message: 'Please tick the box to agree to Daybook keeping your health information.' }, 400);
   const got = await fs.mergeIf(hp(inv.hid, 'invites/' + code), { used: { booleanValue: true }, usedBy: strVal(who.uid), usedAt: nowTs() }, inv.updateTime);
@@ -2422,6 +2441,7 @@ async function handleCircles(request, env) {
   if (!me.hid) return json({ error: 'unauthorised', message: 'Set up your own care circle first, then open the request again.' }, 403);
   const circle = await circleOf(fs, me.hid);
   if (!circle.house || !runsCircle(circle, who.uid, me)) return json({ error: 'unauthorised', message: 'Only the patient, or whoever set the circle up, can let someone in.' }, 403);
+  if (who.email) { const wait = await confirmFirst(request, env, a, 'Before anyone joins your care circle, your email address has to be confirmed.', 'open the request again'); if (wait) return wait; }
   if (await fs.get(hp(me.hid, 'members/' + asker))) { await fs.remove('askCodes/' + code); return json({ ok: true, already: true, name: askerName }); }
   const arec = await fs.get('users/' + asker);
   if (circleList(arec).length >= CIRCLES_MAX) return json({ error: 'limit', message: askerName + ' is already in as many care circles as one sign-in can hold.' }, 400);
@@ -2433,97 +2453,13 @@ async function handleCircles(request, env) {
   await setCircles(fs, asker, [...alist, me.hid], alist.length ? f(arec.fields, 'household') : me.hid, alist.length ? null : askerName);
   return json({ ok: true, name: askerName, role });
 }
-const AI_PENCE_PER_MTOK_IN = 320, AI_PENCE_PER_MTOK_OUT = 1600;
-async function aiUsage(env) {
-  const fs = await firestore(env);
-  const month = londonNow().day.slice(0, 7);
-  const households = await fs.list('households');
-  const rows = [];
-  let calls = 0, tin = 0, tout = 0;
-  for (const hh of households) {
-    const d = await fs.get(hp(hh.id, 'bridge/explainLog'));
-    if (!d || !d.fields || f(d.fields, 'month') !== month) continue;
-    const c = Number(f(d.fields, 'monthReal') || 0), rp = Number(f(d.fields, 'monthReports') || 0), i = Number(f(d.fields, 'monthTokensIn') || 0), o = Number(f(d.fields, 'monthTokensOut') || 0);
-    calls += c + rp; tin += i; tout += o;
-    rows.push({ household: hh.id, name: f(hh.fields, 'name') || '', calls: c + rp, reports: rp, other: c, tokensIn: i, tokensOut: o, pence: Math.round((i * AI_PENCE_PER_MTOK_IN + o * AI_PENCE_PER_MTOK_OUT) / 1e6) });
-  }
-  rows.sort((a, b) => b.calls - a.calls);
-  return { month, households: households.length, active: rows.length, calls, tokensIn: tin, tokensOut: tout, pence: Math.round((tin * AI_PENCE_PER_MTOK_IN + tout * AI_PENCE_PER_MTOK_OUT) / 1e6), limitPerHousehold: EXPLAIN_LIMIT_MONTH, rows };
-}
 const USAGE_PATH = 'bridge/usage';
-const USAGE_HISTORY_DAYS = 90;
-const USAGE_WEEK = 7;
-const USAGE_MAX_ROWS = 2000;
-const AI_KINDS = ['document', 'report', 'weekly', 'mood', 'pain', 'programme', 'medicine', 'flare', 'sessions', 'results', 'notes', 'label'];
-const dayMinus = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 function readUsageDoc(doc) {
   if (!doc || !doc.fields) return null;
   const F = doc.fields;
   const num = (v) => Number(v && (v.integerValue ?? v.doubleValue) || 0);
   const map = (v) => Object.fromEntries(Object.entries((v && v.mapValue && v.mapValue.fields) || {}).map(([k, x]) => [k, x.mapValue ? map(x) : (x.stringValue ?? num(x))]));
   return { day: f(F, 'day'), built: f(F, 'built'), totals: map(F.totals), history: map(F.history), circles: map(F.circles) };
-}
-const usageVal = (v) => (typeof v === 'string' ? strVal(v) : typeof v === 'object' && v ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, usageVal(x)])) } } : intVal(Number(v) || 0));
-async function countCircle(fs, hh, day) {
-  const hid = hh.id;
-  const from = dayMinus(day, USAGE_WEEK - 1);
-  const days = []; for (let i = 0; i < USAGE_WEEK; i++) days.push(dayMinus(day, i));
-  const docRef = (id) => fs.docName(hp(hid, 'entries/' + id));
-  const [profile, ai, entries7, latest, sent, members, phones, checkins] = await Promise.all([
-    fs.get(hp(hid, 'profile/main')),
-    fs.get(hp(hid, 'bridge/explainLog')),
-    fs.count(hp(hid, 'entries'), { fieldFilter: { field: { fieldPath: 'day' }, op: 'GREATER_THAN_OR_EQUAL', value: strVal(from) } }),
-    fs.run(hp(hid, 'entries'), { orderBy: [{ field: { fieldPath: 'day' }, direction: 'DESCENDING' }], limit: 1 }),
-    fs.count(hp(hid, 'entries'), { fieldFilter: { field: { fieldPath: 'type' }, op: 'EQUAL', value: strVal('sent') } }),
-    fs.count(hp(hid, 'members')),
-    fs.count(hp(hid, 'pushSubs')),
-    fs.count(hp(hid, 'entries'), { fieldFilter: { field: { fieldPath: '__name__' }, op: 'IN', value: { arrayValue: { values: days.flatMap((d) => [docRef(d + '_morning'), docRef(d + '_evening')]).map((n) => ({ referenceValue: n })) } } } })
-  ]);
-  const pf = (profile && profile.fields) || {};
-  const packsMap = pf.packs && pf.packs.mapValue ? pf.packs.mapValue.fields : null;
-  const packs = packsMap ? Object.keys(packsMap).filter((k) => packsMap[k].booleanValue) : ['cancer'];
-  const month = day.slice(0, 7);
-  const af = (ai && ai.fields && f(ai.fields, 'month') === month) ? ai.fields : {};
-  const kinds = Object.fromEntries(Object.entries((af.monthKinds && af.monthKinds.mapValue && af.monthKinds.mapValue.fields) || {}).map(([k, v]) => [k, Number(v.integerValue || 0)]));
-  const aiMonth = Number(f(af, 'monthReal') || 0) + Number(f(af, 'monthReports') || 0);
-  const created = (f(hh.fields, 'createdAt') || '').slice(0, 10);
-  return { created, code: String(f(hh.fields, 'betaCode') || '').slice(0, 24), packs: packs.join(','), members, phones, entries7, checkins7: checkins, last: latest.length ? String(f(latest[0].fields, 'day') || '') : '', ai: aiMonth, kinds, sent, setup: !!(f(pf, 'setupDone') || packsMap) };
-}
-async function buildUsage(env, opts) {
-  opts = opts || {};
-  const fs = await firestore(env);
-  const day = londonNow().day;
-  const before = readUsageDoc(await fs.get(USAGE_PATH));
-  if (opts.ifNotToday && before && before.day === day) return { skipped: 'already counted today', day };
-  const households = (await fs.list('households')).filter((hh) => hh.id !== DEMO_HOUSEHOLD).slice(0, USAGE_MAX_ROWS);
-  const feedback = await fs.count('feedback');
-  const circles = {};
-  const t = { circles: households.length, new7: 0, new30: 0, active7: 0, logging7: 0, checkins7: 0, checkinSlots: 0, members: 0, phones: 0, aiCircles: 0, aiCalls: 0, sent: 0, setup: 0, feedback, packCancer: 0, packIbd: 0, packGeneral: 0, packMenopause: 0 };
-  const kinds = Object.fromEntries(AI_KINDS.map((k) => [k, 0]));
-  const codes = {};
-  for (const hh of households) {
-    const c = await countCircle(fs, hh, day);
-    const pid = (await sha256Hex(hh.id + ':' + (env.BRIDGE_KEY || ''))).slice(0, 8);
-    circles[pid] = { created: c.created, code: c.code, packs: c.packs, members: c.members, phones: c.phones, entries7: c.entries7, checkins7: c.checkins7, last: c.last, ai: c.ai, sent: c.sent, setup: c.setup ? 1 : 0 };
-    if (c.created && c.created >= dayMinus(day, 6)) t.new7++;
-    if (c.created && c.created >= dayMinus(day, 29)) t.new30++;
-    if (c.entries7 > 0) { t.active7++; t.checkinSlots += USAGE_WEEK * 2; }
-    if (c.checkins7 >= USAGE_WEEK) t.logging7++;
-    t.checkins7 += c.checkins7; t.members += c.members; t.phones += c.phones; t.sent += c.sent;
-    if (c.ai > 0) { t.aiCircles++; t.aiCalls += c.ai; }
-    for (const [k, n] of Object.entries(c.kinds)) kinds[k] = (kinds[k] || 0) + n;
-    if (c.setup) t.setup++;
-    if (c.packs.includes('cancer')) t.packCancer++;
-    if (c.packs.includes('ibd')) t.packIbd++;
-    if (c.packs.includes('general')) t.packGeneral++;
-    if (c.packs.includes('menopause')) t.packMenopause++;
-    if (c.code) codes[c.code] = (codes[c.code] || 0) + 1;
-  }
-  const history = Object.fromEntries(Object.entries((before && before.history) || {}).filter(([d]) => d >= dayMinus(day, USAGE_HISTORY_DAYS - 1)));
-  history[day] = { circles: t.circles, active7: t.active7, logging7: t.logging7, checkins7: t.checkins7, aiCalls: t.aiCalls, sent: t.sent };
-  const totals = { ...t, kinds, codes };
-  await fs.set(USAGE_PATH, { day: strVal(day), built: nowTs(), totals: usageVal(totals), history: usageVal(history), circles: usageVal(circles) });
-  return { day, built: new Date().toISOString(), totals, history, circles };
 }
 const USAGE_ACCESS_PATH = 'bridge/usageAccess', USAGE_ACCESS_MAX = 10;
 async function usageAccessList(fs) {
@@ -2710,7 +2646,7 @@ async function handleExplain(request, env) {
     hid = rec && f(rec.fields, 'household');
     if (!hid) return json({ error: 'unauthorised', message: 'This sign-in is not in a care circle yet.' }, 403);
     const mem = await fs.get(hp(hid, 'members/' + who.uid));
-    if (!mem || f(mem.fields, 'role') !== 'family') return json({ error: 'unauthorised', message: 'Supporters cannot use Daybook Assistant.' }, 403);
+    if (!mem || f(mem.fields, 'role') !== 'family') return json({ error: 'unauthorised', message: 'Someone who can only look cannot use Daybook Assistant.' }, 403);
     if (!memberMayUseAi(mem.fields)) return json({ error: 'ai-consent', member: true, message: 'Daybook Assistant is not switched on for you in this care circle. The patient can switch it on under More, their care circle, by your name.' }, 403);
   }
 
@@ -2753,11 +2689,12 @@ async function handleExplain(request, env) {
   const backMonth = async () => { if (!demo) await give(fs, monthPath, ...monthOf); };
   const back = async () => { await give(fs, mine, 'explain', day); await backMonth(); };
   if (!(await take(fs, mine, 'explain', day, own))) { await backMonth(); return json({ error: 'limit', message: demo ? 'The demo has used Daybook Assistant for today. Try again tomorrow, or use Send to my AI app.' : (fresh ? 'In its first week a care circle can use Daybook Assistant ' + own + ' times a day.' : 'Your care circle has used Daybook Assistant\'s requests for today (' + own + ' a day).') + ' Use Send to my AI app, or try again tomorrow.' }, 429); }
-  const pool = demo || fresh || !who.emailVerified;
+  const pool = demo || fresh;
   if (pool && !demo && !(await countToday(request, fs, 'ai', EXPLAIN_LIMIT_NET, day))) { await back(); return json({ error: 'limit', message: 'New care circles on this internet connection have used Daybook Assistant for today. Use Send to my AI app, or try again tomorrow.' }, 429); }
   const full = json({ error: 'limit', message: 'Daybook Assistant has done all it can for today across every circle. Use Send to my AI app, or try again tomorrow.' }, 429);
   if (pool && !(await take(fs, LIMITS, 'explainNew', day, EXPLAIN_LIMIT_POOL))) { await back(); return full; }
   if (!(await take(fs, LIMITS, 'explain', day, EXPLAIN_LIMIT_ALL))) { await back(); if (pool) await give(fs, LIMITS, 'explainNew', day); return full; }
+  if (g && f(g.fields, 'explainDay') === day && Number(f(g.fields, 'explain') || 0) + 1 === EXPLAIN_LIMIT_ALL / 2) await mailFrom(env, 'support@mymedicaldaybook.co.uk', 'Daybook Assistant: half of today\u2019s allowance is used', 'Daybook Assistant has answered ' + EXPLAIN_LIMIT_ALL / 2 + ' of the ' + EXPLAIN_LIMIT_ALL + ' requests it can take today across every care circle.', 'Open Daybook', APP_ORIGIN, '', 'This is sent once a day at most.');
   if (g && f(g.fields, 'explainDay') === day) await fs.bump('bridge/global', { explain: 1 }); else await fs.merge('bridge/global', { explainDay: strVal(day), explain: intVal(1) });
   const sameDayAndMonth = (logDoc && logDoc.fields && logDoc.fields.day && logDoc.fields.day.stringValue === day) && (allFields.month && allFields.month.stringValue === month);
   if (sameDayAndMonth) await fs.bump(hp(hid, 'bridge/explainLog'), { ...(demo ? { demo: 1 } : { real: 1 }), ...(demo || reportKind ? {} : { monthReal: 1 }), ...(demo || !reportKind ? {} : { monthReports: 1 }), ...(demo ? {} : { ['monthKinds.' + kind]: 1 }) }, { updatedAt: { timestampValue: new Date().toISOString() } });
@@ -2864,7 +2801,7 @@ async function googleKey(kid, fetchFn) {
   return googleKeys.keys.find((k) => k.kid === kid) || null;
 }
 
-export const _test = { readCapped, netOf, handleIcs, memberMayUseAi, aiBasis, memberAi, londonNow, circleZone, usZoneOk, buildPlanEntry, ingestHealth, fcmMessage, sendFcm, sendPush, verifyEmailHtml, mapOffProduct, handleFood, verifyFirebaseToken, askClaude, aiErrorMessage, EXPLAIN_SYSTEM, distanceKm, payloadFor, sha256Hex, hp, stretchNudgeDue, stretchTickedOn, planEntryFromDocs, planEntryDue, readPlanDoc, planEntryFields, runReminders, runHouseholdReminders, recordReminderHealth, readReminderHealth, pushOutcome, touchPlan, firestore, buildUsage, countCircle, readUsageDoc, handleUsage, USAGE_PATH };
+export const _test = { readCapped, netOf, handleIcs, memberMayUseAi, aiBasis, memberAi, londonNow, circleZone, usZoneOk, buildPlanEntry, ingestHealth, fcmMessage, sendFcm, sendPush, verifyEmailHtml, mapOffProduct, handleFood, verifyFirebaseToken, askClaude, aiErrorMessage, EXPLAIN_SYSTEM, distanceKm, payloadFor, sha256Hex, hp, stretchNudgeDue, stretchTickedOn, planEntryFromDocs, planEntryDue, readPlanDoc, planEntryFields, runReminders, runHouseholdReminders, recordReminderHealth, readReminderHealth, pushOutcome, touchPlan, firestore, readUsageDoc, handleUsage, USAGE_PATH };
 
 function json(obj, status) { return new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } }); }
 function withCors(request, res) {

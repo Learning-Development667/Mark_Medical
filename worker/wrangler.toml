@@ -6,7 +6,6 @@ workers_dev = true
 
 [vars]
 DEMO_PROJECT_ID = "daybook-demo-34eae"
-BETA_CODES_REQUIRED = ""
 SEND_FROM = "reporting@mymedicaldaybook.co.uk"
 
 [triggers]
