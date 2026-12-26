@@ -8,11 +8,11 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
   collection, doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, getDocsFromServer, getDocFromServer,
-  query, where, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, writeBatch, deleteField, runTransaction,
+  query, where, orderBy, limit, documentId, onSnapshot, serverTimestamp, Timestamp, writeBatch, deleteField, runTransaction,
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '621';
+const APP_VERSION = '622';
 function versionText() { return 'Version ' + APP_VERSION; }
 function hideWebOnly() {
   if (nativeApp()) for (const el of document.querySelectorAll('[data-web-only]')) el.hidden = true;
@@ -2363,6 +2363,7 @@ function stopData() {
   state.recentLoaded = false;
   state.dayEntries = [];
   state.profileLoaded = false;
+  state.oldDefaults = null;
   if (state.profile && state.profile.country) { state.profile = { ...state.profile, country: '' }; showPageWords(); }
 }
 
@@ -2938,7 +2939,7 @@ const WHOLE_REPORT_GROUPS = ['medicines', 'treatment', 'readings', 'pain', 'food
 function seesWholeReports() { return WHOLE_REPORT_GROUPS.every(seesGroup); }
 function seesType(t) { return !state.seeTypes || state.seeTypes.includes(t); }
 function seesCol(c) { return !state.seeCols || state.seeCols.includes(c); }
-function dayMoodOf(day) { return (state.dayMood && state.dayMood[day]) || null; }
+function dayMoodOf(day) { reachDaily('daymood', day); return (state.dayMood && state.dayMood[day]) || null; }
 function seesGroup(g) { return !state.seeTypes || (state.see ? state.see.includes(g) : g === 'medicines' || g === 'treatment' || g === 'readings'); }
 function entryQuery(filters, noIndex) {
   let fl = filters.map((x) => x.slice());
@@ -4823,38 +4824,77 @@ function watchDays() {
   }, (e) => console.error(e));
 }
 
+const DAILY_DAYS = 120, DAILY_STEP = 60;
+const daily = {};
+function watchDaily(col, put) {
+  const list = { col, put, from: addDays(todayStr(), -DAILY_DAYS), parts: [], stopped: false };
+  daily[col] = list;
+  addDailyPart(list, list.from, null);
+  return () => { list.stopped = true; list.parts.forEach((p) => p.stop()); if (daily[col] === list) delete daily[col]; };
+}
+function addDailyPart(list, from, before) {
+  const q = query(hcol(list.col), where(documentId(), '>=', from), ...(before ? [where(documentId(), '<', before)] : []));
+  const part = { q, before, docs: {}, got: !before, wait: null, stop() {} };
+  part.take = (snap) => {
+    if (list.stopped) return;
+    if (!(snap.metadata && snap.metadata.fromCache)) part.got = true;
+    part.docs = {};
+    snap.docs.forEach((d) => { part.docs[d.id] = d.data(); });
+    list.put(Object.assign({}, ...list.parts.map((p) => p.docs)));
+  };
+  list.parts.push(part);
+  part.stop = onSnapshot(q, part.take, (e) => console.error(e));
+}
+function reachDaily(col, day) {
+  const list = daily[col];
+  if (!list || !/^\d{4}-\d\d-\d\d$/.test(day || '') || day >= list.from) return;
+  const before = list.from, step = addDays(before, -DAILY_STEP);
+  list.from = day < step ? day : step;
+  addDailyPart(list, list.from, before);
+}
+function dailyWaiting(col, day) {
+  const list = daily[col];
+  return list ? list.parts.filter((p) => !p.got && day < p.before) : [];
+}
+async function needDaily(day, cols = Object.keys(daily)) {
+  await Promise.all(cols.map((col) => {
+    reachDaily(col, day);
+    return Promise.all(dailyWaiting(col, day).map((p) => {
+      if (!p.wait) p.wait = getDocs(p.q).then((snap) => { if (!p.got) { p.got = true; p.take(snap); } }).finally(() => { p.wait = null; });
+      return p.wait;
+    }));
+  }));
+}
+
 function watchDayMood() {
-  state.unsub.dayMood = onSnapshot(hcol('daymood'), (snap) => {
+  state.unsub.dayMood = watchDaily('daymood', (docs) => {
     const m = {};
-    snap.docs.forEach((d) => { const v = Number(d.data().mood); if (v >= 1 && v <= 5) m[d.id] = v; });
+    Object.keys(docs).forEach((k) => { const v = Number(docs[k].mood); if (v >= 1 && v <= 5) m[k] = v; });
     state.dayMood = m;
     renderChemo();
-  }, (e) => console.error(e));
+  });
 }
 
 function watchExercise() {
-  state.unsub.exercise = onSnapshot(hcol('exercise'), (snap) => {
-    const ex = {};
-    snap.docs.forEach((d) => { ex[d.id] = d.data(); });
-    state.exercise = ex;
+  state.unsub.exercise = watchDaily('exercise', (docs) => {
+    state.exercise = docs;
     renderExercise();
-  }, (e) => console.error(e));
+  });
 }
 
 function watchNutrition() {
-  state.unsub.nutrition = onSnapshot(hcol('nutrition'), (snap) => {
-    const n = {};
-    snap.docs.forEach((d) => { n[d.id] = d.data(); });
-    state.nutrition = n;
+  state.unsub.nutrition = watchDaily('nutrition', (docs) => {
+    state.nutrition = docs;
     if (!$('view-food').hidden) renderFoodDiary();
     if (!$('view-notes').hidden) renderNotesReport();
-  }, (e) => console.error(e));
+  });
 }
 function foodAppMacros(n) {
   const got = (v) => (v == null || v === '' ? null : Number(v) || 0), out = { prot: got(n.prot), carb: got(n.carb), fat: got(n.fat) };
   return !out.prot && !out.carb && !out.fat ? { prot: null, carb: null, fat: null } : out;
 }
 function loggedTotals(day) {
+  reachDaily('nutrition', day);
   const n = state.nutrition[day];
   return n && Number(n.kcal) > 0 ? { kcal: Number(n.kcal) || 0, ...foodAppMacros(n), source: n.source || 'manual' } : null;
 }
@@ -9538,7 +9578,8 @@ const NO_RECORDS = 'Could not fetch your records. Try again when you have signal
 async function loadEntriesFrom(from) {
   if (state.demo) return state.recentEntries.filter((e) => e.day >= from);
   try {
-    return await getEntryDocs(['day', '>=', from]);
+    const [list] = await Promise.all([getEntryDocs(['day', '>=', from]), needDaily(from)]);
+    return list;
   } catch (e) { console.error(e); return null; }
 }
 
@@ -10680,8 +10721,11 @@ $('food-totals').addEventListener('click', () => {
   const dayInput = h('input', { type: 'date', value: todayStr(), max: todayStr() });
   const num = (ph) => h('input', { type: 'text', autocomplete: 'off', inputmode: 'decimal', placeholder: ph });
   const kcal = num('kcal'), prot = num('g'), carb = num('g'), fat = num('g');
-  const fill = () => {
-    const n = state.nutrition[dayInput.value];
+  const fill = async () => {
+    const day = dayInput.value;
+    reachDaily('nutrition', day);
+    if (dailyWaiting('nutrition', day).length) { await needDaily(day, ['nutrition']).catch(() => {}); if (dayInput.value !== day) return; }
+    const n = state.nutrition[day];
     kcal.value = n && n.kcal ? String(Math.round(n.kcal)) : '';
     prot.value = n && n.prot ? String(Math.round(n.prot)) : '';
     carb.value = n && n.carb ? String(Math.round(n.carb)) : '';
@@ -21712,14 +21756,23 @@ function programmeItems() {
   const p = state.profile && state.profile.programme;
   if (p && Array.isArray(p.items)) return p.items;
   const had = new Set(Object.values(state.exercise || {}).flatMap((d) => Object.keys((d && d.done) || {}).filter((k) => d.done[k])));
-  return defaultProgrammeItems().filter((it) => had.has(it.id));
+  return defaultProgrammeItems().filter((it) => had.has(it.id) || (state.oldDefaults && state.oldDefaults.has(it.id)));
+}
+async function findOldDefaults() {
+  const p = state.profile && state.profile.programme;
+  if (!daily.exercise || !state.profileLoaded || state.oldDefaults || (p && Array.isArray(p.items))) return;
+  const found = state.oldDefaults = new Set();
+  try {
+    await Promise.all(defaultProgrammeItems().map(async (it) => { if (!(await getDocs(query(hcol('exercise'), where('done.' + it.id, '==', true), limit(1)))).empty) found.add(it.id); }));
+    if (found.size && state.oldDefaults === found) renderExercise();
+  } catch (e) { console.error(e); if (state.oldDefaults === found) state.oldDefaults = null; }
 }
 function physioPlan() { return (state.profile && state.profile.physio) || {}; }
 function itemDue(item, day) {
   if (item.since && day < item.since) return false;
   return !item.days || !item.days.length || item.days.includes(parseDay(day).getDay());
 }
-function exerciseFor(day) { return state.exercise[day] || {}; }
+function exerciseFor(day) { reachDaily('exercise', day); return state.exercise[day] || {}; }
 function allGoalsDone(day) {
   const due = countedItems().filter((it) => itemDue(it, day));
   if (!due.length) return false;
@@ -21737,7 +21790,10 @@ function newItemId() { return 'x' + Date.now().toString(36) + Math.random().toSt
 $('ex-prev').addEventListener('click', () => { state.exerciseDay = addDays(state.exerciseDay, -1); renderExercise(); });
 $('ex-next').addEventListener('click', () => { if (state.exerciseDay < todayStr()) { state.exerciseDay = addDays(state.exerciseDay, 1); renderExercise(); } });
 $('ex-label').addEventListener('click', () => openDayPicker(state.exerciseDay, (d) => { state.exerciseDay = d; renderExercise(); },
-  async (month) => new Set(Object.keys(state.exercise || {}).filter((d) => d.startsWith(month) && (exerciseFor(d).steps || Object.values(exerciseFor(d).done || {}).some(Boolean))))));
+  async (month) => {
+    await needDaily(month + '-01', ['exercise']).catch(() => {});
+    return new Set(Object.keys(state.exercise || {}).filter((d) => d.startsWith(month) && (exerciseFor(d).steps || Object.values(exerciseFor(d).done || {}).some(Boolean))));
+  }));
 
 function itemFromWorkout(w) {
   const activity = workoutActivity(w.name);
@@ -22130,6 +22186,7 @@ function renderExercise() {
   $('ex-done-tile').classList.toggle('is-green', doneN > 0);
   exerciseLogFor(day);
   cleanDuplicateExercises();
+  findOldDefaults();
 
   const workouts = Array.isArray(rec.workouts) ? rec.workouts : [];
   const items = programmeItems();
@@ -22180,6 +22237,8 @@ async function toggleGoal(day, id) {
   const now = Date.now();
   if (now - (goalTapAt.get(id) || 0) < 600) return;
   goalTapAt.set(id, now);
+  reachDaily('exercise', day);
+  if (dailyWaiting('exercise', day).length) await needDaily(day, ['exercise']).catch(() => {});
   const rec = exerciseFor(day);
   const item = programmeItems().find((it) => it.id === id) || { id };
   const next = !isItemDone(item, rec);
@@ -22249,6 +22308,9 @@ function openStepsSheet(initialDay) {
     const [y, m] = month.split('-').map(Number);
     calTitle.textContent = new Date(y, m - 1, 1).toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
     calNext.disabled = month >= today.slice(0, 7);
+    const shown = month, typed = input.value;
+    reachDaily('exercise', month + '-01');
+    if (dailyWaiting('exercise', month + '-01').length) needDaily(month + '-01', ['exercise']).then(() => { if (month !== shown || !calGrid.isConnected) return; renderCal(); if (input.value === typed) syncInput(); }).catch(() => {});
     const startDow = calStartDow(y, m);
     const daysInMonth = new Date(y, m, 0).getDate();
     const cells = [];

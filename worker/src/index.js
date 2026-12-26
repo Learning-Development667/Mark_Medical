@@ -1092,14 +1092,14 @@ const circleDays = (house) => { const t = house && house.fields ? Date.parse(f(h
 
 const EXPLAIN_MODEL = 'claude-opus-5-5';
 const EXPLAIN_MAX_TOKENS = 4000;
-const EXPLAIN_LIMIT_REAL = 40;
+const EXPLAIN_LIMIT_REAL = 20;
 const EXPLAIN_LIMIT_ALL = 600;
-const EXPLAIN_LIMIT_NEW = 10;
-const EXPLAIN_LIMIT_POOL = 200;
-const EXPLAIN_LIMIT_NET = 20;
+const EXPLAIN_LIMIT_NEW = 40;
+const EXPLAIN_LIMIT_POOL = 400;
+const EXPLAIN_LIMIT_NET = 80;
 const NEW_CIRCLE_DAYS = 7;
-const EXPLAIN_LIMIT_MONTH = 60;
-const EXPLAIN_REPORTS_MONTH = 300;
+const EXPLAIN_LIMIT_MONTH = 100;
+const EXPLAIN_REPORTS_MONTH = 60;
 const EXPLAIN_REPORT_KINDS = ['report', 'weekly', 'mood', 'pain'];
 const EXPLAIN_LIMIT_DEMO = 12;
 const DEMO_HOUSEHOLD = 'demo';
@@ -2669,7 +2669,10 @@ async function handleExplain(request, env) {
   const n = (k) => Number(logFields[k] && logFields[k].integerValue || 0);
   const used = demo ? n('demo') : n('real');
   const g = await fs.get('bridge/global');
-  if (used >= (demo ? EXPLAIN_LIMIT_DEMO : EXPLAIN_LIMIT_REAL)) return json({ error: 'limit', message: demo ? 'The demo has used Daybook Assistant for today. Try again tomorrow, or use Send to my AI app.' : 'Your care circle has used Daybook Assistant\'s requests for today (' + EXPLAIN_LIMIT_REAL + ' a day). Use Send to my AI app, or try again tomorrow.' }, 429);
+  const mine = hp(hid, 'bridge/limits'), house = demo ? null : await fs.get('households/' + hid);
+  const fresh = !demo && circleDays(house) < NEW_CIRCLE_DAYS;
+  const own = demo ? EXPLAIN_LIMIT_DEMO : fresh ? EXPLAIN_LIMIT_NEW : EXPLAIN_LIMIT_REAL;
+  if (used >= own) return json({ error: 'limit', message: demo ? 'The demo has used Daybook Assistant for today. Try again tomorrow, or use Send to my AI app.' : 'Your care circle has used Daybook Assistant\'s requests for today (' + own + ' a day). Use Send to my AI app, or try again tomorrow.' }, 429);
   const month = day.slice(0, 7);
   const allFields = (logDoc && logDoc.fields) || {};
   const monthUsed = (allFields.month && allFields.month.stringValue === month) ? Number(allFields.monthReal && allFields.monthReal.integerValue || 0) : 0;
@@ -2681,9 +2684,6 @@ async function handleExplain(request, env) {
   if (!demo) monthKinds[kind] = intVal(Number(monthKinds[kind] && monthKinds[kind].integerValue || 0) + 1);
   if (!demo && !reportKind && monthUsed >= EXPLAIN_LIMIT_MONTH) return json({ error: 'limit', message: 'Your care circle has used this month\'s Daybook Assistant allowance for letters, photos and suggested questions (' + EXPLAIN_LIMIT_MONTH + '). It starts again on the 1st. The summaries on the reports still work, and Send to my AI app is there for the rest.' }, 429);
   if (!demo && reportKind && monthReports >= EXPLAIN_REPORTS_MONTH) return json({ error: 'limit', message: 'Your care circle has used this month\'s summaries (' + EXPLAIN_REPORTS_MONTH + '). It starts again on the 1st. The reports still work without the summary.' }, 429);
-  const mine = hp(hid, 'bridge/limits'), house = demo ? null : await fs.get('households/' + hid);
-  const fresh = !demo && circleDays(house) < NEW_CIRCLE_DAYS;
-  const own = demo ? EXPLAIN_LIMIT_DEMO : fresh ? EXPLAIN_LIMIT_NEW : EXPLAIN_LIMIT_REAL;
   const monthPath = hp(hid, 'bridge/limitsMonth'), monthOf = [reportKind ? 'reports' : 'asks', month + '-01'];
   if (!demo && !(await take(fs, monthPath, ...monthOf, reportKind ? EXPLAIN_REPORTS_MONTH : EXPLAIN_LIMIT_MONTH))) return json({ error: 'limit', message: 'Your care circle has used this month\'s Daybook Assistant allowance. It starts again on the 1st. Send to my AI app is there until then.' }, 429);
   const backMonth = async () => { if (!demo) await give(fs, monthPath, ...monthOf); };
