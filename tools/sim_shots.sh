@@ -25,6 +25,16 @@ echo "$DEVICES" | while IFS='|' read -r UDID NAME; do
   xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b >/dev/null
   xcrun simctl status_bar "$UDID" override --time 09:41 --batteryState charged --batteryLevel 100 --wifiBars 3 2>/dev/null
   xcrun simctl install "$UDID" "$APP"
+  for START in 1 2 3 4 5 6; do
+    [ $((START % 2)) = 1 ] && xcrun simctl ui "$UDID" appearance light || xcrun simctl ui "$UDID" appearance dark
+    xcrun simctl launch "$UDID" "$BUNDLE"; sleep 12
+    shot "$UDID" "$OUT/$SLUG-start$START-12s.png"; sleep 23
+    shot "$UDID" "$OUT/$SLUG-start$START-35s.png"
+    xcrun simctl spawn "$UDID" launchctl list | grep -c "$BUNDLE" | sed "s/^/start $START, app running: /"
+    xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null; sleep 2
+  done
+  ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | sed 's/^/crash report: /'
+  [ -n "${STARTS_ONLY:-}" ] && { xcrun simctl shutdown "$UDID"; continue; }
   for LOOK in light dark; do
     xcrun simctl ui "$UDID" appearance "$LOOK"
     xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null; sleep 12

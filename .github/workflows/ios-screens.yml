@@ -7,6 +7,10 @@ on:
         description: 'Only these iPhones (part of the name, e.g. Duo); empty for all'
         required: false
         default: ''
+      starts:
+        description: 'Put yes to test only that the app starts'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -37,6 +41,7 @@ jobs:
       - name: Take the screenshots
         env:
           ONLY: ${{ inputs.only }}
+          STARTS_ONLY: ${{ inputs.starts }}
         run: bash tools/sim_shots.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/shots"
       - name: Put smaller copies on the sim-screens branch
         env:
