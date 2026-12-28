@@ -53,6 +53,7 @@ beforeEach(async () => {
     await put(`households/${A}/pushSubs/p-old`, { endpoint: 'https://fcm.googleapis.com/fcm/send/old', private: true });
     await put(`households/${A}/bridge/explainLog`, { day: '2026-09-29', calls: 3 });
     await put(`households/${A}/private/health`, { key: 'secret-key-A' });
+    await put(`households/${A}/private/consent`, { status: 'given', byName: 'Pat' });
     await put(`households/${A}/invites/code1`, { role: 'family', used: false });
     await put(`households/${B}/entries/e-jane`, { type: 'med', day: '2026-09-29', medName: 'Dalteparin', addedBy: 'Jane' });
     await put(`households/${B}/medicines/mj`, { name: 'Dalteparin', kind: 'scheduled', active: true });
@@ -69,6 +70,12 @@ const as = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedCo
 const read = (uid, path) => getDoc(doc(as(uid), path));
 const write = (uid, path, data) => setDoc(doc(as(uid), path), data);
 const list = (uid, path) => getDocs(collection(as(uid), path));
+
+test('the agreement record is read by family only and written by nobody', async () => {
+  for (const who of [PAT, ALEX]) await assertSucceeds(read(who, `households/${A}/private/consent`));
+  for (const who of [PRIYA, VIV, OLLIE, PIP, JANE, SAM, null]) await assertFails(read(who, `households/${A}/private/consent`));
+  await assertFails(write(PAT, `households/${A}/private/consent`, { status: 'given' }));
+});
 
 test('family reads and writes everything in their own household', async () => {
   await assertSucceeds(read(PAT, `households/${A}/entries/e-food`));
@@ -210,6 +217,9 @@ test("the day's mood mark follows Wellbeing, never Treatment (v498)", async () =
   await assertSucceeds(read(PRIYA, `households/${A}/daymood/2026-09-29`));
   await assertSucceeds(read(ALEX, `households/${A}/daymood/2026-09-29`));
   await assertSucceeds(write(PAT, `households/${A}/daymood/2026-09-30`, { mood: 3 }));
+  await assertFails(write(ALEX, `households/${A}/daymood/2026-09-30`, { mood: 1 }));
+  await assertFails(deleteDoc(doc(as(ALEX), `households/${A}/daymood/2026-09-29`)));
+  await assertSucceeds(deleteDoc(doc(as(PAT), `households/${A}/daymood/2026-09-30`)));
   await assertFails(write(PAT, `households/${A}/daymood/2026-10-01`, { mood: 6 }));
   await assertFails(write(PAT, `households/${A}/daymood/2026-10-01`, { mood: 3, note: 'low' }));
   await assertFails(write(PRIYA, `households/${A}/daymood/2026-10-01`, { mood: 3 }));

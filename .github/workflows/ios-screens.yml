@@ -39,13 +39,15 @@ jobs:
           ONLY: ${{ inputs.only }}
         run: bash tools/sim_shots.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/shots"
       - name: Put smaller copies on the sim-screens branch
+        env:
+          PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/small" && cd "$RUNNER_TEMP/shots"
           for f in *.png; do sips -s format jpeg -s formatOptions 60 -Z 900 "$f" --out "$RUNNER_TEMP/small/${f%.png}.jpg" >/dev/null; done
           cp devices.txt "$RUNNER_TEMP/small/" 2>/dev/null || true
           cd "$RUNNER_TEMP/small" && git init -q -b sim-screens && git add -A
           git -c user.name="Daybook screenshots" -c user.email="actions@users.noreply.github.com" commit -q -m "iPhone screenshots, run ${{ github.run_number }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" sim-screens
+          git push -q -f "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" sim-screens
       - name: Keep the screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

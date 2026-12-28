@@ -1,35 +1,6 @@
 
 const ALLOWED_ORIGINS = ['https://mymedicaldaybook.co.uk', 'https://www.mymedicaldaybook.co.uk', 'https://app.mymedicaldaybook.co.uk', 'capacitor://localhost', 'https://localhost'];
 
-const ICS_KINDS = { chemo: 'Chemotherapy', radio: 'Radiotherapy', immuno: 'Immunotherapy', inject: 'Injection', infuse: 'Infusion', appt: 'Appointment', other: 'Treatment', home: 'Treatment at home' };
-const ICS_EVENT = /^(\d{4})(\d{2})(\d{2})\.([a-z]{4,6})(?:\.(\d{1,3})\.(\d{1,3}))?$/;
-function icsTitle(kind, cycle, session, plain) {
-  if (plain) return kind === 'inject' || kind === 'home' ? 'Treatment at home' : 'Hospital appointment';
-  return ICS_KINDS[kind] + (cycle ? '\\, cycle ' + cycle + '\\, session ' + session : '');
-}
-function handleIcs(url) {
-  const plain = url.searchParams.get('w') !== 't';
-  const list = String(url.searchParams.get('e') || '').split(',').filter(Boolean).slice(0, 60);
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mark 1 Apps Ltd//Daybook//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-  let n = 0;
-  for (const item of list) {
-    const m = ICS_EVENT.exec(item);
-    if (!m || !ICS_KINDS[m[4]] || +m[1] < 2000 || +m[1] > 2100) continue;
-    const start = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    if (isNaN(start) || start.getUTCDate() !== +m[3]) continue;
-    const end = new Date(start.getTime() + 864e5);
-    const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
-    lines.push('BEGIN:VEVENT', 'UID:' + ymd(start) + '-' + n + '@mark1apps', 'DTSTAMP:' + stamp,
-      'DTSTART;VALUE=DATE:' + ymd(start), 'DTEND;VALUE=DATE:' + ymd(end), 'SUMMARY:' + icsTitle(m[4], m[5], m[6], plain),
-      ...(plain ? [] : ['DESCRIPTION:Added from Daybook']), 'TRANSP:TRANSPARENT', 'END:VEVENT');
-    n++;
-  }
-  lines.push('END:VCALENDAR');
-  if (!n) return new Response('No sessions to add.', { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
-  return new Response(lines.join('\r\n') + '\r\n', { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="daybook-sessions.ics"', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' } });
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -41,7 +12,6 @@ export default {
       if (url.pathname === '/beta-info' && request.method === 'GET') return withCors(request, json({ required: false, valid: true }));
       if (url.pathname === '/feedback' && request.method === 'POST') return withCors(request, await handleFeedback(request, env));
       if (url.pathname === '/feedback-info' && request.method === 'POST') return withCors(request, await handleFeedbackInfo(request, env));
-      if (url.pathname === '/ics' && request.method === 'GET') return handleIcs(url);
       if (url.pathname === '/food' && request.method === 'POST') return withCors(request, await handleFood(request, env));
       if (url.pathname === '/closer' && request.method === 'POST') return withCors(request, await handleCloser(request, env));
       if (url.pathname === '/circle-delete' && request.method === 'POST') return withCors(request, await handleCircleDelete(request, env));
@@ -1917,13 +1887,18 @@ const CONSENT_MODES = ['patient', 'patient-will-agree', 'authority'];
 const AUTHORITY_TYPES = { lpa: 'Lasting Power of Attorney for health and welfare', deputy: 'Court of Protection deputy for personal welfare', parent: 'Parent with parental responsibility for a child under 18' };
 const AUTHORITY_EMAILS_A_DAY = 60;
 function consentWords(c) { return clean(c && c.words, 900); }
+const SHORT_CONSENT = ['status', 'by', 'at', 'checkNumber', 'authorityChecked'];
+const consentIsDone = (c) => ['given', 'authority'].includes(f(c, 'status'));
+const shortConsent = (c) => ({ mapValue: { fields: Object.fromEntries(SHORT_CONSENT.filter((k) => c[k]).map((k) => [k, c[k]])) } });
 async function recordConsent(fs, hid, rec) {
   const house = await fs.get('households/' + hid);
   await tidyHouse(fs, hid, house);
   const kept = await fs.get(hp(hid, 'bridge/consent'));
   const old = (kept && kept.fields.log && kept.fields.log.arrayValue && kept.fields.log.arrayValue.values) || [];
   const entry = { mapValue: { fields: Object.fromEntries(Object.entries(rec).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, v && v.mapValue ? v : k === 'at' ? v : typeof v === 'boolean' ? { booleanValue: v } : strVal(String(v))])) } };
-  await fs.merge('households/' + hid, { consent: entry });
+  const done = consentIsDone(entry.mapValue.fields);
+  if (done) await fs.set(hp(hid, 'private/consent'), entry.mapValue.fields);
+  await fs.merge('households/' + hid, { consent: done ? shortConsent(entry.mapValue.fields) : entry });
   await fs.merge(hp(hid, 'bridge/consent'), { log: { arrayValue: { values: old.slice(-19).concat([entry]) } } });
 }
 async function nameFriends(fs, hid) {
@@ -1932,7 +1907,11 @@ async function nameFriends(fs, hid) {
   for (const m of all) if (!f(m.fields, 'relation')) await fs.merge(m.path, { relation: strVal('friend') });
 }
 async function tidyHouse(fs, hid, house) {
-  const h = house && house.fields;
+  const h = house && house.fields, c = houseConsent(house);
+  if (c && consentIsDone(c) && (c.byName || c.words)) {
+    await fs.set(hp(hid, 'private/consent'), c);
+    await fs.mergePaths('households/' + hid, { consent: shortConsent(c) }, ['consent'], true);
+  }
   if (!h || !h.consentLog) return;
   const kept = await fs.get(hp(hid, 'bridge/consent'));
   const log = (x, k) => (x && x[k] && x[k].arrayValue && x[k].arrayValue.values) || [];
@@ -2801,7 +2780,7 @@ async function googleKey(kid, fetchFn) {
   return googleKeys.keys.find((k) => k.kid === kid) || null;
 }
 
-export const _test = { readCapped, netOf, handleIcs, memberMayUseAi, aiBasis, memberAi, londonNow, circleZone, usZoneOk, buildPlanEntry, ingestHealth, fcmMessage, sendFcm, sendPush, verifyEmailHtml, mapOffProduct, handleFood, verifyFirebaseToken, askClaude, aiErrorMessage, EXPLAIN_SYSTEM, distanceKm, payloadFor, sha256Hex, hp, stretchNudgeDue, stretchTickedOn, planEntryFromDocs, planEntryDue, readPlanDoc, planEntryFields, runReminders, runHouseholdReminders, recordReminderHealth, readReminderHealth, pushOutcome, touchPlan, firestore, readUsageDoc, handleUsage, USAGE_PATH };
+export const _test = { readCapped, netOf, memberMayUseAi, aiBasis, memberAi, londonNow, circleZone, usZoneOk, buildPlanEntry, ingestHealth, fcmMessage, sendFcm, sendPush, verifyEmailHtml, mapOffProduct, handleFood, verifyFirebaseToken, askClaude, aiErrorMessage, EXPLAIN_SYSTEM, distanceKm, payloadFor, sha256Hex, hp, stretchNudgeDue, stretchTickedOn, planEntryFromDocs, planEntryDue, readPlanDoc, planEntryFields, runReminders, runHouseholdReminders, recordReminderHealth, readReminderHealth, pushOutcome, touchPlan, firestore, readUsageDoc, handleUsage, USAGE_PATH };
 
 function json(obj, status) { return new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } }); }
 function withCors(request, res) {

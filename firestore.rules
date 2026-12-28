@@ -182,9 +182,10 @@ service cloud.firestore {
       }
 
       match /daymood/{dayId} {
+        function theirOwn() { return get(memberPath(hid)).data.get('relation', '') in ['patient', '']; }
         allow read: if seesCol(hid, 'daymood');
-        allow delete: if isFamily(hid);
-        allow create, update: if isFamily(hid) && notWaiting(hid)
+        allow delete: if isFamily(hid) && theirOwn();
+        allow create, update: if isFamily(hid) && theirOwn() && notWaiting(hid)
           && request.resource.data.keys().hasOnly(['mood', 'updatedAt'])
           && request.resource.data.mood is int && request.resource.data.mood >= 1 && request.resource.data.mood <= 5;
       }

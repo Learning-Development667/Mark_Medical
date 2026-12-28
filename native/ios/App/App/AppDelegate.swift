@@ -7,7 +7,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        keepOutOfBackups()
+        NotificationCenter.default.addObserver(self, selector: #selector(keepOutOfBackups), name: UIApplication.didEnterBackgroundNotification, object: nil)
         return true
+    }
+
+    @objc private func keepOutOfBackups() {
+        guard let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        for name in ["WebKit", "HTTPStorages", "Cookies"] {
+            var folder = library.appendingPathComponent(name, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: folder.path) else { continue }
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            do { try folder.setResourceValues(values) } catch { NSLog("Backup setting: %@", error.localizedDescription) }
+        }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

@@ -32,6 +32,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Daybook adds your coming sessions to the calendar you choose, only when you tap Add. It never looks at what is already in your calendars.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Daybook adds your coming sessions to the calendar you choose, only when you tap Add. It never looks at what is already in your calendars.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Daybook uses the camera to scan a food barcode, or to photograph a label, a letter or a medicine so you can keep it.</string>
 	<key>NSMicrophoneUsageDescription</key>

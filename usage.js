@@ -28,6 +28,7 @@ async function call(path, payload) {
 }
 
 const tile = (label, value, sub, tone) => h('div', { class: 'tile ' + (tone || 'is-teal') }, h('span', { class: 'tile-label', text: label }), h('span', { class: 'tile-value', text: String(value) }), h('span', { class: 'tile-sub', text: sub }));
+const fold = (id, title, ...kids) => h('details', { class: 'card usage-card usage-fb', id }, h('summary', {}, h('h2', { class: 'card-title', text: title })), ...kids);
 function render(u, rem) {
   const body = $('u-body');
   if (!u || !u.totals) { body.replaceChildren(h('p', { class: 'hint', text: 'Nothing counted yet. The count runs every night at about 03:30.' }), ...(rem ? [remindersCard(rem)] : [])); return; }
@@ -47,11 +48,11 @@ function render(u, rem) {
       tile('Check-ins done', pct(t.checkins7, t.checkinSlots), t.checkins7 + ' of ' + t.checkinSlots),
       tile('Assistant this month', t.aiCalls, 'by ' + plural(t.aiCircles, 'circle')),
       tile('Reports sent', t.sent, 'by email, all time'))),
-    h('div', { class: 'card usage-card' }, h('h2', { class: 'card-title', text: 'Features used' }),
+    fold('usage-features', 'Features used',
       list([...(kinds.length ? kinds.map(([k, n]) => [KINDS[k] || k, n]) : [['Daybook Assistant', 'Not used this month']]),
         ['Phones with reminders on', t.phones], ['Set-up completed', t.setup + ' of ' + t.circles],
         ['Set up for cancer treatment', t.packCancer], ["Set up for Crohn's or colitis", t.packIbd], ['Set up for something else', t.packGeneral || 0]])),
-    h('div', { class: 'card usage-card' }, h('h2', { class: 'card-title', text: 'Day by day' }),
+    fold('usage-trend', 'Day by day',
       h('p', { class: 'hint', text: 'Circles that logged something in the week before each night\'s count.' }),
       h('div', { class: 'usage-bars', role: 'img', 'aria-label': 'Circles that logged something, over the last ' + hist.length + ' nights' },
         ...hist.map(([d, v]) => h('span', { class: 'usage-bar', style: 'height:' + Math.max(4, Math.round(Number(v.active7 || 0) / maxA * 100)) + '%' }))),
@@ -59,19 +60,33 @@ function render(u, rem) {
     remindersCard(rem));
 }
 
+function daysTable(rem) {
+  const cols = [['Day', 'day'], ['Sent', 'sent'], ['Off', 'gone'], ['Failed', 'failed']];
+  const heads = h('tr', {}), rows = h('tbody', {});
+  let by = 'day', down = true;
+  const draw = () => {
+    heads.replaceChildren(...cols.map(([name, k]) => {
+      const b = h('button', { class: 'usage-sort', type: 'button' }, name, h('span', { 'aria-hidden': 'true', text: by === k ? (down ? ' \u25BE' : ' \u25B4') : '' }));
+      b.addEventListener('click', () => { down = by === k ? !down : true; by = k; draw(); heads.children[cols.findIndex((c) => c[1] === k)].firstChild.focus(); });
+      return h('th', { scope: 'col', 'aria-sort': by === k ? (down ? 'descending' : 'ascending') : null }, b);
+    }));
+    const val = (r) => (by === 'day' ? String(r.day) : Number(r[by]) || 0);
+    const sorted = [...rem].sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * (down ? -1 : 1) || String(b.day).localeCompare(String(a.day)));
+    rows.replaceChildren(...sorted.map((r) => h('tr', { class: r.failed ? 'has-fail' : '' }, h('th', { scope: 'row', text: day(r.day) }), h('td', { text: String(r.sent) }), h('td', { text: String(r.gone) }), h('td', { text: String(r.failed) }))));
+  };
+  draw();
+  return h('table', { class: 'usage-days' }, h('caption', { class: 'sr-only', text: 'Reminders by day. Tap a heading to sort.' }), h('thead', {}, heads), rows);
+}
 function remindersCard(rem) {
   if (!Array.isArray(rem)) return null;
-  const card = h('div', { class: 'card usage-card', id: 'usage-reminders' }, h('h2', { class: 'card-title', text: 'Reminders reaching phones' }));
+  const card = fold('usage-reminders', 'Reminders reaching phones');
   if (!rem.length) { card.append(h('p', { class: 'hint', text: 'No reminders sent in the last fortnight.' })); return card; }
   const t = rem.reduce((a, r) => ({ sent: a.sent + r.sent, gone: a.gone + r.gone, failed: a.failed + r.failed }), { sent: 0, gone: 0, failed: 0 });
   const all = t.sent + t.gone + t.failed;
   card.append(
     h('p', { class: 'hint', text: 'Sent means Apple or Google took the reminder for the phone. A phone that no longer allows Daybook\'s notifications is taken off the list. Failed means it was refused or hit an error.' }),
     h('dl', { class: 'usage-list' }, ...[['Sent, last ' + rem.length + ' days', t.sent + ' of ' + all], ['Phones taken off', t.gone], ['Failed', t.failed]].flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: String(v) })])),
-    h('table', { class: 'usage-days' },
-      h('caption', { class: 'sr-only', text: 'Reminders by day' }),
-      h('thead', {}, h('tr', {}, ...['Day', 'Sent', 'Off', 'Failed'].map((x) => h('th', { scope: 'col', text: x })))),
-      h('tbody', {}, ...rem.map((r) => h('tr', { class: r.failed ? 'has-fail' : '' }, h('th', { scope: 'row', text: day(r.day) }), h('td', { text: String(r.sent) }), h('td', { text: String(r.gone) }), h('td', { text: String(r.failed) }))))));
+    daysTable(rem));
   const fails = rem.filter((r) => r.failures && r.failures.length);
   if (fails.length) card.append(h('h3', { class: 'usage-sub', text: 'Failures, by circle\'s Usage code' }),
     h('ul', { class: 'usage-fails' }, ...fails.flatMap((r) => r.failures.map((x) => h('li', { text: day(r.day) + ': ' + x })))));

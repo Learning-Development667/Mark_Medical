@@ -142,7 +142,9 @@ if (action === 'create') {
   const h = await household(hid);
   const c = h && h.consent && h.consent.mapValue ? h.consent.mapValue.fields : null;
   if (!c || fieldString(c, 'status') !== 'authority') { console.error('That circle has no legal authority recorded.'); process.exit(1); }
-  await fs.merge('households/' + hid, { consent: { mapValue: { fields: { ...c, authorityChecked: { booleanValue: true }, authorityCheckedAt: ts() } } } });
+  const checked = { authorityChecked: { booleanValue: true }, authorityCheckedAt: ts() };
+  if (!c.byName) await fs.merge(`households/${hid}/private/consent`, checked);
+  await fs.merge('households/' + hid, { consent: { mapValue: { fields: { ...c, ...checked } } } });
   console.log(`Authority marked as checked for household ${shown(hid)}`);
 } else if (action === 'checkin-parts-check' || action === 'checkin-parts') {
   const apply = action === 'checkin-parts';
