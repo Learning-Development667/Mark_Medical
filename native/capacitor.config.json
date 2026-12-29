@@ -6,6 +6,7 @@
     "contentInset": "never",
     "limitsNavigationsToAppBoundDomains": false,
     "includePlugins": [
+      "@capacitor-firebase/app-check",
       "@capacitor-firebase/messaging",
       "@capgo/capacitor-health"
     ]
@@ -25,6 +26,9 @@
         "packageOptions": {
           "@capacitor-firebase/messaging": {
             "symlink": true
+          },
+          "@capacitor-firebase/app-check": {
+            "symlink": true
           }
         }
       }
@@ -32,6 +36,7 @@
   },
   "android": {
     "includePlugins": [
+      "@capacitor-firebase/app-check",
       "@capacitor-firebase/messaging",
       "@capgo/capacitor-health",
       "@capacitor/app",

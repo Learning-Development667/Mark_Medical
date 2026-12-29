@@ -282,7 +282,7 @@ if (action === 'create') {
 } else if (action === 'list') {
   const hs = await fs.list('households');
   for (const h of hs) {
-    const via = [fieldString(h.fields, 'betaCode'), fieldString(h.fields, 'heardFrom')].filter(Boolean);
+    const via = [fieldString(h.fields, 'betaCode')].filter(Boolean);
     const ms = await fs.list(`households/${h.id}/members`);
     const cs = h.fields && h.fields.consent && h.fields.consent.mapValue ? fieldString(h.fields.consent.mapValue.fields, 'status') : '';
     console.log(`${shown(h.id)}  ${ms.length} member${ms.length === 1 ? '' : 's'}${via.length ? '  (Beta code ' + hidden(via[0]) + ')' : ''}  consent: ${cs || 'not yet asked'}`);

@@ -12,4 +12,4 @@ On the Mac, once Xcode is installed:
 
 ## Android
 
-`android/` is the Android project. GitHub builds it: the **Android app for Google Play** workflow (Actions tab, Run workflow) makes a signed `.aab` and keeps it on the run for 7 days. It needs the `ANDROID_KEYSTORE_PASSWORD` repository secret (20 characters or more, kept in the password manager). The first run makes the upload key and stores it here encrypted with that password; never delete `android/upload-key.p12.enc` or change the password, or Google Play will refuse the next upload until the key is reset with Play support.
+`android/` is the Android project. GitHub builds it: the **Android app for Google Play** workflow (Actions tab, Run workflow) makes a signed `.aab` and keeps it on the run for 7 days. It needs the `ANDROID_KEYSTORE_PASSWORD` repository secret (20 characters or more, kept in the password manager). It signs with the `ANDROID_UPLOAD_KEY` secret (the key file, base64); until that secret is set it uses `android/upload-key.p12.enc`. If the key is changed, the new certificate must first be accepted under Play Console, App signing.

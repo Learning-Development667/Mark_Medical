@@ -4,7 +4,7 @@
   "description": "Break-in tests for firestore.rules, run against the Firestore emulator.",
   "type": "module",
   "scripts": {
-    "test": "cd ../.. && firebase emulators:exec --only firestore --project daybook-rules-test \"node --test tests/rules/households.test.mjs\""
+    "test": "cd ../.. && firebase emulators:exec --only firestore --project daybook-rules-test \"node --test --test-concurrency=1 tests/rules/households.test.mjs tests/rules/demo.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",

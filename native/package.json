@@ -7,6 +7,7 @@
     "sync": "node scripts/copy-web.mjs && npx cap sync"
   },
   "dependencies": {
+    "@capacitor-firebase/app-check": "8.6.0",
     "@capacitor-firebase/messaging": "8.6.0",
     "@capacitor/android": "8.6.0",
     "@capacitor/app": "8.1.2",

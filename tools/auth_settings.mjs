@@ -36,6 +36,8 @@ async function showConfig() {
   console.log('Email enumeration protection: ' + (privacy ? 'on' : 'OFF'));
   const t = c.notification && c.notification.sendEmail && c.notification.sendEmail.resetPasswordTemplate;
   console.log('Google reset email: sender "' + ((t && t.senderDisplayName) || '(default)') + '", subject "' + ((t && t.subject) || '(default, names the project)') + '", customised: ' + !!(t && t.customized));
+  const rule = c.passwordPolicyConfig || {}, set = ((rule.passwordPolicyVersions || [])[0] || {}).customStrengthOptions || {};
+  console.log('Password rule on the server: ' + (rule.passwordPolicyEnforcementState === 'ENFORCE' ? 'on, at least ' + (set.minPasswordLength || 6) + ' characters' : 'OFF'));
   const signIn = c.signIn || {};
   console.log('Email and password sign-in: ' + (signIn.email && signIn.email.enabled ? 'on' : 'off'));
   return c;
@@ -84,6 +86,9 @@ if (action === 'check') {
     console.log('Google reset email now says Daybook');
   } catch (e) { console.log('Could not change Google reset email: ' + e.message); }
   await showConfig();
+} else if (action === 'password-rule') {
+  await call('PATCH', CONFIG + '?updateMask=passwordPolicyConfig', { passwordPolicyConfig: { passwordPolicyEnforcementState: 'ENFORCE', forceUpgradeOnSignin: false, passwordPolicyVersions: [{ customStrengthOptions: { minPasswordLength: 10 } }] } });
+  await showConfig();
 } else if (action === 'disable-support' || action === 'enable-support') {
   await setDisabled('support@mymedicaldaybook.co.uk', action === 'disable-support');
   await showAddresses();
@@ -120,5 +125,5 @@ if (action === 'check') {
   console.log('Made in the last 7 days: ' + within(7, (u) => Number(u.createdAt) || 0));
   console.log('Never opened again after the day they signed up: ' + people.filter((u) => opened(u) - (Number(u.createdAt) || 0) < DAY).length);
 } else {
-  console.error('ACTION must be check, tidy, disable-support, enable-support or active'); process.exit(1);
+  console.error('ACTION must be check, tidy, password-rule, disable-support, enable-support or active'); process.exit(1);
 }

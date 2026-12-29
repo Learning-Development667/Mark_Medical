@@ -17,10 +17,11 @@ Third-party components keep their own licences: the McCance and Widdowson
 food table (data/cofid.json) is Crown copyright under the Open Government
 Licence v3.0; the ZXing barcode reader (vendor/zxing-library.min.js, with its
 licence beside it) is under the Apache License 2.0; product data scanned from
-barcodes comes from Open Food Facts under the Open Database Licence; Chart.js
-(MIT), pdf.js (Apache 2.0), mammoth.js (BSD), jsPDF (MIT), html2canvas (MIT) and
-JSZip (MIT or GPLv3, used under MIT) are kept in vendor/ with their licences
-beside them; the fonts Fraunces and Inter
+barcodes comes from Open Food Facts under the Open Database Licence and from
+FoodData Central, US Department of Agriculture (public domain); Chart.js
+(MIT), pdf.js (Apache 2.0, with OpenJPEG, BSD), mammoth.js (BSD), jsPDF (MIT),
+html2canvas (MIT), JSZip (MIT or GPLv3, used under MIT) and the Firebase
+JavaScript SDK (Apache 2.0) are kept in vendor/ with their licences beside them; the fonts Fraunces and Inter
 are under the SIL Open Font Licence; the medicine names (data/dmd.json) are from
 the NHS Dictionary of Medicines and Devices, NHS Business Services Authority,
 under the Open Government Licence v3.0; the reading voices and their word lists

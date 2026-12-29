@@ -82,7 +82,7 @@ test('family reads and writes everything in their own household', async () => {
   await assertSucceeds(read(PAT, `households/${A}/documents/d1/pages/1`));
   await assertSucceeds(read(PAT, `households/${A}/profile/main`));
   await assertSucceeds(list(PAT, `households/${A}/entries`));
-  await assertSucceeds(write(PAT, `households/${A}/entries/new1`, { type: 'note', day: '2026-09-29', note: 'Fine' }));
+  await assertSucceeds(write(PAT, `households/${A}/entries/new1`, { type: 'note', day: '2026-09-29', note: 'Fine', uid: PAT }));
   await assertSucceeds(write(ALEX, `households/${A}/medicines/m2`, { name: 'Paracetamol', kind: 'prn', active: true }));
   await assertSucceeds(updateDoc(doc(as(PAT), `households/${A}/profile/main`), { proteinTarget: 100 }));
   await assertSucceeds(deleteDoc(doc(as(PAT), `households/${A}/meals/meal1`)));
@@ -312,7 +312,7 @@ test('a check-in belongs to whoever filled it in (v331)', async () => {
   await assertFails(updateDoc(doc(as(PAT), p('2026-09-29_morning')), { uid: ALEX }));
   await assertFails(setDoc(doc(as(ALEX), p('2026-09-30_morning')), { type: 'checkin', slot: 'morning', day: '2026-09-30', uid: PAT }));
   await assertSucceeds(setDoc(doc(as(ALEX), p('2026-09-30_carermorning')), { type: 'checkin', slot: 'carermorning', day: '2026-09-30', uid: ALEX }));
-  await assertSucceeds(setDoc(doc(as(ALEX), p('e-new-nostamp')), { type: 'note', day: '2026-09-30', note: 'Hi' }));
+  await assertFails(setDoc(doc(as(ALEX), p('e-new-nostamp')), { type: 'note', day: '2026-09-30', note: 'Hi' }));
   await assertSucceeds(updateDoc(doc(as(ALEX), p('e-food-stamped')), { note: 'Toast and jam' }));
   await assertFails(updateDoc(doc(as(ALEX), p('e-food-stamped')), { type: 'checkin', slot: 'morning' }));
   await assertFails(updateDoc(doc(as(PAT), p('2026-09-29_morning')), { type: 'note' }));
@@ -357,7 +357,7 @@ test("the patient's own check-ins are the patient's alone; a carer fills in the 
   await assertSucceeds(write(ALEX, p(day + '_carermorning_' + ALEX), { type: 'checkin', slot: 'carermorning', day, mood: 6, addedBy: 'Alex', uid: ALEX }));
   await assertSucceeds(write(PAT, p(day + '_morning'), { type: 'checkin', slot: 'morning', day, pain: 3, addedBy: 'Pat', uid: PAT }));
   await assertFails(write(PAT, p(day + '_evening'), { type: 'checkin', slot: 'evening', day, pain: 3, addedBy: 'Pat' }));
-  await assertSucceeds(write(PAT, p('e-note-2'), { type: 'note', day, note: 'Fine', addedBy: 'Pat' }));
+  await assertSucceeds(write(PAT, p('e-note-2'), { type: 'note', day, note: 'Fine', addedBy: 'Pat', uid: PAT }));
 });
 
 test("a carer fills in for the patient in their own slot, which never becomes the patient's (v553)", async () => {
@@ -399,7 +399,7 @@ test("a circle waiting for its patient's agreement takes no new or changed recor
   await assertFails(write(PAT, p('profileParts/readings'), { limits: { temp: { amber: 37 } } }));
   await assertFails(write(PAT, p('profileParts/basic'), { country: 'GB', note: 'Held' }));
   await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { consent: { status: 'given' } }, { merge: true }); });
-  await assertSucceeds(write(PAT, p('entries/e-new'), { type: 'note', day: '2026-11-11', note: 'Now fine', addedBy: 'Pat' }));
+  await assertSucceeds(write(PAT, p('entries/e-new'), { type: 'note', day: '2026-11-11', note: 'Now fine', addedBy: 'Pat', uid: PAT }));
   await assertSucceeds(write(PAT, `households/${A}/days/2026-11-11`, { done: true }));
 });
 
@@ -547,8 +547,8 @@ test('figures are figures and notes stay a sensible size', async () => {
   await assertFails(m('f2', { minGapHours: { a: 1 } }));
   await assertSucceeds(m('f3', { maxPerDay: 4, minGapHours: 4.5, perDay: null }));
   await assertSucceeds(m('f4', { maxPerDay: '4' }));
-  await assertFails(write(ALEX, `households/${A}/entries/big`, { type: 'note', note: 'x'.repeat(200000), day: '2026-12-01' }));
-  await assertSucceeds(write(ALEX, `households/${A}/entries/long`, { type: 'note', note: 'x'.repeat(60000), day: '2026-12-01' }));
+  await assertFails(write(ALEX, `households/${A}/entries/big`, { type: 'note', note: 'x'.repeat(200000), day: '2026-12-01', uid: ALEX }));
+  await assertSucceeds(write(ALEX, `households/${A}/entries/long`, { type: 'note', note: 'x'.repeat(60000), day: '2026-12-01', uid: ALEX }));
   await assertFails(updateDoc(doc(as(ALEX), `households/${A}/profile/main`), { calls: 7 }));
 });
 
@@ -577,4 +577,55 @@ test('a stamp cannot be taken off, a check-in lives only at its own id, and an o
   await assertFails(read('half', p('e-note')));
   await assertFails(read('half', `households/${A}/profile/main`));
   await assertSucceeds(read('half', `households/${A}/medicines/m1`));
+});
+
+test('a record keeps its writer, a sent report cannot be altered, and days and pages live only at real ids (v624)', async () => {
+  const p = (rest) => `households/${A}/${rest}`;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, p('entries/note1')), { type: 'note', day: '2026-09-29', note: 'Mine', addedBy: 'Pat', uid: PAT });
+    await setDoc(doc(db, p('entries/sent1')), { type: 'sent', day: '2026-09-29', to: 'nurse@example.com', addedBy: 'Pat', uid: PAT });
+    await setDoc(doc(db, p('entries/w1')), { type: 'weight', day: '2026-09-29', value: 70, addedBy: 'Apple Health' });
+  });
+  await assertFails(updateDoc(doc(as(ALEX), p('entries/note1')), { uid: ALEX }));
+  await assertFails(updateDoc(doc(as(ALEX), p('entries/note1')), { uid: deleteField() }));
+  await assertFails(updateDoc(doc(as(ALEX), p('entries/note1')), { addedBy: 'Alex' }));
+  await assertSucceeds(updateDoc(doc(as(ALEX), p('entries/note1')), { note: 'Tidied' }));
+  await assertSucceeds(updateDoc(doc(as(ALEX), p('entries/w1')), { value: 71, addedBy: 'Alex', byHand: true }));
+  await assertFails(updateDoc(doc(as(PAT), p('entries/sent1')), { to: 'other@example.com' }));
+  await assertFails(deleteDoc(doc(as(PAT), p('entries/sent1'))));
+  await assertFails(updateDoc(doc(as(PAT), p('entries/note1')), { type: 'sent' }));
+  await assertSucceeds(write(PAT, p('entries/sent2'), { type: 'sent', to: 'nurse@example.com', day: '2026-09-29', uid: PAT }));
+  await assertFails(write(PAT, p('entries/sent3'), { type: 'sent', to: 'nurse@example.com', day: '2026-09-29', uid: ALEX }));
+  await assertSucceeds(write(PAT, p('entries/2026-09-29_morning_fx_3'), { type: 'symptom', what: 'Tired', value: 3, day: '2026-09-29' }));
+  await assertSucceeds(write(ALEX, p('entries/2026-09-29_morning_fx_3'), { type: 'symptom', what: 'Tired', value: 4, day: '2026-09-29', uid: ALEX }));
+  await assertFails(write(PAT, p('entries/' + 'a'.repeat(200)), { type: 'note', day: '2026-09-29', uid: PAT }));
+  await assertFails(write(PAT, p('entries/wide'), { type: 'note', day: '2026-09-29', uid: PAT, ...Object.fromEntries(Array.from({ length: 200 }, (_, i) => ['k' + i, 1])) }));
+  for (const c of ['days', 'exercise', 'nutrition']) {
+    await assertSucceeds(write(PAT, p(c + '/2027-01-31'), { day: '2027-01-31' }));
+    for (const bad of ['junk', '2027-13-01', '2027-01-32', '1999-01-01x']) await assertFails(write(PAT, p(c + '/' + bad), { day: 'x' }));
+  }
+  await assertFails(write(PAT, p('daymood/junk'), { mood: 3 }));
+  await assertFails(write(PAT, p('documents/d1/pages/abc'), { data: 'x' }));
+  await assertFails(write(PAT, p('recordings/r1/parts/abc'), { data: 'x' }));
+  await assertFails(write(PAT, p('documents/d2'), { title: 'x'.repeat(5000) }));
+  await assertSucceeds(write(PAT, p('documents/d2'), { title: 'Letter', text: 'x'.repeat(60000) }));
+  await assertSucceeds(write(PAT, p('recordings/r2'), { questionId: 'q', seconds: 3 }));
+  await assertSucceeds(write(PAT, p('recordings/r2/parts/12'), { n: 12, data: 'abc' }));
+  await assertSucceeds(write(PAT, p('meals/m2'), { name: 'Soup' }));
+  await assertFails(write(PAT, p('meals/m3'), { name: 'x'.repeat(5000) }));
+});
+
+test('a circle past its size takes nothing new, and reading, tidying and phones still work (v624)', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `households/${A}/entries/kept`), { type: 'note', day: '2026-11-11', note: 'Kept', uid: PAT });
+    await setDoc(doc(ctx.firestore(), `households/${A}`), { consent: { status: 'given' }, full: true }, { merge: true });
+  });
+  await assertFails(write(PAT, `households/${A}/entries/more`, { type: 'note', day: '2026-11-11', uid: PAT }));
+  await assertFails(write(PAT, `households/${A}/documents/more`, { title: 'x' }));
+  await assertFails(updateDoc(doc(as(PAT), `households/${A}`), { full: false }));
+  await assertSucceeds(read(PAT, `households/${A}/entries/kept`));
+  await assertSucceeds(deleteDoc(doc(as(PAT), `households/${A}/entries/kept`)));
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `households/${A}`), { full: false }, { merge: true }); });
+  await assertSucceeds(write(PAT, `households/${A}/entries/more`, { type: 'note', day: '2026-11-11', uid: PAT }));
 });

@@ -2,23 +2,37 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function guest() { return request.auth != null; }
     function pageSizeOk() {
       return request.resource.data.data is string
-        && request.resource.data.data.size() < 950000;
+        && request.resource.data.data.size() < 950000
+        && request.resource.data.keys().size() <= 12;
     }
+    function idShort(id) { return id.size() <= 200; }
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if guest() && request.auth.uid == uid;
+      allow write: if false;
     }
-    match /households/demo/documents/{docId}/pages/{pageNo} {
-      allow read, delete: if request.auth != null;
-      allow create, update: if request.auth != null && pageSizeOk();
+    match /households/demo {
+      allow read: if guest();
+      allow write: if false;
     }
-    match /households/demo/recordings/{recId}/parts/{partNo} {
-      allow read, delete: if request.auth != null;
-      allow create, update: if request.auth != null && pageSizeOk();
+    match /households/demo/{col}/{docId} {
+      function known() { return col in ['entries', 'medicines', 'documents', 'recordings', 'profile', 'profileParts', 'days', 'daymood', 'exercise', 'meals', 'nutrition', 'drafts', 'reminders']; }
+      allow read: if guest() && col in ['entries', 'medicines', 'documents', 'recordings', 'profile', 'profileParts', 'days', 'daymood', 'exercise', 'meals', 'nutrition', 'drafts', 'reminders', 'members', 'pushSubs', 'private'];
+      allow delete: if guest() && known();
+      allow create, update: if guest() && known() && idShort(docId) && request.resource.data.keys().size() <= 120;
+      match /pages/{pageNo} {
+        allow read, delete: if guest() && col == 'documents';
+        allow create, update: if guest() && col == 'documents' && pageNo.matches('[0-9]{1,3}') && pageSizeOk();
+      }
+      match /parts/{partNo} {
+        allow read, delete: if guest() && col == 'recordings';
+        allow create, update: if guest() && col == 'recordings' && partNo.matches('[0-9]{1,4}') && pageSizeOk();
+      }
     }
-    match /households/demo/{document=**} {
-      allow read, write: if request.auth != null;
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com/firebasejs/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://bridge.mymedicaldaybook.co.uk https://www.gstatic.com https://app.mymedicaldaybook.co.uk; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://bridge.mymedicaldaybook.co.uk https://app.mymedicaldaybook.co.uk; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>My Medical Daybook</title>
   <meta name="description" content="Private shared health tracker">
@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=623">
+  <link rel="stylesheet" href="styles.css?v=624">
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
@@ -263,6 +263,7 @@
           <span class="checkin-main"><span class="checkin-title">Finish setting up</span><span class="checkin-sub">About two minutes: what Daybook is for, the name on reports and who to contact</span></span>
           <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
         </button>
+        <section id="mail-check" class="due-now mailcheck" aria-label="Confirm your email" hidden></section>
         <section id="unsaved-now" class="due-now" aria-label="Not saved" hidden></section>
         <section id="due-now" class="due-now" aria-label="Due now" hidden></section>
         <section id="treat-ask" class="due-now" aria-label="Did it go ahead?" hidden></section>
@@ -662,7 +663,7 @@
           <div id="doc-pages" class="pages"></div>
           <pre id="doc-text" class="doctext" hidden></pre>
           <button id="doc-save-file" class="btn btn-tint tint-warm btn-block" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save to my files</button>
-          <button id="doc-dates" class="btn btn-secondary btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-caladd"/></svg>Put its dates on my calendar</button>
+          <button id="doc-dates" class="btn btn-secondary btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-caladd"/></svg>Put its dates in Daybook</button>
           <button id="doc-edit" class="btn btn-link" type="button">Edit title, date or category</button>
           <p id="doc-auto-hint" class="hint" hidden>Kept up to date by Daybook from your answered questions. To take one off, reopen the question from its "..." menu on Today.</p>
           <div id="doc-explain-block">
@@ -956,7 +957,7 @@
       </section>
 
       <section id="view-more" class="view" data-view="more" hidden>
-        <p class="more-signed">Signed in as <strong id="more-user"></strong></p>
+        <p class="more-signed">Signed in as <strong id="more-user"></strong> <button id="more-rename" class="btn btn-link btn-small" type="button" hidden>Change my name</button></p>
         <div class="section-head">
           <h2 class="section-title"><button type="button" id="calls-toggle" class="treatday-toggle" aria-expanded="false" aria-controls="calls-body">Who to contact <span id="calls-count" class="pill pill-teal" hidden></span></button></h2>
           <span class="section-links"><button id="calls-add" class="btn btn-link btn-small" type="button">Add</button><button id="calls-edit" class="btn btn-link btn-small" type="button">Edit</button></span>
@@ -1074,6 +1075,8 @@
           <p class="hint">Real screens, step by step, with a ring where to tap. Tap a step to pause. The data is made up.</p>
           <div id="guide-list" class="menu"></div>
           <p class="hint">Tap to speak is under every note box: tap, say it, tap again to stop. It uses your phone's own speech recognition.</p>
+          <button id="guide-pdf-all" class="btn btn-secondary btn-block" type="button">Save the whole Guide as a PDF</button>
+          <p class="hint hint-small">To print, or to send to someone.</p>
         </div>
         <div id="guide-player" hidden>
           <button id="guide-all" class="btn btn-link" type="button">&#8249; All topics</button>
@@ -1093,6 +1096,7 @@
           <p id="guide-voice-hint" class="hint hint-small" hidden></p>
           <h3 class="guide-words-title">In words</h3>
           <ol id="guide-words" class="guide-words"></ol>
+          <button id="guide-pdf-one" class="btn btn-secondary btn-block" type="button">Save these steps as a PDF</button>
         </div>
       </section>
       <section id="view-settings" class="view" data-view="settings" hidden>
@@ -1304,7 +1308,7 @@
           <div id="settings-household" hidden>
             <div class="card settings-group">
               <p id="settings-household-name" class="big"></p>
-              <p class="hint">The people you have chosen to see these records. Nobody else can.</p>
+              <p class="hint">The people you have chosen to see these records.</p>
               <ul id="settings-members" class="members"></ul>
               <div id="settings-invites"></div>
               <button id="settings-invite" class="btn btn-primary btn-block" type="button">Invite someone</button>
@@ -1403,7 +1407,7 @@
   <canvas id="confetti" class="confetti" hidden></canvas>
 
   <template id="tpl-privacy">
-    <p class="legal-date mono">Last updated 28 December 2026</p>
+    <p class="legal-date mono">Last updated 29 December 2026</p>
     <p>My Medical Daybook (Daybook for short) is made and run by Mark 1 Apps Ltd, a company registered in England and Wales (company number 17510025), which is responsible for the information the app holds (the "data controller" in UK law). Mark 1 Apps Ltd is registered with the Information Commissioner's Office, registration number ZC275185. <span data-contact></span></p>
     <h3>The short version</h3>
     <ul>
@@ -1445,7 +1449,7 @@
       <li><b>Your own calendar.</b> If you tap Add to my phone's calendar on the Treatment tab, Daybook puts your coming sessions and appointments into the calendar you choose, and only those. On an iPhone it can add to a calendar but cannot see what is in it. On Android, the permission lets Daybook list your calendars so you can choose one; Daybook reads only their names, their colours and the account each belongs to, on your phone, and never the events in them. On a computer it makes a calendar file for you to open. None of this is sent to Daybook's bridge. Once added, that copy is kept by whoever provides your calendar, such as Apple or Google, and anyone you share the calendar with can see it. You can take the permission away in your phone's settings at any time.</li>
       <li><b>Apple Health.</b> Nothing goes to Apple from Daybook, and Daybook never writes to Apple Health. In the iPhone app, if you tap Connect Apple Health and allow it, Daybook reads your steps, sleep, workouts, weight, the day's food energy and your resting heart rate (one figure a day) from Apple Health each time it opens and sends them through Daybook's bridge into your circle's space, where they are kept like anything else you record. You can stop it at any time in the Health app (Sharing, Apps, Daybook). Health data from Apple Health is never used for advertising or anything other than showing it in your Daybook and its reports. The bridge keeps only the time of the last delivery and how many readings it held, so a problem with it can be checked.</li>
       <li><b>Reminders.</b> If you turn on medicine reminders, each notification goes through a push service. In a browser it is your browser's (Apple, Google or Mozilla), and the message is encrypted so that service cannot read it. In the iPhone and Android apps it goes through Google's Firebase Cloud Messaging, and on an iPhone on through Apple's push service; those messages are not encrypted that way, so Google and Apple could read the words. Unless you switch it off, a reminder names no medicine ("A medicine is due"), so no medicine name shows on your lock screen or goes to those services. On a carer's phone it also says the patient's first name.</li>
-      <li><b>Fonts and database code.</b> The app loads its fonts from Google Fonts and the database's code from Google. Those servers see your phone's internet address when the app loads, as with any website. None of your entries go to them. Every other code library is kept inside Daybook itself.</li>
+      <li><b>Fonts.</b> The app loads its fonts from Google Fonts. Those servers see your phone's internet address when the app loads, as with any website. None of your entries go to them. Every code library is kept inside Daybook itself.</li>
       <li><b>Daybook's bridge.</b> A small service on Cloudflare that handles sign-up, invites, the Apple Health feed, reminders, the emailed reports and Daybook Assistant's requests. It checks your sign-in, and writes only your circle's records, your own sign-up record and the working copy for reminders described above. Cloudflare keeps standard request logs for a short time.</li>
     </ul>
     <h3>Why the data is held (the lawful basis)</h3>
@@ -1460,7 +1464,7 @@
     </ul>
     <p>You can withdraw your consent at any time by deleting your records (More, Your records), or by asking us to erase them. Withdrawing does not undo what was done before it.</p>
     <h3>How long</h3>
-    <p>Until you delete it. Deleting an entry, document or recording removes it from the database straight away. Removing a member removes their access and their reminders. So that Daybook can be put back after a fault, a copy of the whole database is made once a day in the same London region and each copy is kept for 14 days, so something you delete is gone from the copies within 14 days. Every record can be downloaded under More, Your records, and the whole circle deleted under More, Delete my account, which erases everything in it and the sign-in of whoever deletes it at once. Once the patient has joined, only the patient, or the one person the patient chose under Your records (whoever set the circle up, unless the patient chose someone else), can delete it; if the patient chose Only me and has died or can no longer use Daybook, a member can ask Daybook support, who email the patient's sign-in address and wait 30 days before closing it. Before the patient joins, whoever set the circle up can delete it. Anyone else can leave and delete their own sign-in, and what they logged stays in the patient's records. You can also ask using the contact details at the top and it will be done within 30 days. Google keeps standard server logs for a limited period.</p>
+    <p>Until you delete it. Deleting an entry, document or recording removes it from the database straight away. Removing a member removes their access and their reminders. So that Daybook can be put back after a fault, a copy of the whole database is made once a day in the same London region and each copy is kept for 14 days, so something you delete is gone from the copies within 14 days. Every record can be downloaded under More, Your records, and the whole circle deleted under More, Delete my account, which erases everything in it and the sign-in of whoever deletes it at once. Once the patient has joined, only the patient, or the one person the patient chose under Your records (whoever set the circle up, unless the patient chose someone else), can delete it; if the patient chose Only me and has died or can no longer use Daybook, a member can ask Daybook support, who email the patient's sign-in address and wait 30 days before closing it. Before the patient joins, whoever set the circle up can delete it. A circle still waiting for the patient, with nothing recorded in it, is deleted after 60 days. Anyone else can leave and delete their own sign-in, and what they logged stays in the patient's records. You can also ask using the contact details at the top and it will be done within 30 days. Google keeps standard server logs for a limited period.</p>
     <h3>If Daybook closes</h3>
     <p>If Daybook ever closes, we will tell you at least 60 days beforehand, by email and in the app, so you can download your records (More, Your records). Then everything is deleted. Your records will never be sold, or passed to another organisation, without telling you first and giving you the choice.</p>
     <h3>Your rights</h3>
@@ -1556,6 +1560,6 @@
   <p id="said" class="sr-only" role="status" aria-live="polite"></p>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=623"></script>
+  <script type="module" src="scripts.js?v=624"></script>
 </body>
 </html>

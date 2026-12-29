@@ -276,14 +276,14 @@ const QUALITY = 0.8;
   await closeSheet();
   await shot('Over the last days of the week, Your week, as you see it: how the patient seemed, kept apart from their own answers.', '#week-check');
   await page.click('#week-check'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
-  await shot('Four questions on how they seemed this week, then three in your own words. It goes on Notes for the team and the Mood and wellbeing report as "As Shelley saw it".');
+  await shot('Four questions on how they seemed this week, then three in your own words. It goes on the Mood and wellbeing report, apart from the patient\'s own answers, and on Notes for the team if the patient has switched that on.');
   await closeSheet();
 
   begin('story', 'From the day to the report', 'A day\'s logging, a question when it comes to you, then a report for the team, sent from the app.', 'This is what Daybook is for: the days between appointments, logged as they happen, become the report for the next one.');
   await page.evaluate(() => { window.daybookPreview.state.account = { name: 'Guest', role: 'family', relation: 'patient' }; });
   await page.evaluate((today) => { const st = window.daybookPreview.state; st.recentEntries = st.recentEntries.filter((e) => !(e.type === 'checkin' && e.day === today && (e.slot === 'morning' || e.slot === 'evening'))); st.dayEntries = st.recentEntries.filter((e) => e.day === st.selectedDay); }, today);
   await tab('today'); await refresh();
-  await shot('A day starts on Today. The morning check-in is due: a minute, one question a screen.', '#checkin-morning');
+  await shot('A day starts on Today. The morning check-in is due: a few minutes, one question a screen.', '#checkin-morning');
   await page.click('#checkin-morning'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await slider('#sheet-body input[type="range"]', 6);
   await shot('How you slept, anything new overnight, pain and mood. Slide to the score, or Tap to speak for the words.', '#sheet-body .btn-next');
@@ -295,6 +295,7 @@ const QUALITY = 0.8;
   await shot('The Mood tile logs how you feel right now, between the check-ins. Doses are logged on the Meds tab.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-primary'); await settle(700);
   if (await page.$('#sheet:not([hidden])')) await closeSheet();
+  await page.evaluate(() => window.scrollTo(0, 0)); await settle(300);
   await shot('A question comes to you at 3am. Write it down and it waits for the appointment.', '#question-now');
   await page.click('#question-now'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   if (await page.$('#sheet-body .qlist')) { await page.click('#sheet-body .qlist > .btn-primary'); await settle(); }
@@ -324,6 +325,7 @@ const QUALITY = 0.8;
   await tab('chemo');
   await shot('Treatment is the calendar: sessions, appointments and how the days after went.', '#cal-grid', { captions: { ibd: 'Treatment is the calendar: injections, appointments and the flare plan.', general: 'Treatment is the calendar: appointments, and any course of treatment.' } });
   await tab('exercise');
+  for (let i = 0; i < 3; i++) { await pass(4000); await settle(250); }
   await shot('Exercise keeps steps and gentle exercises. Nothing here is expected of you.');
   await tab('vitals');
   await shot('Reports turns what is logged into clear pages for the team. Preview it, print it, or email it from here.', '#rep-notes');
@@ -367,6 +369,45 @@ const QUALITY = 0.8;
   await page.fill('#sheet-body textarea', 'District nurse came at ten. Dressing changed, all fine.');
   await shot('Save. The note is on the timeline, and in your own words on Notes for the team.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-secondary:has-text("Cancel")'); await settle(500);
+
+  begin('letters', 'Letters and documents', 'Keep a clinic letter in Daybook, and have it explained in plain English if you want.', 'Letters, results and photos of paperwork stay with your records, for you and the people in your circle who may see them.');
+  await tab('vitals');
+  await shot('Letters are kept on the Reports tab, under Documents.', '#rep-docs');
+  await page.click('#rep-docs'); await settle(700);
+  await shot('Everything you have added is listed here. Tap Add a document for a new one.', '#doc-add');
+  await page.click('#doc-add'); await page.waitForSelector('#sheet:not([hidden])'); await settle(500);
+  await shot('Choose photos of the pages or a PDF. Give it a title and the date on the letter, then save.');
+  await closeSheet();
+  await page.click('#docs-list button, #docs-list li'); await settle(900);
+  await shot('Tap a letter to open it. The letter itself is always kept as it was sent.');
+  await page.locator('#doc-explain-block').scrollIntoViewIfNeeded(); await settle(300);
+  await shot('Explain with Daybook Assistant puts it in plain English. It sends the letter to an AI in the US, only when you tap, and AI can be wrong: check anything that matters with your team.');
+  await tab('today');
+
+  begin('exercise', 'Exercise and steps', 'Steps, gentle exercises to tick off, and a physio plan.', 'Everything on the Exercise tab is optional. Check any exercise with your team before you start.');
+  await tab('exercise');
+  await shot('The Exercise tab shows the day\'s steps and what you have done. Tap Log steps to type them in yourself.', '#ex-steps-edit');
+  await shot('Tap Choose exercises to pick from twenty-four gentle ones.', '#ex-pick');
+  await page.click('#ex-pick'); await page.waitForSelector('#sheet:not([hidden])'); await settle(600);
+  await shot('Read the check first. If you have been told to avoid part of the body, tick it here and those exercises are hidden. Then tick the ones you would like.');
+  await closeSheet();
+  await shot('Tick one off when you have done it. Leaving it is fine too.', '#ex-physio button');
+  await shot('Add your own, or a plan from a physio. Daybook Assistant can read a photo or PDF of the plan, and you check it before it saves.', '#ex-goals-edit');
+  await tab('today');
+
+  begin('health', 'Connect Apple Health or Health Connect', 'Let your phone fill in steps, sleep and weight. In the Daybook app on your phone.', 'Daybook only reads. It never writes to Apple Health or Health Connect, and you can stop it at any time.');
+  await tab('more');
+  await page.evaluate(() => { document.getElementById('more-health').hidden = false; });
+  await shot('In the Daybook app on your phone, open More and tap the health row.', '#more-health');
+  await page.evaluate(() => { document.getElementById('settings-health').hidden = false; document.getElementById('settings-health-native').hidden = false; document.getElementById('settings-health-hae').hidden = true; });
+  await page.click('#more-health'); await settle(700);
+  await page.evaluate(() => { document.getElementById('settings-health').hidden = false; document.getElementById('settings-health-native').hidden = false; document.getElementById('settings-health-hae').hidden = true; });
+  await shot('Tap Connect. On an iPhone it says Apple Health, on Android Health Connect.', '#settings-health-connect');
+  await page.locator('#settings-health .about-list').scrollIntoViewIfNeeded(); await settle(300);
+  await shot('Your phone then asks what Daybook may read. Allow the ones you want. This list shows where each one goes.');
+  await tab('exercise');
+  await shot('Steps and workouts fill in on the Exercise tab each time Daybook opens.', '#ex-steps-tile');
+  await tab('today');
 
   await page.evaluate(() => document.getElementById('guest-pill').click()); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await page.click('#sheet-body .btn-primary, #sheet-body .btn-danger'); await page.waitForSelector('#signin:not([hidden])'); await settle(600);
@@ -449,7 +490,7 @@ const QUALITY = 0.8;
   await page.evaluate(() => { const st = window.daybookPreview.state; st.demoMembers = null; st.demoInvites = []; });
   await tab('today');
 
-  const ORDER = ['reading', 'limits', 'owntrack', 'checkin', 'meds', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'contacts', 'whosees', 'carer', 'story'];
+  const ORDER = ['reading', 'limits', 'owntrack', 'checkin', 'meds', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'letters', 'exercise', 'health', 'contacts', 'whosees', 'carer', 'story'];
   topics.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
 
   fs.writeFileSync(path.join(OUT, 'guide.json'), JSON.stringify({ made: new Date().toISOString().slice(0, 10), width: 390, height: 844, topics }, null, 1));

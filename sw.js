@@ -20,7 +20,7 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (/\/voice\/[^/]+\.(bin|wasm)$/.test(url.pathname)) return;
+  if (/\/voice\/[^/]+\.(bin|wasm|mp3)$/.test(url.pathname)) return;
 
   const saved = function () {
     return caches.match(req).then(function (hit) {
@@ -84,7 +84,11 @@ self.addEventListener('notificationclick', function (event) {
   try { if (new URL(target, self.location.href).origin !== self.location.origin) target = './'; } catch (e) { target = './'; }
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
     for (const client of list) {
-      if ('focus' in client) { client.navigate(target).catch(function () {}); return client.focus(); }
+      if (!('focus' in client)) continue;
+      const line = new MessageChannel();
+      const heard = new Promise(function (ok) { line.port1.onmessage = function () { ok(true); }; setTimeout(function () { ok(false); }, 1500); });
+      client.postMessage({ type: 'notification-open', url: target }, [line.port2]);
+      return Promise.all([client.focus().catch(function () {}), heard.then(function (yes) { if (!yes) return client.navigate(target).catch(function () {}); })]);
     }
     return self.clients.openWindow(target);
   }));

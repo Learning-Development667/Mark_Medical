@@ -3,9 +3,9 @@ name: Rules tests
 on:
   push:
     branches: [main]
-    paths: ['firestore.rules', 'firebase.json', 'tests/rules/**', '.github/workflows/rules-test.yml']
+    paths: ['firestore.rules', 'firestore.demo.rules', 'firebase.json', 'tests/rules/**', '.github/workflows/rules-test.yml']
   pull_request:
-    paths: ['firestore.rules', 'firebase.json', 'tests/rules/**']
+    paths: ['firestore.rules', 'firestore.demo.rules', 'firebase.json', 'tests/rules/**']
   workflow_dispatch:
 
 permissions:
