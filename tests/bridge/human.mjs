@@ -29,7 +29,6 @@ ok('nonce fresh and used',no1&&r.text.split('nonce="'+no1+'"').length===3&&!r2.t
 ok('page holds no secret',!r.text.includes('ts-secret')&&!/AC\.TOKEN/.test(r.text));
 r=await H.call('/human',{method:'GET',host:H.HOST.dev});ok('page only on the bridge address',r.status===404,r.status);
 r=await H.call('/human',{});ok('page is get only',r.status===404,r.status);
-(await import('node:fs')).writeFileSync(new URL('./page.json',import.meta.url),JSON.stringify({text:r2.text,csp:r2.headers['content-security-policy']}));
 r=await H.call('/app-check',{method:'GET'});ok('get is 404',r.status===404);
 ok('answers and tokens not logged or stored',![...logs,...[...H.db].map(x=>JSON.stringify(x))].some(x=>/GOODANSWER|SECRETANSWER|AC\.TOKEN|ts-secret/.test(x)),logs);
 reset();const c={};for(let i=0;i<1003;i++){r=await go('R'+i);c[r.status]=(c[r.status]||0)+1;}ok('1000 a day a network',c[200]===1000&&c[429]===3,c);
