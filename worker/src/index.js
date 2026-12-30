@@ -28,6 +28,8 @@ export default {
       if (url.pathname === '/ai-consent' && request.method === 'POST') return withCors(request, await handleAiConsent(request, env));
       if (url.pathname === '/verify-email' && request.method === 'POST') return withCors(request, await handleVerifyEmail(request, env));
       if (url.pathname === '/reset-password' && request.method === 'POST') return withCors(request, await handleResetPassword(request, env, ctx));
+      if (url.pathname === '/human' && url.hostname === HUMAN_HOST && request.method === 'GET') return humanPage();
+      if (url.pathname === '/app-check' && request.method === 'POST') return withCors(request, await handleAppCheck(request, env));
       if (url.pathname === '/send-report' && request.method === 'POST') return withCors(request, await handleSendReport(request, env));
       if (url.pathname === '/invite' && request.method === 'POST') return withCors(request, await handleInvite(request, env));
       if (url.pathname === '/invite-info' && request.method === 'GET') return withCors(request, await handleInviteInfo(url, env));
@@ -1892,6 +1894,83 @@ async function countToday(request, fs, name, limit, day) {
   if (doc && f(doc.fields, 'day') !== day) await fs.set(path, { day: strVal(day) });
   else if (!doc) await fs.merge(path, { day: strVal(day) });
   return (await fs.add(path, 'n' + hash, 1)) <= limit;
+}
+const WEB_APP_ID = '1:270131122577:web:87f4dd30cf5137d3560a30';
+const APP_CHECK_AUD = 'https://firebaseappcheck.googleapis.com/google.firebase.appcheck.v1.TokenExchangeService';
+const APP_CHECK_NET_A_DAY = 1000;
+const HUMAN_ACTION = 'app-check';
+const HUMAN_SITE = '0x4AAAAAAHIZCS1IRUL5unsc';
+const HUMAN_HOST = 'bridge.mymedicaldaybook.co.uk';
+const HUMAN_SCRIPT = `(function (app, site, action) {
+  let started = false;
+  const tell = (human, more) => window.parent.postMessage({ human, ...more }, app);
+  const failed = () => { tell('failed'); return true; };
+  const show = (theme) => {
+    try {
+      window.turnstile.render('#check', { sitekey: site, action, theme, appearance: 'interaction-only', size: 'flexible', retry: 'never',
+        'refresh-expired': 'manual', 'refresh-timeout': 'manual', 'response-field': false,
+        callback: (answer) => tell('answer', { answer }),
+        'error-callback': failed, 'timeout-callback': failed, 'unsupported-callback': failed,
+        'before-interactive-callback': () => tell('asking'),
+        'after-interactive-callback': () => tell('asked') });
+    } catch (e) { failed(); }
+  };
+  window.addEventListener('message', (ev) => {
+    if (started || ev.origin !== app || ev.source !== window.parent || !ev.data || ev.data.human !== 'start') return;
+    started = true;
+    const theme = ev.data.theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.style.colorScheme = theme;
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.onload = () => show(theme);
+    s.onerror = failed;
+    document.head.append(s);
+  });
+  if (window.parent !== window) tell('ready');
+})`;
+function humanPage() {
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(18)));
+  const page = '<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Daybook check</title>' +
+    '<style nonce="' + nonce + '">html,body{margin:0;background:transparent}</style></head><body><div id="check"></div>' +
+    '<script nonce="' + nonce + '">' + HUMAN_SCRIPT + '(' + [APP_ORIGIN, HUMAN_SITE, HUMAN_ACTION].map((x) => JSON.stringify(x)).join(',') + ')</script></body></html>';
+  return new Response(page, { headers: {
+    'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin',
+    'Content-Security-Policy': "default-src 'none'; script-src 'nonce-" + nonce + "' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'nonce-" + nonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors " + APP_ORIGIN } });
+}
+async function handleAppCheck(request, env) {
+  const no = (error, status) => json({ error }, status);
+  if (request.headers.get('Origin') !== APP_ORIGIN) return no('origin', 403);
+  if (!env.TURNSTILE_SECRET) return no('not-set-up', 503);
+  const body = await readJson(request, 4000);
+  const answer = body && typeof body.answer === 'string' ? body.answer : '';
+  if (!answer || answer.length > 2048) return no('human', 400);
+  const fs = await firestore(env);
+  if (!(await countToday(request, fs, 'appcheck', APP_CHECK_NET_A_DAY, londonNow().day))) return no('busy', 429);
+  let seen = null;
+  try {
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: answer }), signal: AbortSignal.timeout(5000) });
+    seen = await r.json();
+  } catch (e) { return no('unreachable', 503); }
+  if (!seen || seen.success !== true || seen.hostname !== HUMAN_HOST || seen.action !== HUMAN_ACTION) return no('human', 403);
+  try { return json(await mintAppCheck(env)); }
+  catch (e) { console.error('app-check: not made'); return no('unreachable', 503); }
+}
+async function mintAppCheck(env) {
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  const enc = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iss: sa.client_email, sub: sa.client_email, app_id: WEB_APP_ID, aud: APP_CHECK_AUD, exp: now + 300, iat: now });
+  const key = await crypto.subtle.importKey('pkcs8', pemToDer(sa.private_key), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+  const access = await accessToken(sa, 'https://www.googleapis.com/auth/cloud-platform');
+  const r = await fetch('https://firebaseappcheck.googleapis.com/v1/projects/' + encodeURIComponent(sa.project_id) + '/apps/' + WEB_APP_ID + ':exchangeCustomToken', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + access, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customToken: unsigned + '.' + b64url(new Uint8Array(sig)) }), signal: AbortSignal.timeout(5000) });
+  const data = r.ok ? await r.json() : null;
+  const ttl = data && parseInt(data.ttl, 10);
+  if (!data || !data.token || !(ttl > 0)) throw new Error('refused');
+  return { token: data.token, ttlMillis: ttl * 1000 };
 }
 async function handleResetPassword(request, env, ctx) {
   const quiet = json({ ok: true, message: 'If that address has a Daybook sign-in, a reset email is on its way. Check the junk folder too. If nothing comes in ten minutes, email support@mymedicaldaybook.co.uk.' });

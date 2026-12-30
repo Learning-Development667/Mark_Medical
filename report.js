@@ -654,21 +654,40 @@ const SUM_CSS = `
 .sq{font-size:9pt;line-height:1.38;padding:2mm 3mm;background:var(--mist);border-radius:2mm}
 .sq b{font-weight:600}.sq span{display:block;color:var(--slate);font-size:8pt;margin-top:.6mm}
 .send{background:var(--amber-soft);border-radius:2.4mm;padding:2.4mm 3.4mm;font-size:8.6pt;margin-top:1mm}
+.gp .sbody h2{font-size:14pt;border:0;padding:0;margin:1mm 0 0}
+.gp .send{background:none;color:var(--slate);padding:0;font-size:8pt}
+.gq{display:grid;grid-template-columns:9mm 1fr;gap:3mm;padding:3mm 4mm;border-left:1.4mm solid var(--teal);background:var(--teal-soft);border-radius:0 2mm 2mm 0;overflow-wrap:anywhere}
+.gq>i{font:600 17pt/1 Fraunces,Georgia,serif;color:var(--teal-ink)}
+.gq h3{font-size:11.5pt;line-height:1.3}
+.gq p{font-size:9pt;margin-top:1.2mm;line-height:1.4}
+.gq p b{font-weight:600;color:var(--teal-ink)}
+.gq small{display:block;font-size:8pt;color:var(--slate);margin-top:.8mm}
+.gt{width:100%;border-collapse:collapse;table-layout:fixed}
+.gt th{font-size:7.6pt;font-weight:600;color:var(--slate);text-align:left;padding:1mm 2mm;border-bottom:1.2px solid var(--ink)}
+.gt td{font-size:9pt;padding:1.7mm 2mm;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.35;overflow-wrap:anywhere}
+.gt td:first-child,.gt th:first-child{padding-left:0;width:46mm;font-weight:600}
+.gt th:last-child{width:42mm}
+.gt tr.w{background:var(--amber-soft)}
+.gt tr.w td:first-child{padding-left:2mm}
 `;
 export function summaryReportHtml(G) {
   const total = G.pages.length;
   const pages = G.pages.map((idx, p) => {
-    let html = '', table = false;
-    const close = () => { if (table) { html += '</tbody></table>'; table = false; } };
+    let html = '', table = '';
+    const close = () => { if (table) { html += '</tbody></table>'; table = ''; } };
     idx.forEach((i) => {
       const it = G.items[i];
-      if (it.t !== 'mrow') close();
+      if (it.t !== 'mrow' && !(it.t === 'trow' && table === it.kind)) close();
       if (it.t === 'sec') html += `<h2 data-i="${i}">${esc(it.title)}${it.note ? ` <small>${esc(it.note)}</small>` : ''}</h2>`;
       else if (it.t === 'tiles') html += `<div class="tiles" data-i="${i}">${it.tiles.map(tileHtml).join('')}</div>`;
       else if (it.t === 'mrow') {
-        if (!table) { html += `<table class="mtab"><colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup><thead><tr><th>Medicine</th><th>Dose</th><th>How often</th></tr></thead><tbody>`; table = true; }
+        if (!table) { html += `<table class="mtab"><colgroup><col class="c1"><col class="c2"><col class="c3"></colgroup><thead><tr><th>Medicine</th><th>Dose</th><th>How often</th></tr></thead><tbody>`; table = 'list'; }
         html += `<tr data-i="${i}"><td><b>${esc(it.name)}</b></td><td>${esc(it.dose || '')}</td><td>${esc(it.often || '')}</td></tr>`;
-      } else if (it.t === 'p') html += `<p class="sp${it.none ? ' none' : ''}" data-i="${i}">${it.label ? `<b>${esc(it.label)}</b> ` : ''}${esc(it.text)}</p>`;
+      } else if (it.t === 'trow') {
+        if (!table) { html += `<table class="gt"><thead><tr><th>${it.kind === 'm' ? 'Medicine' : 'What'}</th><th>${it.kind === 'm' ? 'What changed' : 'What was logged'}</th><th>When</th></tr></thead><tbody>`; table = it.kind; }
+        html += `<tr${it.warn ? ' class="w"' : ''} data-i="${i}"><td>${esc(it.a)}</td><td>${esc(it.b)}</td><td>${esc(it.c)}</td></tr>`;
+      } else if (it.t === 'gq') html += `<div class="gq" data-i="${i}"><i>${it.n}</i><div><h3>${esc(it.text)}</h3>${it.fact ? `<p><b>From the record:</b> ${esc(it.fact)}</p>` : ''}${it.by ? `<small>${esc(it.by)}</small>` : ''}</div></div>`;
+      else if (it.t === 'p') html += `<p class="sp${it.none ? ' none' : ''}" data-i="${i}">${it.label ? `<b>${esc(it.label)}</b> ` : ''}${esc(it.text)}</p>`;
       else if (it.t === 'note') html += `<div class="snote" data-i="${i}"><time>${esc(it.when)}</time><div>${it.who ? `<b>${esc(it.who)} wrote</b> ` : ''}“${esc(it.words)}”</div></div>`;
       else if (it.t === 'q') html += `<div class="sq" data-i="${i}"><b>${esc(it.text)}</b><span>${esc(it.by)}</span></div>`;
       else if (it.t === 'end') html += `<p class="send" data-i="${i}">${esc(it.text)}</p>`;
@@ -690,7 +709,7 @@ export function summaryReportHtml(G) {
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>${CSS}${SUM_CSS}</style>
 </head>
-<body class="summary">
+<body class="summary${G.gp ? ' gp' : ''}">
 ${pages}
 </body>
 </html>`;

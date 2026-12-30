@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://bridge.mymedicaldaybook.co.uk https://app.mymedicaldaybook.co.uk; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://bridge.mymedicaldaybook.co.uk https://app.mymedicaldaybook.co.uk; worker-src 'self' blob:; frame-src 'self' blob: https://bridge.mymedicaldaybook.co.uk; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>My Medical Daybook</title>
   <meta name="description" content="Private shared health tracker">
@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=624">
+  <link rel="stylesheet" href="styles.css?v=625">
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
@@ -223,6 +223,11 @@
       <p class="muted">Check the signal, then close Daybook and open it again.</p>
     </div>
   </section>
+
+  <div id="human-check" class="human-check" role="region" aria-label="Quick check that you are a person" inert>
+    <p class="human-words">A quick check that you're a person.</p>
+    <div id="human-check-box"></div>
+  </div>
 
   <div id="app" class="app" hidden>
     <header class="topbar">
@@ -1407,7 +1412,7 @@
   <canvas id="confetti" class="confetti" hidden></canvas>
 
   <template id="tpl-privacy">
-    <p class="legal-date mono">Last updated 29 December 2026</p>
+    <p class="legal-date mono">Last updated 30 December 2026</p>
     <p>My Medical Daybook (Daybook for short) is made and run by Mark 1 Apps Ltd, a company registered in England and Wales (company number 17510025), which is responsible for the information the app holds (the "data controller" in UK law). Mark 1 Apps Ltd is registered with the Information Commissioner's Office, registration number ZC275185. <span data-contact></span></p>
     <h3>The short version</h3>
     <ul>
@@ -1451,6 +1456,7 @@
       <li><b>Reminders.</b> If you turn on medicine reminders, each notification goes through a push service. In a browser it is your browser's (Apple, Google or Mozilla), and the message is encrypted so that service cannot read it. In the iPhone and Android apps it goes through Google's Firebase Cloud Messaging, and on an iPhone on through Apple's push service; those messages are not encrypted that way, so Google and Apple could read the words. Unless you switch it off, a reminder names no medicine ("A medicine is due"), so no medicine name shows on your lock screen or goes to those services. On a carer's phone it also says the patient's first name.</li>
       <li><b>Fonts.</b> The app loads its fonts from Google Fonts. Those servers see your phone's internet address when the app loads, as with any website. None of your entries go to them. Every code library is kept inside Daybook itself.</li>
       <li><b>Daybook's bridge.</b> A small service on Cloudflare that handles sign-up, invites, the Apple Health feed, reminders, the emailed reports and Daybook Assistant's requests. It checks your sign-in, and writes only your circle's records, your own sign-up record and the working copy for reminders described above. Cloudflare keeps standard request logs for a short time.</li>
+      <li><b>Cloudflare's human check.</b> When you use Daybook in a web browser, Cloudflare Turnstile checks that you are a person and not a robot. It looks at technical details such as your internet address and browser. It is not sent your records. The phone apps do not use it.</li>
     </ul>
     <h3>Why the data is held (the lawful basis)</h3>
     <p>UK data protection law asks for a reason, the "lawful basis", for each use of personal information, and a further condition for health information, which it calls "special category data". Daybook's are:</p>
@@ -1560,6 +1566,6 @@
   <p id="said" class="sr-only" role="status" aria-live="polite"></p>
 
   <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=624"></script>
+  <script type="module" src="scripts.js?v=625"></script>
 </body>
 </html>

@@ -444,6 +444,11 @@ textarea { line-height: 1.5; resize: vertical; }
   padding: var(--s-8) var(--s-6);
   text-align: center;
 }
+.human-check { position: fixed; left: 50%; bottom: calc(var(--s-4) + env(safe-area-inset-bottom, 0px)); z-index: 60; width: min(360px, calc(100vw - 2 * var(--s-3))); transform: translateX(-50%); padding: var(--s-4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--elev-raised); text-align: center; opacity: 0; pointer-events: none; }
+.signin:not([hidden]) ~ .human-check.is-asking { opacity: 1; pointer-events: auto; }
+.human-words { margin: 0 0 var(--s-3); font-weight: 600; }
+.human-frame { display: block; width: 100%; height: 65px; border: 0; }
+@media print { .human-check { display: none; } }
 .signin-logo { border-radius: 18px; margin-bottom: var(--s-3); }
 .signin-card .brand { font-size: var(--fs-3xl); line-height: 1.2; margin-bottom: 10px; }
 .signin-card .brand-pre { display: block; margin-bottom: 4px; font-family: var(--font-body); font-weight: 600; font-size: calc(15px * var(--tz, 1)); letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-secondary); }

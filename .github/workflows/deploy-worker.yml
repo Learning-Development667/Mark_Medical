@@ -108,6 +108,21 @@ jobs:
           secrets: |
             RESEND_API_KEY
 
+      - name: Set the human check key
+        if: steps.check.outputs.ready == 'true' && env.TURNSTILE != ''
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
+        env:
+          TURNSTILE: ${{ secrets.TURNSTILE_SECRET }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4.158.0'
+          command: deploy
+          secrets: |
+            TURNSTILE_SECRET
+
       - name: Set the AI key
         if: steps.check.outputs.ready == 'true' && env.AIKEY != ''
         uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65

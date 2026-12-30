@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '624';
+const APP_VERSION = '625';
 function versionText() { return 'Version ' + APP_VERSION; }
 function hideWebOnly() {
   if (nativeApp()) for (const el of document.querySelectorAll('[data-web-only]')) el.hidden = true;
@@ -1255,7 +1255,74 @@ async function startAppCheck() {
     } }) });
   } catch (e) { console.warn('app check', e && e.message); }
 }
+const HUMAN = { host: 'app.mymedicaldaybook.co.uk', waitMs: 2500, giveUpMs: 15000, askMs: 120000, restMs: 300000 };
+function askHuman(bridge) {
+  const box = $('human-check'), from = new URL(bridge).origin;
+  return new Promise((ok, no) => {
+    let over = false, timer = 0, asked = false;
+    const frame = h('iframe', { class: 'human-frame', title: 'Check that you are a person', sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'strict-origin' });
+    const asking = (on) => { box.classList.toggle('is-asking', on); box.inert = !on; };
+    const end = (fn, v) => {
+      if (over) return;
+      over = true; clearTimeout(timer); asking(false);
+      window.removeEventListener('message', hear); frame.remove();
+      fn(v);
+    };
+    const limit = (ms) => { clearTimeout(timer); timer = setTimeout(() => end(no, new Error('human check took too long')), ms); };
+    function hear(ev) {
+      if (ev.origin !== from || !frame.contentWindow || ev.source !== frame.contentWindow) return;
+      const m = ev.data;
+      if (!m || typeof m !== 'object' || typeof m.human !== 'string') return;
+      if (m.human === 'ready') {
+        if (asked) return;
+        asked = true;
+        const set = document.documentElement.getAttribute('data-theme');
+        frame.contentWindow.postMessage({ human: 'start', theme: set === 'dark' || (set !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light' }, from);
+      } else if (!asked) return;
+      else if (m.human === 'asking') { asking(true); limit(HUMAN.askMs); }
+      else if (m.human === 'asked') { asking(false); limit(HUMAN.giveUpMs); }
+      else if (m.human === 'answer' && typeof m.answer === 'string' && m.answer && m.answer.length <= 2048) end(ok, m.answer);
+      else if (m.human === 'failed') end(no, new Error('human check failed'));
+    }
+    window.addEventListener('message', hear);
+    limit(HUMAN.giveUpMs);
+    frame.src = bridge + '/human';
+    $('human-check-box').replaceChildren(frame);
+  });
+}
+async function webCheckToken(bridge) {
+  const answer = await askHuman(bridge);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+  try {
+    const r = await fetch(bridge + '/app-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }), signal: stop.signal });
+    const d = r.ok ? await r.json() : null;
+    if (!d || !d.token || !(d.ttlMillis > 0)) throw new Error('no app check token');
+    return { token: d.token, expireTimeMillis: Date.now() + d.ttlMillis };
+  } finally { clearTimeout(timer); }
+}
+async function startWebAppCheck() {
+  const bridge = window.DAYBOOK_BRIDGE && window.DAYBOOK_BRIDGE.url;
+  if (nativeApp() || !bridge || location.hostname !== HUMAN.host || new URLSearchParams(location.search).has('preview')) return;
+  let restUntil = 0, job = null, waitUntil = 0, ready = null;
+  try {
+    const { initializeAppCheck, CustomProvider } = await Promise.race([import('./vendor/firebase-10.12.2/firebase-app-check.js'), new Promise((ok, no) => setTimeout(() => no(new Error('app check took too long')), HUMAN.waitMs))]);
+    initializeAppCheck(app, { isTokenAutoRefreshEnabled: true, provider: new CustomProvider({ getToken: async () => {
+      if (ready && ready.expireTimeMillis - Date.now() > 60000) { const t = ready; ready = null; return t; }
+      if (!job) {
+        if (Date.now() < restUntil || !navigator.onLine) throw new Error('app check is resting');
+        waitUntil = Date.now() + HUMAN.waitMs;
+        job = webCheckToken(bridge.replace(/\/$/, '')).then((t) => { ready = t; return t; }, () => { restUntil = Date.now() + HUMAN.restMs; return null; }).finally(() => { job = null; });
+      }
+      const left = waitUntil - Date.now();
+      const t = left > 0 ? await Promise.race([job, new Promise((ok) => setTimeout(() => ok(null), left))]) : null;
+      if (!t) throw new Error('no app check token yet');
+      ready = null;
+      return t;
+    } }) });
+  } catch (e) { console.warn('app check', e && e.message); }
+}
 await startAppCheck();
+await startWebAppCheck();
 const mainAuth = getAuth(app);
 const mainDb = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
@@ -6142,6 +6209,9 @@ function fbRead(what, fallback) { try { const v = JSON.parse(localStorage.getIte
 function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(what)); else localStorage.setItem(fbKey(what), JSON.stringify(v)); } catch (e) {  } }
 
 const WHATS_NEW = [
+  { id: '2026-12-30', items: [
+    { tag: 'improved', text: 'The report for the GP has a new layout. Your questions come first, with what you logged about them underneath, then only what has changed.' }
+  ] },
   { id: '2026-12-29', items: [
     { tag: 'new', text: 'Change the name your care circle sees: More, Change my name.' },
     { tag: 'new', text: 'The Guide has three new topics: letters, exercise, and your phone\'s health app. It shows the topics for your condition first.' },
@@ -11898,16 +11968,35 @@ function periodHalves(scored, from, to) {
   const a = scored.filter((d) => d.day <= mid), b = scored.filter((d) => d.day > mid);
   return a.length >= 3 && b.length >= 3 ? [a, b] : [null, null];
 }
+const VARIED_FROM = 3;
+function doseSpread(list) {
+  const said = [...new Map(list.map((d) => [String(d).trim().toLowerCase().replace(/\s+/g, ' '), String(d).trim()])).values()];
+  const cut = said.map((d) => /^(\d[\d,]*(?:\.\d+)?)\s*([^\d]*)$/.exec(d));
+  const unit = (x) => x[2].trim().toLowerCase().replace(/s$/, '');
+  if (said.length > 1 && cut.every(Boolean) && cut.every((x) => unit(x) === unit(cut[0]))) {
+    const by = cut.map((x) => ({ n: Number(x[1].replace(/,/g, '')), t: x[1], u: x[2].trim() })).sort((a, b) => a.n - b.n), top = by[by.length - 1];
+    return by[0].t + ' to ' + top.t + (top.u ? ' ' + top.u : '');
+  }
+  return said.length > 1 ? said.slice(0, -1).join(', ') + ' or ' + said[said.length - 1] : said[0] || '';
+}
 function medChanges(doses, from, to, whole = true) {
-  const out = [];
+  return medChangeParts(doses, from, to, whole).flatMap(({ name, parts }) => parts.map((x) => name + ': ' + (
+    x.k === 'first' ? `first dose logged ${rDay(x.day)}.`
+      : x.k === 'course' ? `course finished ${rDay(x.day)}.`
+        : x.k === 'stop' ? `stopped, last dose logged ${rDay(x.day)}.`
+          : x.k === 'varied' ? `dose varied, ${x.spread}, latest ${x.latest}.`
+            : `${x.was} to ${x.now} from ${rDay(x.day)}, as logged.`)));
+}
+function medChangeParts(doses, from, to, whole = true) {
+  const all = [];
   const norm = (d) => String(d || '').trim().toLowerCase().replace(/\s+/g, ' ');
   (state.medicines || []).filter((m) => !m.hospital).forEach((m) => {
     const list = doses.filter((e) => e.medId === m.id && !e.hospital).sort((a, b) => entryDate(a) - entryDate(b));
-    const name = capFirst(medListName(m.name));
+    const name = capFirst(medListName(m.name)), out = [], moved = [];
     const inP = list.filter((e) => e.day >= from && e.day <= to), before = list.filter((e) => e.day < from);
-    if (whole && inP.length && !before.length) out.push(`${name}: first dose logged ${rDay(inP[0].day)}.`);
-    if (m.kind === 'scheduled' && m.courseEnd && m.courseEnd >= from && m.courseEnd <= to) out.push(`${name}: course finished ${rDay(m.courseEnd)}.`);
-    if (m.active === false && inP.length) out.push(`${name}: stopped, last dose logged ${rDay(inP[inP.length - 1].day)}.`);
+    if (whole && inP.length && !before.length) out.push({ k: 'first', day: inP[0].day });
+    if (m.kind === 'scheduled' && m.courseEnd && m.courseEnd >= from && m.courseEnd <= to) out.push({ k: 'course', day: m.courseEnd });
+    if (m.active === false && inP.length) out.push({ k: 'stop', day: inP[inP.length - 1].day });
     const withDose = list.filter((e) => norm(e.dose));
     let settled = withDose[0];
     for (let i = 1; i < withDose.length; i++) {
@@ -11917,16 +12006,183 @@ function medChanges(doses, from, to, whole = true) {
       if (next ? norm(next.dose) !== norm(e.dose) : norm(e.dose) !== norm(m.dose)) continue;
       settled = e;
       if (e.day < from || e.day > to) continue;
-      out.push(`${name}: ${String(prev.dose).trim()} to ${String(e.dose).trim()} from ${rDay(e.day)}, as logged.`);
+      moved.push({ k: 'dose', was: String(prev.dose).trim(), now: String(e.dose).trim(), day: e.day });
     }
+    if (moved.length >= VARIED_FROM) {
+      const taken = inP.filter((e) => norm(e.dose));
+      out.push({ k: 'varied', spread: doseSpread(taken.map((e) => e.dose)), latest: String(taken[taken.length - 1].dose).trim(), day: taken[0].day, last: taken[taken.length - 1].day });
+    } else out.push(...moved);
+    if (out.length) all.push({ id: m.id, med: m, name, parts: out });
   });
-  return out;
+  return all;
+}
+function gpMedRows(entries, doses, from, to, whole) {
+  const rows = [], inP = (e) => e.day >= from && e.day <= to;
+  const known = whole && doses.some((e) => e.day < from);
+  const span = (a, b) => (a === b ? rDay(a) : rRange(a, b));
+  const prn = new Map((twoPageMeds(entries, from, to).prnRows || []).map((x) => [x.id, x]));
+  const nameOf = (m) => capFirst(twinNamed({ ...m, name: medListName(m.name) }));
+  medChangeParts(doses, from, to, known).forEach(({ id, med, parts }) => {
+    const mine = [], name = nameOf(med), has = (k) => parts.find((x) => x.k === k);
+    const first = has('first'), stop = has('stop');
+    if (first && stop) mine.push({ b: 'First dose logged, then stopped', c: span(first.day, stop.day) });
+    else if (first) mine.push({ b: 'First dose logged', c: rDay(first.day) });
+    else if (stop) mine.push({ b: 'Stopped', c: 'Last dose ' + rDay(stop.day) });
+    parts.forEach((x) => {
+      if (x.k === 'course') mine.push({ b: 'Course finished', c: rDay(x.day) });
+      if (x.k === 'dose') mine.push({ b: 'Dose changed from ' + x.was + ' to ' + x.now, c: 'From ' + rDay(x.day) });
+      if (x.k === 'varied') mine.push({ b: 'Dose varied, ' + x.spread + '. Latest ' + x.latest, c: span(x.day, x.last) });
+    });
+    const p = prn.get(id);
+    if (p) { mine[0].b += '. ' + p.text; prn.delete(id); }
+    mine.forEach((x) => rows.push({ id, a: name, ...x }));
+  });
+  prn.forEach((p) => rows.push({ id: p.id, a: capFirst(p.name), b: p.text, c: span(p.first, p.last) }));
+  const gone = new Map();
+  entries.filter((e) => e.type === 'medskip' && inP(e)).sort((a, b) => entryDate(a) - entryDate(b)).forEach((e) => {
+    const k = capFirst(medListName(e.medName || 'Medicine'));
+    if (!gone.has(k)) gone.set(k, { list: [], why: new Set() });
+    gone.get(k).list.push(e.day); if (skipWhy(e)) gone.get(k).why.add(skipWhy(e));
+  });
+  gone.forEach((g, k) => rows.push({ a: k, b: 'Not given ' + (g.list.length === 1 ? 'once' : g.list.length + ' times') + (g.why.size ? '. ' + [...g.why].join('; ') : ''), c: span(g.list[0], g.list[g.list.length - 1]) }));
+  (state.medicines || []).filter((m) => !m.hospital && medStatus(m).text === 'Not started').forEach((m) => rows.push({ id: m.id, a: nameOf(m), b: 'Starting later' + (m.dose ? ', ' + m.dose : ''), c: rDayYear(m.courseStart) }));
+  return rows;
+}
+const GP_ASKS = [
+  ['Pain', /\b(pain\w*|ach(e|es|ing)|hurt\w*|sore\w*)\b/i], ['Energy', /\b(tired\w*|fatigue\w*|exhaust\w*|energy|weary)\b/i],
+  ['Sleep', /\b(sleep\w*|insomnia|awake|waking)\b/i], ['Temperature', /\b(temperature\w*|fever\w*|shiver\w*)\b/i], ['Weight', /\bweigh\w*\b/i],
+  ['Blood pressure', /\bblood pressure\b/i], ['Heart rate', /\b(heart ?rate|pulse|palpitation\w*)\b/i], ['Oxygen', /\b(oxygen|breathless\w*)\b/i]];
+const GP_SYMPTOM_WORDS = [[/nause|sick/i, /\b(nause\w*|vomit\w*|(feel|feels|feeling|felt|being|been) (so |very |really )?sick)\b/i], [/constipat/i, /\bconstipat\w*\b/i], [/diarrh|loose/i, /\b(diarrh\w*|loose (stools?|poos?))\b/i],
+  [/fatigue|tired/i, /\b(tired\w*|fatigue\w*|exhaust\w*)\b/i], [/itch/i, /\bitch\w*\b/i], [/dizz/i, /\bdizz\w*\b/i], [/swell|swollen/i, /\b(swell\w*|swollen)\b/i], [/cough/i, /\bcough\w*\b/i], [/headache/i, /\bheadaches?\b/i], [/rash/i, /\brash\w*\b/i]];
+function gpFactsFor(text, facts, rows) {
+  const out = [], t = String(text || '');
+  facts.forEach((x) => {
+    const topic = GP_ASKS.find(([k]) => k === x.k);
+    const hit = x.symptom ? new RegExp('(^|[^\\p{L}])' + x.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}])', 'iu').test(t) || GP_SYMPTOM_WORDS.some(([is, says]) => is.test(x.k) && says.test(t)) : topic && topic[1].test(t);
+    if (hit) out.push(x);
+  });
+  rows.forEach((r) => { const w = (/[\p{L}-]{5,}/u.exec(r.a) || [''])[0]; if (w && t.toLowerCase().includes(w.toLowerCase())) out.push({ k: r.a, med: true, said: r.a + ': ' + r.b.charAt(0).toLowerCase() + r.b.slice(1) + (r.c ? ' (' + r.c + ')' : '') + '.' }); });
+  return out.sort((a, b) => Boolean(b.med) - Boolean(a.med)).slice(0, 3);
+}
+function gpFacts(entries, prev, from, to, f, tiles, has) {
+  const facts = [], usual = [], L = lim(), num = (v) => v != null && v !== '' && Number.isFinite(Number(v));
+  const nDays = daysBetween(from, to) + 1, onDays = (l) => plural(new Set(l.map((e) => e.day)).size, 'day');
+  const prevOk = new Set(prev.map((e) => e.day)).size * 2 >= nDays;
+  const top = (l, v) => l.reduce((a, e) => (!a || v(e) > v(a) ? e : a), null);
+  const at = (e) => rDay(e.day) + ' at ' + fmtTime(entryDate(e));
+  const add = (k, b, c, o = {}) => facts.push({ k, b, c, said: (o.bare ? '' : k + ': ' + b.charAt(0).toLowerCase() + b.slice(1) + '. ') + (o.more || ''), ...o });
+  const tile = (k) => tiles.find((t) => t.k === k && t.v !== 'None');
+  if (has('symptoms')) {
+    const temps = entries.filter((e) => e.type === 'temp' && Number(e.value) > 0), T = (e) => Number(e.value), hot = top(temps, T);
+    const raised = temps.filter((e) => T(e) >= L.temp.amber), cold = temps.filter((e) => T(e) < L.temp.low);
+    if (hot) add('Temperature', 'Highest ' + fmtTemp(hot.value) + (raised.length > 1 ? '. Raised on ' + onDays(raised) : ''), at(hot), { warn: raised.length > 0, quiet: !raised.length });
+    if (cold.length) { const c = top(cold, (e) => -T(e)); add('Low temperature', 'Lowest ' + fmtTemp(c.value), at(c), { warn: true }); }
+    const bp = f.bpAll || [], hi = bp.filter((e) => e.systolic >= L.bp.redSys || e.diastolic >= L.bp.redDia), lo = bp.filter((e) => e.systolic <= L.bp.low), B = (e) => Math.round(e.systolic) + '/' + Math.round(e.diastolic);
+    if (hi.length) { const x = top(hi, (e) => Number(e.systolic)); add('Blood pressure', 'Highest ' + B(x) + '. At or above ' + L.bp.redSys + '/' + L.bp.redDia + ' on ' + onDays(hi), rDay(x.day), { warn: true }); }
+    if (lo.length) { const x = top(lo, (e) => -Number(e.systolic)); add(hi.length ? 'Low blood pressure' : 'Blood pressure', 'Lowest ' + B(x) + '. Top number ' + L.bp.low + ' or under on ' + onDays(lo), rDay(x.day), { warn: true }); }
+    if (!hi.length && !lo.length && tile('Blood pressure')) add('Blood pressure', 'Average ' + tile('Blood pressure').v, rRange(from, to), { quiet: true });
+    const hr = entries.filter((e) => e.type === 'vitals' && Number(e.heartRate) > 0), H = (e) => Number(e.heartRate), hTop = top(hr, H), hLow = top(hr, (e) => -H(e));
+    if (hTop) { const up = H(hTop) >= L.heart.red, down = H(hLow) <= L.heart.low; add('Heart rate', (up || !down ? 'Highest ' + H(hTop) + ' bpm' : '') + (up && down ? ', lowest ' : down ? 'Lowest ' : '') + (down ? H(hLow) + ' bpm' : ''), at(up || !down ? hTop : hLow), { warn: up || down, quiet: !up && !down }); }
+    const ox = entries.filter((e) => e.type === 'vitals' && Number(e.oxygen) > 0), oLow = top(ox, (e) => -Number(e.oxygen));
+    if (oLow) add('Oxygen', 'Lowest ' + Number(oLow.oxygen) + '%', at(oLow), { warn: Number(oLow.oxygen) <= L.oxygen.amber, quiet: Number(oLow.oxygen) > L.oxygen.amber });
+    const w = entries.filter((e) => e.type === 'weight' && Number(e.value) > 0).sort((a, b) => entryDate(a) - entryDate(b));
+    if (w.length) {
+      const a = w[0], b = w[w.length - 1], d = Number(b.value) - Number(a.value);
+      if (a.day === b.day || fmtKg(a.value) === fmtKg(b.value)) add('Weight', fmtKg(b.value), rDay(b.day), { quiet: true, steady: true });
+      else add('Weight', (d < 0 ? 'Down ' : 'Up ') + fmtKg(Math.abs(d)) + ', from ' + fmtKg(a.value) + ' to ' + fmtKg(b.value), rRange(a.day, b.day));
+    }
+    const sl = tile('Sleep');
+    if (sl) { const m = (/Average (.+) a night/.exec(sl.note) || [])[1] || ''; add('Sleep', (f.shortN ? 'Under 5 hours on ' + f.shortN + ' of ' + plural(f.nights.length, 'night') + '. ' : '') + 'Average ' + m + ' a night', rRange(from, to), { quiet: !f.shortN }); }
+    const en = entries.filter((e) => isPatientCheckin(e) && num(e.energy)), naps = entries.filter((e) => e.type === 'nap' && Number(e.value) > 0);
+    if (en.length || naps.length) {
+      const avg = en.length ? Math.round(en.reduce((t, e) => t + Number(e.energy), 0) / en.length * 10) / 10 : null;
+      add('Energy', [avg != null ? 'About ' + avg + ' out of 10 on average' : '', naps.length ? 'Naps on ' + onDays(naps) : ''].filter(Boolean).join('. '), rRange(from, to));
+    }
+    const sx = new Map(), key = (e) => String(e.what).trim().toLowerCase(), before = new Map();
+    prev.filter((e) => e.type === 'symptom' && e.what).forEach((e) => { if (!before.has(key(e))) before.set(key(e), new Set()); before.get(key(e)).add(e.day); });
+    entries.filter((e) => e.type === 'symptom' && e.what).forEach((e) => { if (!sx.has(key(e))) sx.set(key(e), { name: capFirst(String(e.what).trim()), list: [] }); sx.get(key(e)).list.push(e); });
+    [...sx.entries()].map(([k, g]) => ({ k, ...g, days: new Set(g.list.map((e) => e.day)).size })).sort((a, b) => b.days - a.days || a.name.localeCompare(b.name)).forEach((g) => {
+      const sc = g.list.filter((e) => num(e.value)), was = before.has(g.k) ? before.get(g.k).size : 0;
+      const last = g.list.map((e) => e.day).sort().pop();
+      add(g.name, 'On ' + plural(g.days, 'day') + (sc.length ? ', highest ' + Math.max(...sc.map((e) => Number(e.value))) + ' out of 10' : ''), 'Last logged ' + rDay(last), { symptom: true, more: prevOk ? 'It was ' + plural(was, 'day') + ' in the ' + nDays + ' days before.' : '' });
+    });
+  }
+  if (has('pain')) {
+    const ps = entries.filter((e) => e.type === 'pain' && num(e.value)).map((e) => ({ day: e.day, v: Number(e.value) }));
+    entries.filter(isPatientCheckin).forEach((e) => ['pain', 'worstPain'].forEach((k) => { if (num(e[k])) ps.push({ day: e.day, v: Number(e[k]) }); }));
+    if (ps.length) {
+      const worst = top(ps, (x) => x.v), bad = ps.filter((x) => x.v >= 7), avg = tile('Pain') && /average/.test(tile('Pain').unit) ? tile('Pain').v : null;
+      add('Pain', 'Highest ' + worst.v + ' out of 10' + (bad.length ? '. Scored 7 or more on ' + onDays(bad) : '') + (avg != null ? '. Average ' + avg : ''), rDay(worst.day), { warn: bad.length > 0 });
+    }
+  }
+  facts.filter((x) => x.quiet).forEach((x) => {
+    const t = tile(x.k), v = t && ['Temperature', 'Heart rate', 'Blood pressure', 'Oxygen'].includes(x.k) ? t.v + (t.unit || '').replace(/ ?average$/, '').replace(/^(?=[^%])/, ' ').replace(/ $/, '') : x.b.replace(/^Average /, '');
+    usual.push(x.k.toLowerCase() + ' ' + v);
+  });
+  return { facts, usual };
+}
+async function gpItems({ spec, has, entries, prev, from, to, tiles, facts: f, questions, patient }) {
+  const items = [], sec = (title, note) => items.push({ t: 'sec', title, note: note || '' });
+  let rows = [], doses = [], whole = true;
+  if (has('meds')) {
+    try { doses = await loadAllMedDoses(); } catch (e) { whole = false; doses = entries.filter((x) => x.type === 'med'); }
+    rows = gpMedRows(entries, doses, from, to, whole);
+  }
+  const { facts, usual } = gpFacts(entries, prev, from, to, f, tiles, has);
+  const same = has('meds') ? (state.medicines || []).filter((m) => !m.hospital && medStatus(m).text === 'Taking now' && !rows.some((r) => r.id === m.id)).map((m) => ({ a: capFirst(medListName(m.name)), b: [shownDose(m), String(medFrequency(m) || '').replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())].filter(Boolean).join(', ') + ', no change logged' })) : [];
+  const used = new Set();
+  if (has('notes')) {
+    const mine = questions.length && questions.every((q) => q.addedBy && String(patient).toLowerCase().split(/\s+/)[0] === String(q.addedBy).toLowerCase().split(/\s+/)[0]);
+    const elsewhere = (q) => !['general', 'unsure'].includes(teamOf(q));
+    sec(mine ? 'What I would like to ask' : 'Questions to ask');
+    if (!questions.length) items.push({ t: 'p', label: '', text: 'No questions are waiting in Daybook.', none: true });
+    questions.slice().sort((a, b) => elsewhere(a) - elsewhere(b) || entryDate(a) - entryDate(b)).forEach((q, i) => {
+      const found = gpFactsFor(q.note, facts, rows.concat(same));
+      found.forEach((x) => used.add(x.k));
+      items.push({ t: 'gq', n: i + 1, text: capFirst(String(q.note || '').trim()), fact: found.map((x) => x.said.trim()).join(' '), by: [mine ? '' : 'Asked by ' + (q.addedBy || 'someone in the circle') + ', ' + rDay(q.day), elsewhere(q) ? 'Saved for: ' + teamLabel(teamOf(q)) : ''].filter(Boolean).join('. ') });
+    });
+  }
+  const trow = (kind, x) => items.push({ t: 'trow', kind, a: x.a, b: x.b, c: x.c || '', warn: Boolean(x.warn) });
+  const shown = facts.filter((x) => !x.quiet && (x.warn && x.k !== 'Pain' || !used.has(x.k))).sort((a, b) => Boolean(b.warn) - Boolean(a.warn));
+  const { hospital } = has('meds') ? twoPageMeds(entries, from, to) : {};
+  const cal = [];
+  if (has('calendar')) {
+    const by = new Map();
+    chemoDays().filter((d) => d >= from && d <= to).sort().forEach((d) => dayItems(state.days[d]).forEach((x) => {
+      const what = x.notGiven ? 'Not given' + (x.notGivenWhy ? ': ' + x.notGivenWhy : '') : !isCourse(x) ? 'On the calendar' : x.chemoDone ? 'Went ahead' : d < todayStr() ? 'Not ticked as done' : 'Today';
+      const k = sessionLabel(x) + '|' + what;
+      if (!by.has(k)) by.set(k, { a: capFirst(sessionLabel(x)), b: what, days: [] });
+      if (!by.get(k).days.includes(d)) by.get(k).days.push(d);
+    }));
+    by.forEach((x) => cal.push({ a: x.a, b: x.b, c: x.days.every((d) => d.slice(0, 7) === x.days[0].slice(0, 7)) && x.days.length > 1 ? rDaysOfMonth(x.days) : joinAnd(x.days.map(rDay)) }));
+  }
+  if (has('symptoms') || has('pain') || has('calendar') || hospital) {
+    sec(has('notes') && questions.length ? 'What else has been happening' : 'What has been happening');
+    shown.forEach((x) => trow('h', { a: x.k, b: x.b, c: x.c, warn: x.warn }));
+    if (hospital) trow('h', { a: 'Given in hospital', b: hospital.text.replace(/\.$/, ''), c: hospital.days });
+    cal.forEach((x) => trow('h', x));
+    if (!shown.length && !hospital && !cal.length) items.push({ t: 'p', label: '', text: 'Nothing else stood out in what was logged.', none: true });
+  }
+  if (has('meds')) {
+    sec('Medicines: only what is different');
+    rows.forEach((x) => trow('m', x));
+    if (!rows.length) items.push({ t: 'p', label: '', text: 'No changes logged.', none: true });
+    items.push({ t: 'p', label: '', text: 'This is not a full list. Regular medicines with no change are left out.' + (whole ? '' : ' Older doses could not be loaded, so an earlier start or change may be missing.'), none: true });
+  }
+  if (usual.length) items.push({ t: 'p', label: 'Usual readings:', text: usual.join(', ') + '. Averages for the period.' });
+  if (has('symptoms')) { const own = ownTally(entries, from, to); if (own.length) items.push({ t: 'p', label: 'Tracked by choice:', text: own.map((t) => t.text).join(' ') }); }
+  if (has('calendar')) {
+    const next = chemoDays().filter((d) => d > to && dayItems(state.days[d]).some((x) => !x.notGiven)).sort()[0];
+    if (next) items.push({ t: 'p', label: 'Coming up:', text: joinAnd(dayItems(state.days[next]).filter((x) => !x.notGiven).map((x) => sessionLabel(x) + apptAt(x))) + ', ' + rDay(next) + '.' });
+  }
+  return items;
 }
 async function buildSummary(spec, from, to, patient) {
-  const has = (k) => spec.sections.includes(k);
-  const [loaded, questionsAll] = await Promise.all([loadEntriesFrom(from), has('notes') ? loadQuestions() : Promise.resolve([])]);
+  const picked = (k) => spec.sections.includes(k), gp = spec.role === 'GP';
+  const has = (k) => picked(k) && !(gp && ['meds', 'symptoms', 'pain', 'calendar'].includes(k));
+  const [loaded, questionsAll] = await Promise.all([loadEntriesFrom(gp ? addDays(from, -(daysBetween(from, to) + 1)) : from), has('notes') ? loadQuestions() : Promise.resolve([])]);
   if (!loaded) throw new Error('the records could not be loaded');
-  const entries = loaded.filter((e) => e.day <= to);
+  const entries = loaded.filter((e) => e.day >= from && e.day <= to);
   const items = [];
   const sec = (title, note) => items.push({ t: 'sec', title, note: note || '' });
   const p = (label, text, none) => items.push({ t: 'p', label, text, none: Boolean(none) });
@@ -11935,6 +12191,7 @@ async function buildSummary(spec, from, to, patient) {
   const { facts } = twoPageCharts(entries, days);
   const tiles = twoPageTiles(entries, from, to, facts);
   const tile = (k) => tiles.find((t) => t.k === k);
+  if (gp) items.push(...await gpItems({ spec, has: picked, entries, prev: loaded.filter((e) => e.day < from), from, to, tiles, facts, questions: questionsAll.filter((q) => !q.answered), patient }));
   if (has('meds')) {
     sec('Medicines', 'taken now, from the list in Daybook');
     const now = (state.medicines || []).filter((m) => !m.hospital && m.active !== false && medStatus(m).text === 'Taking now').sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -12017,7 +12274,7 @@ async function buildSummary(spec, from, to, patient) {
   }
   if (has('mood')) {
     sec('Mood and wellbeing', 'averages over the period');
-    const mt = [tile('Mood'), has('symptoms') ? null : tile('Sleep')].filter(Boolean);
+    const mt = [tile('Mood'), picked('symptoms') ? null : tile('Sleep')].filter(Boolean);
     if (mt.length) tileRows(mt); else p('', 'No mood scores in this period.', true);
   }
   if (has('exercise')) {
@@ -12040,16 +12297,18 @@ async function buildSummary(spec, from, to, patient) {
     if (bw.length) p('Urgency:', urg.size ? `on ${plural(urg.size, 'day')}.` : 'none noted.');
   }
   if (has('notes')) {
-    const open = sortQuestions(questionsAll.filter((q) => !q.answered));
-    sec('Questions to ask', open.length ? '' : 'none waiting');
+    const open = gp ? [] : sortQuestions(questionsAll.filter((q) => !q.answered));
+    if (!gp) sec('Questions to ask', open.length ? '' : 'none waiting');
     open.forEach((q) => items.push({ t: 'q', text: capFirst(String(q.note || '').trim()), by: `Asked by ${q.addedBy || 'someone in the circle'}, ${rDay(q.day)}` }));
-    const notes = entries.filter((e) => e.type === 'note' && String(e.note || '').trim()).sort((a, b) => entryDate(b) - entryDate(a));
-    sec('Notes', notes.length ? 'in their own words, newest first' : 'none in this period');
+    const pained = gp && picked('pain') ? entries.filter((e) => e.type === 'pain' && String(e.note || '').trim()).sort((a, b) => entryDate(b) - entryDate(a)).slice(0, 3) : [];
+    const notes = entries.filter((e) => e.type === 'note' && String(e.note || '').trim()).concat(pained).sort((a, b) => entryDate(b) - entryDate(a));
+    if (notes.length || !gp) sec('Notes', notes.length ? 'in their own words, newest first' : 'none in this period');
     notes.forEach((e) => items.push({ t: 'note', when: [rDay(e.day), e.time ? showClock(e.time) : '', changedWords(e)].filter(Boolean).join(', '), who: e.addedBy || '', words: String(e.note).trim() }));
   }
   items.push({ t: 'end', text: 'Not medical advice. My own record, kept in Daybook, as it was logged. Only the parts I chose are included: ' + nrSectionWords(spec.sections) + '.' });
   const title = NR_TITLE[spec.role] || 'Summary';
-  return { title, sub: 'What was logged in Daybook, ' + rPeriod(from, to) + ', as it was logged.', patient, period: rPeriod(from, to), prepared: rDayYear(todayStr()), items, pages: [] };
+  const lastGp = gp && spec.range === 'gp' ? lastGpContactDay() : null;
+  return { gp, title, sub: lastGp && lastGp === from ? 'What has changed since the last GP contact on ' + rDay(from) + '.' : 'What was logged in Daybook, ' + rPeriod(from, to) + ', as it was logged.', patient, period: rPeriod(from, to), prepared: rDayYear(todayStr()), items, pages: [] };
 }
 async function openSentReports() {
   const body = h('div', null, h('p', { class: 'hint', role: 'status', text: 'Loading.' }));
@@ -12371,8 +12630,10 @@ function twoPageMeds(entries, from, to) {
     byName.get(key).days.add(e.day);
     byName.get(key).perDay[e.day] = (byName.get(key).perDay[e.day] || 0) + 1;
   });
-  const prn = [...byName.values()].sort((a, b) => b.days.size - a.days.size || a.name.localeCompare(b.name))
-    .map((m) => m.name + (m.days.size >= nDays ? ' daily' : ' on ' + plural(m.days.size, 'day')) + maxWords(Math.max(...Object.values(m.perDay)), m.max));
+  const prnList = [...byName.entries()].map(([id, m]) => ({ id, ...m })).sort((a, b) => b.days.size - a.days.size || a.name.localeCompare(b.name));
+  const over = (m) => maxWords(Math.max(...Object.values(m.perDay)), m.max);
+  const prn = prnList.map((m) => m.name + (m.days.size >= nDays ? ' daily' : ' on ' + plural(m.days.size, 'day')) + over(m));
+  const prnRows = prnList.map((m) => { const ds = [...m.days].sort(); return { id: m.id, name: m.name, text: 'Taken when needed ' + (m.days.size >= nDays ? 'every day' : 'on ' + plural(m.days.size, 'day')) + over(m), first: ds[0], last: ds[ds.length - 1] }; });
   const gone = new Map();
   entries.filter((e) => e.type === 'medskip').forEach((e) => { const k = medListName(e.medName || 'Medicine'); if (!gone.has(k)) gone.set(k, { n: 0, why: new Set() }); const g = gone.get(k); g.n++; g.why.add(e.why === 'Other' ? skipWhy(e) : String(e.why || '').toLowerCase()); });
   const missed = [...gone].map(([k, g]) => `${capFirst(k)} ${g.n === 1 ? 'once' : g.n + ' times'} (${[...g.why].join(', ')})`).join(', ');
@@ -12384,9 +12645,9 @@ function twoPageMeds(entries, from, to) {
     const names = [];
     hosp.forEach((e) => { const n = medListName(e.medName); if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n); });
     const dayText = days.length === 1 ? rDay(days[0]) : days.every((d) => d.slice(0, 7) === days[0].slice(0, 7)) ? rDaysOfMonth(days) : joinAnd(days.map(rDay));
-    hospital = { label: `Given in hospital (${dayText}).`, text: capFirst(names.join(', ')) + '.' };
+    hospital = { label: `Given in hospital (${dayText}).`, text: capFirst(names.join(', ')) + '.', days: dayText };
   }
-  return { meds, hospital, missed };
+  return { meds, hospital, missed, prnRows };
 }
 
 function twoPageSideFx(entries, shown) {
@@ -16168,7 +16429,7 @@ function waitingForTreatment(day) {
 }
 function treatWindowWords(m) {
   const n = treatAfterOf(m), on = m.treatOnDay !== false, kind = TREATMENTS.find((t) => t.key === treatKindOf(m));
-  return (on ? (kind ? kind.label + ' day' : 'Session day') : '') + (on && n ? ' and ' : '') + (n ? (on ? '' : 'The ') + (n === 1 ? 'day' : n + ' days') + ' after' + (kind && !on ? ' ' + kind.label.toLowerCase() : '') : '');
+  return (on ? (kind ? kind.label + ' day' : 'Session day') : '') + (on && n ? ' and ' : '') + (n ? (on ? '' : 'The ') + (n === 1 ? 'day' : n + ' days') + ' after' + (on ? '' : ' ' + (kind ? kind.label.toLowerCase() : 'treatment')) : '');
 }
 function treatDayPill(day, m) {
   const kind = m ? treatKindOf(m) : '', word = kind ? treatmentOf({ treatment: kind }).label.toLowerCase() : 'treatment';
