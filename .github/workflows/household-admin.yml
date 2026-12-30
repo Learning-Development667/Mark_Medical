@@ -14,6 +14,9 @@ on:
           - add-member
           - remove-member
           - new-key
+          - bridge-key-note
+          - bridge-key-link
+          - bridge-key-clear
           - unseed-check
           - unseed
           - food-check
@@ -96,6 +99,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ACTION: ${{ inputs.action }}
+          BRIDGE_KEY: ${{ startsWith(inputs.action, 'bridge-key-') && secrets.BRIDGE_KEY || '' }}
           HOUSEHOLD_ID: ${{ inputs.household_id }}
           OWNER_UID: ${{ inputs.uid }}
           OWNER_RELATION: ${{ inputs.relation }}

@@ -39,6 +39,13 @@ async function addMember(hid, uid, name, role, rel, move) {
   console.log(`households/${shown(hid)}: member ${hidden(uid)} saved, ${role}${rel ? ', ' + rel : ''}`);
 }
 
+const SWAP = 'bridge/keyswap';
+function bridgeKeyHash() {
+  const key = process.env.BRIDGE_KEY || '';
+  if (key.length < 32 || key !== key.trim()) { console.error('The BRIDGE_KEY secret is missing, too short, or has a space or new line at an end. Nothing changed.'); process.exit(1); }
+  return sha256Hex(key);
+}
+
 if (action === 'create') {
   const name = env('HOUSEHOLD_NAME'), uid = env('OWNER_UID');
   if (!name) { console.error('HOUSEHOLD_NAME is required'); process.exit(1); }
@@ -64,6 +71,30 @@ if (action === 'create') {
   await fs.set('healthKeys/' + sha256Hex(key), { household: str(hid), label: str('Made by the workflow'), createdAt: ts() });
   await fs.set(`households/${hid}/private/health`, { key: str(key), createdAt: ts() });
   console.log(`New inbox key for household ${shown(hid)} (hash ${sha256Hex(key).slice(0, 8)}...). Read it in the app under More > Settings > Apple Health.`);
+} else if (action === 'bridge-key-note') {
+  const hash = bridgeKeyHash(), rec = await fs.get('healthKeys/' + hash), hid = fieldString(rec, 'household');
+  if (!hid) { console.error('The bridge key in use is not joined to a circle. Nothing changed.'); process.exit(1); }
+  await household(hid);
+  const note = await fs.get(SWAP);
+  if (note && fieldString(note, 'old') !== hash) { console.error('A key change is already part way through. Run bridge-key-link next. Nothing changed.'); process.exit(1); }
+  await fs.set(SWAP, { household: str(hid), old: str(hash), createdAt: ts() });
+  console.log('Noted. The bridge key can now be changed in the repository secrets.');
+} else if (action === 'bridge-key-link' || action === 'bridge-key-clear') {
+  const hash = bridgeKeyHash(), note = await fs.get(SWAP), hid = fieldString(note, 'household'), old = fieldString(note, 'old');
+  if (!hid || !old) { console.error('No key change has been noted. Run bridge-key-note before changing the key. Nothing changed.'); process.exit(1); }
+  if (hash === old) { console.error('The bridge key has not been changed yet. Nothing changed.'); process.exit(1); }
+  await household(hid);
+  const rec = await fs.get('healthKeys/' + hash);
+  if (rec && fieldString(rec, 'household') !== hid) { console.error('The new key already belongs to another circle. Nothing changed.'); process.exit(1); }
+  if (action === 'bridge-key-link') {
+    if (!rec) await fs.set('healthKeys/' + hash, { household: str(hid), label: str('Bridge key'), createdAt: ts() });
+    console.log('The new key is joined. Both keys work until bridge-key-clear is run.');
+  } else {
+    if (!rec) { console.error('The new key is not joined yet. Run bridge-key-link first. Nothing changed.'); process.exit(1); }
+    const health = await fs.get(`households/${hid}/private/health`), kept = fieldString(health, 'key');
+    await fs.deleteMany([`${fs.root}/healthKeys/${old}`, ...(kept && sha256Hex(kept) === old ? [`${fs.root}/households/${hid}/private/health`] : []), `${fs.root}/${SWAP}`]);
+    console.log('The old key no longer works.');
+  }
 } else if (action === 'unseed-check' || action === 'unseed') {
   const SEED = { dalteparin: 'Dalteparin injection', 'co-amoxiclav': 'Co-amoxiclav 500/125mg', creon: 'Creon 25000', oramorph: 'Oramorph 10mg/5ml', diazepam: 'Diazepam', metoclopramide: 'Metoclopramide', chlorphenamine: 'Chlorphenamine', 'menthol-cream': 'Menthol 2% cream', macrogol: 'Macrogol sachets', senna: 'Senna' };
   const apply = action === 'unseed';
@@ -290,6 +321,6 @@ if (action === 'create') {
   }
   if (!hs.length) console.log('No households yet.');
 } else {
-  console.error('ACTION must be create, add-member, members-check, health-source-check, viewers-check, viewers-move, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
+  console.error('ACTION must be create, add-member, members-check, health-source-check, viewers-check, viewers-move, checkin-parts-check, checkin-parts, filled-check, filled-relabel, daymood-check, daymood-move, remove-member, new-key, bridge-key-note, bridge-key-link, bridge-key-clear, unseed-check, unseed, food-check, dose-use-check, dose-use, authority-checked or list');
   process.exit(1);
 }

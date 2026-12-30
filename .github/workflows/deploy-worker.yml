@@ -43,6 +43,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Test the bridge before it goes out
+        run: |
+          node tests/bridge/security.mjs
+          node tests/bridge/reminders.mjs
+          node tests/bridge/human.mjs
+
       - name: Install the deploy tool from the lock file
         working-directory: worker
         run: npm ci --ignore-scripts --no-audit --no-fund
