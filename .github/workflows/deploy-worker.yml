@@ -23,13 +23,13 @@ jobs:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           KEY: ${{ secrets.BRIDGE_KEY }}
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SA: ${{ secrets.SERVER_SERVICE_ACCOUNT }}
         run: |
           missing=""
           [ -z "$TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
           [ -z "$ACCOUNT" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
           [ -z "$KEY" ] && missing="$missing BRIDGE_KEY"
-          [ -z "$SA" ] && missing="$missing FIREBASE_SERVICE_ACCOUNT"
+          [ -z "$SA" ] && missing="$missing SERVER_SERVICE_ACCOUNT"
           if [ -n "$missing" ]; then
             echo "::notice::Bridge not deployed. Secrets still missing:$missing"
             echo "MISSING:$missing"
@@ -67,7 +67,7 @@ jobs:
             FIREBASE_SERVICE_ACCOUNT
         env:
           BRIDGE_KEY: ${{ secrets.BRIDGE_KEY }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.SERVER_SERVICE_ACCOUNT }}
 
       - name: Set the push key
         if: steps.check.outputs.ready == 'true' && env.VAPID != ''

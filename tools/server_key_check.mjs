@@ -44,6 +44,7 @@ const BARRED = [
   ['change the app check', () => ask(cloud, 'GET', `https://firebaseappcheck.googleapis.com/v1/projects/${PROJECT}/services`)]
 ];
 let bad = 0;
+console.log('The key number starts with ' + String(sa.private_key_id || '?').slice(0, 1));
 const say = (good, words, r) => { if (!good) bad++; console.log((good ? 'ok    ' : 'NOT OK ') + words + (good ? '' : ': ' + r.status + ' ' + r.why)); };
 for (const [name, go, good] of NEEDED) { const r = await go(); say(good(r), 'can ' + name, r); }
 for (const [name, go] of BARRED) { const r = await go(); say(refused(r), 'cannot ' + name, r); }
