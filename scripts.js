@@ -12,8 +12,9 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '625';
-function versionText() { return 'Version ' + APP_VERSION; }
+const APP_VERSION = '626';
+const PUBLIC_VERSION = '1.0';
+function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
   if (nativeApp()) for (const el of document.querySelectorAll('[data-web-only]')) el.hidden = true;
 }
