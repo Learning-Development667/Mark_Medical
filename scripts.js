@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '629';
+const APP_VERSION = '630';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -962,7 +962,7 @@ async function keepPartCheckins() {
       if (!anyAnswer(p.answers)) { clearProgress(k.slot, k.day); continue; }
       const id = checkinId(k.day, k.slot);
       if (!state.demo) { const there = await getDocFromServer(hdoc('entries', id)); if (hid !== state.household || !$('sheet').hidden) return; if (there.exists()) { clearProgress(k.slot, k.day); continue; } }
-      const saved = await saveCheckin(k.slot, k.day, p.answers, null, { quiet: true, part: true });
+      const saved = await saveCheckin(k.slot, k.day, p.answers, null, { quiet: true, part: true, ...(Number(p.at) ? { filledAt: Number(p.at) } : {}) });
       if (!saved) continue;
       if (p.answers.night) await saveNightEntry(k.day, p.answers.night, sleepOnDay(k.day)).catch((e) => console.error(e));
       clearProgress(k.slot, k.day);
@@ -1038,8 +1038,8 @@ function readProgress(slot, day) {
   if (r && r.answers) { try { remote = { answers: JSON.parse(r.answers), step: Number(r.step) || 0, at: Number(r.at) || 0, by: r.by || '' }; } catch (e) { remote = null; } }
   return [local, remote].filter((x) => x && x.answers && typeof x.answers === 'object' && x.at > cut).sort((a, b) => b.at - a.at)[0] || null;
 }
-function writeProgress(slot, day, answers, step) {
-  const rec = { answers, step, at: Date.now(), by: state.name || '' };
+function writeProgress(slot, day, answers, step, typedAt) {
+  const rec = { answers, step, at: typedAt || Date.now(), by: state.name || '' };
   try { progStore().setItem(progKey(slot, day), JSON.stringify(rec)); } catch (e) {  }
   if (state.demo || state.readOnly || state.viewer || !state.household) return;
   clearTimeout(progTimer);
@@ -14942,7 +14942,7 @@ function checkinSummary(e) {
 
 function tsDate(t) { return t && typeof t.toDate === 'function' ? t.toDate() : null; }
 function whenText(d) { return d ? (dayStr(d) === todayStr() ? '' : fmtDayShort(dayStr(d)) + ' ') + fmtTime(d) : 'just now'; }
-function checkinSubmittedAt(c) { return tsDate(c.createdAt) || entryDate(c); }
+function checkinSubmittedAt(c) { return Number(c.filledAt) ? new Date(Number(c.filledAt)) : tsDate(c.createdAt) || entryDate(c); }
 function checkinLine(c) {
   const bits = ['pain', 'mood'].filter((k) => c[k] != null).map((k) => k + ' ' + c[k]);
   if (isFasting(c.fast)) bits.push('fasting ' + fastWords(c.fast));
@@ -15248,7 +15248,8 @@ function openCheckin(slot, initialDay) {
   const tooSoon = base === 'evening' && new Date().getHours() < 6 && !findCheckin(today, slot);
   if (tooSoon && day === today) day = addDays(today, -1);
   const qs = checkinSteps(slot, day, findCheckin(day, slot)).map((q) => (forP ? forWords(q, forN) : q));
-  let answers = {}, existing = null, step = 0, dir = 1, sleepFrom = null, nightEntry = null, restored = null, restoredNote = false;
+  let answers = {}, existing = null, step = 0, dir = 1, sleepFrom = null, nightEntry = null, restored = null, restoredNote = false, filledAt = null;
+  const typedAt = () => (!existing && restored && Number(restored.at) && answersNow() === asSaved ? Number(restored.at) : null);
   state.checkinProgress = new Set();
   let asSaved = '';
   const filled = (v) => {
@@ -15292,7 +15293,7 @@ function openCheckin(slot, initialDay) {
     checkinNoteKeys(slot).forEach((k) => { answers[k] = existing && existing[k] ? String(existing[k]) : ''; });
     answers.rough = existing && existing.rough ? true : null;
     answers.roughNote = existing && existing.roughNote ? String(existing.roughNote) : '';
-    restored = null;
+    restored = null; filledAt = null;
     state.checkinProgress.add(slot + ':' + day);
     if (!existing && !state.readOnly) {
       const p = readProgress(slot, day);
@@ -15306,7 +15307,7 @@ function openCheckin(slot, initialDay) {
   };
   load();
   if (existing) step = qs.length;
-  const keep = () => { if (!existing && !state.readOnly) writeProgress(slot, day, answers, step); };
+  const keep = () => { if (!existing && !state.readOnly) writeProgress(slot, day, answers, step, typedAt()); };
   let keepTimer = null, finished = false;
   const keepSoon = () => { clearTimeout(keepTimer); keepTimer = setTimeout(() => { if (capture) capture(); keep(); }, 300); };
   let capture = null;
@@ -15315,7 +15316,7 @@ function openCheckin(slot, initialDay) {
   state.checkinProgress.changed = () => {
     if (!existing || state.readOnly || finished) return false;
     if (capture) capture();
-    return answersNow() !== asSaved;
+    return Boolean(filledAt) || answersNow() !== asSaved;
   };
   const cancelLink = () => (existing ? h('div', { class: 'wiz-cancelbox' }, h('button', { class: 'btn-link wiz-cancel', type: 'button', onclick: leaveSheet }, 'Cancel')) : null);
   let fromReview = false;
@@ -15547,20 +15548,35 @@ function openCheckin(slot, initialDay) {
           h('span', { class: 'v' + (skipped ? ' is-skipped' : (q.kind === 'text' || q.kind === 'ticks' || q.kind === 'taps' || q.kind === 'own' || q.kind === 'scale' || q.kind === 'fast' || q.kind === 'sidefx' ? '' : ' is-num')) }, shown, nightLine, words, words2))));
       });
       wrap.append(list);
+      const wasDone = existing ? checkinSubmittedAt(existing) : new Date(typedAt() || Date.now()), doneWhen = filledAt ? new Date(filledAt) : wasDone;
+      const doneTime = h('input', { type: 'time', class: 'input', id: 'checkin-time', value: hhmm(doneWhen) });
+      const doneField = field('Time you filled it in', doneTime);
+      doneField.hidden = true;
+      const doneLine = h('p', { class: 'hint timeline-note checkin-time' }, 'Filled in at ', h('b', { text: whenText(doneWhen) }), ' ',
+        state.readOnly ? '' : h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Change the time you filled it in', onclick: () => { doneLine.hidden = true; doneField.hidden = false; doneTime.focus(); } }, 'Change'));
+      doneTime.addEventListener('input', () => {
+        if (!doneTime.value || doneTime.value === hhmm(wasDone)) { filledAt = null; return; }
+        const late = base === 'evening' && Number(doneTime.value.slice(0, 2)) < 6;
+        filledAt = atFromInputs(late ? addDays(day, 1) : day, doneTime.value).getTime();
+      });
+      wrap.append(doneLine, doneField);
       if (canReadAloud()) wrap.append(readBackButton('Read my answers back to me', () => checkinSpoken(qs, answers, { slot, isToday: day === today,
         own: forP ? (forN === 'you' ? 'your' : forN + "'s") : slot === 'carer' || isCarerDaySlot(slot) ? 'their' : 'your' }), 'btn btn-secondary btn-block'));
       wrap.append(kindNote());
       if (slot === 'morning' && !state.readOnly && exerciseTabOn() && Array.isArray(state.profile && state.profile.programme && state.profile.programme.items) && state.profile.programme.items.length) wrap.append(h('p', { class: 'wiz-signpost', text: 'Gentle exercises and stretches are on the Exercise tab, for when you are up and ready. Optional.' }));
       const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+        if (filledAt && filledAt > Date.now()) { missing(doneTime, timeAhead(), CHECK); return; }
         save.disabled = true;
+        const doneAtTime = filledAt || typedAt();
+        const timeOpts = doneAtTime ? { filledAt: doneAtTime } : {};
         if (!existing && await checkinThere(slot, day)) {
-          refuseHeld(holdWrite('checkin', checkinId(day, slot), { slot, day, answers: JSON.parse(JSON.stringify(answers)), opts: {} }), true);
+          refuseHeld(holdWrite('checkin', checkinId(day, slot), { slot, day, answers: JSON.parse(JSON.stringify(answers)), opts: timeOpts }), true);
           finished = true; clearTimeout(keepTimer); clearProgress(slot, day);
           closeSheet({ force: true });
           toast('This check-in was already filled in on another phone or tablet. That one is kept. What you put is on Today, to copy or to save in its place.', { label: 'OK', onClick() {} });
           return;
         }
-        await saveCheckin(slot, day, answers, existing);
+        await saveCheckin(slot, day, answers, existing, timeOpts);
         if (slot === 'morning' && answers.night) { try { await saveNightEntry(day, answers.night, nightEntry); } catch (e) { console.error(e); toast('The check-in is saved, but not the night on the Sleep chart. Add it from the Sleep tile.'); } }
         finished = true; clearTimeout(keepTimer); clearProgress(slot, day);
         closeSheet();
@@ -15604,7 +15620,8 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
   const base = baseSlot(slot);
   const id = existing && existing.id ? existing.id : checkinId(day, slot);
   const today = todayStr();
-  const at = existing ? entryDate(existing) : atFromInputs(day, day === today ? hhmm(new Date()) : (base === 'morning' || slot === 'carermorning' ? '09:00' : slot === 'carer' ? '20:00' : '21:00'));
+  const filledAt = Number(opts.filledAt) || 0;
+  const at = filledAt && dayStr(new Date(filledAt)) === day ? new Date(filledAt) : existing ? entryDate(existing) : atFromInputs(day, day === today ? hhmm(new Date()) : (base === 'morning' || slot === 'carermorning' ? '09:00' : slot === 'carer' ? '20:00' : '21:00'));
   const data = { type: 'checkin', slot, day, addedBy: existing && existing.addedBy ? existing.addedBy : state.name };
   const uid = (existing && existing.uid) || (!state.demo && myUid());
   if (uid) data.uid = uid;
@@ -15614,11 +15631,12 @@ async function saveCheckin(slot, day, answers, existing, opts = {}) {
   if (answers.rough) { data.rough = true; data.roughNote = String(answers.roughNote || '').trim(); }
   if ('done' in opts) data.done = Boolean(opts.done);
   if (opts.part) data.part = true;
+  if (filledAt || (existing && existing.filledAt)) data.filledAt = filledAt || existing.filledAt;
   const inProgress = Boolean(existing && existing.done === false);
   if (existing) {
     const keys = CHECKIN_QUESTIONS[slot].map((q) => q.key).filter((k) => k in data).concat(base === 'morning' ? ['sleepHours', 'night'] : [], checkinNoteKeys(slot), 'done' in data ? ['done'] : [], ['rough', 'roughNote']);
     const same = keys.every((k) => { const a = data[k] == null ? null : data[k], b = existing[k] == null ? null : existing[k]; if (Array.isArray(a) || Array.isArray(b) || (a && typeof a === 'object') || (b && typeof b === 'object')) return JSON.stringify(a) === JSON.stringify(b); return typeof a === 'string' || typeof b === 'string' ? String(a == null ? '' : a) === String(b == null ? '' : b) : a === b; });
-    if (same && !existing.part) { if (!opts.quiet) toast('No changes to save'); return null; }
+    if (same && !existing.part && !filledAt) { if (!opts.quiet) toast('No changes to save'); return null; }
     if (!inProgress) data.editedBy = state.name;
   }
   const mirror = {};
