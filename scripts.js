@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '628';
+const APP_VERSION = '629';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -5769,9 +5769,17 @@ async function remindIn15(m) {
     toast('Reminder set for ' + fmtTime(at) + ', on this phone');
   } catch (e) { console.error(e); toast('Could not set the reminder'); }
 }
+let dueTap = null;
+function dueTapTwice(ev) {
+  const btn = ev.target.closest('button'), was = dueTap;
+  if (!btn || !ev.detail) return;
+  if (was && was.btn !== btn && Date.now() - was.at < 1500 && Math.hypot(ev.clientX - was.x, ev.clientY - was.y) < 60) { ev.preventDefault(); ev.stopPropagation(); return; }
+  dueTap = { btn, at: Date.now(), x: ev.clientX, y: ev.clientY };
+}
 function renderDueNow() {
   const box = $('due-now');
   if (!box) return;
+  if (!box._guarded) { box._guarded = true; box.addEventListener('click', dueTapTwice, true); }
   renderTreatRows();
   const off = state.selectedDay === todayStr() ? remindersPaused() : null;
   if (off) {
@@ -10444,7 +10452,8 @@ function buildFoodIndex(table) {
   });
   ADDED_FOODS.forEach((f) => { (f.aliases || []).forEach((phrase) => alias.set(phrase, [f])); });
   const keys = [...[...alias.keys()].filter((k) => k[0] !== '~'), ...byHead.keys()];
-  return { foods: [...foods, ...ADDED_FOODS], byHead, alias, keys, find };
+  const names = [...foods, ...ADDED_FOODS].map((f) => ({ f, low: f.n.toLowerCase().replace(/’/g, "'"), key: foodClean(f.n) })).filter((x) => x.low.includes(',') || (x.low.includes(' ') && !alias.has(x.key))).sort((a, b) => b.low.length - a.low.length);
+  return { foods: [...foods, ...ADDED_FOODS], byHead, alias, keys, find, names };
 }
 
 function pickRepresentative(list, key) {
@@ -10551,8 +10560,23 @@ function flavourCarrier(words) {
 }
 
 const PLANT_MILK_RE = /\b(oats?|almond|rice|cashew|hazelnut|hemp|pea) milk\b/;
+const NAME_BEFORE_RE = /(^|[,;&+/]|\b(?:and|with|plus|or|of|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half)|\d\s*(?:g|kg|ml|x|×)?)\s*$/;
+const NAME_AFTER_RE = /^\s*($|[,;&+/]|(?:and|with|plus|or|x)\b|[×\d])/;
+function exactFoods(index, text) {
+  let left = String(text || '').toLowerCase().replace(/’/g, "'");
+  const hits = [], own = customFoodRows().map((r) => foodClean(r.n)).filter((k) => k.length >= 3 && ` ${foodClean(text)} `.includes(` ${k} `));
+  for (const x of index.names || []) {
+    if (x.low.length > left.length) continue;
+    const at = left.indexOf(x.low);
+    if (at < 0 || !NAME_BEFORE_RE.test(left.slice(0, at)) || !NAME_AFTER_RE.test(left.slice(at + x.low.length)) || own.some((k) => k.includes(x.key))) continue;
+    hits.push(x);
+    left = left.slice(0, at) + ' , ' + left.slice(at + x.low.length);
+  }
+  return { hits, left };
+}
 function matchFoodText(index, text, plate) {
-  let clean = foodClean(text);
+  const exact = exactFoods(index, text);
+  let clean = exact.hits.length ? exact.left.split(',').map(foodClean).filter(Boolean).join(' , ') : foodClean(text);
   const customHits = [];
   customFoodRows().forEach((row) => {
     const key = foodClean(row.n);
@@ -10577,6 +10601,7 @@ function matchFoodText(index, text, plate) {
   const unmatched = [];
   const take = (foods, phrase) => { foods.forEach((f) => { if (!seen.has(f.c)) { seen.add(f.c); matches.push({ phrase, food: f }); } }); };
   customHits.forEach(({ row, key }) => take([row], key));
+  exact.hits.forEach((x) => take([x.f], x.key));
   pre.forEach((p) => take(index.alias.get(p), p.replace(/^~/, '')));
   for (let phrase of phrases) {
     const plant = plate && phrase.match(PLANT_MILK_RE);
@@ -10779,6 +10804,13 @@ const PIECE_KEYS = Object.keys(PIECE_WEIGHTS).sort((a, b) => b.length - a.length
 const singular = (w) => w.replace(/ies$/, 'y').replace(/(ch|sh|s|x|z)es$/, '$1').replace(/oes$/, 'o').replace(/s$/, '');
 function pieceInfo(phrase, food) {
   if (food && String(food.c || '').startsWith('custom:')) return null;
+  if (food && phrase && phrase.includes(' ') && phrase === foodClean(food.n)) {
+    const head = foodClean(food.n.split(',')[0]).replace(/ (rashers?|slices?|pieces?)$/, '').split(' ').filter(Boolean).map(singular).join(' ');
+    const k = /^eggs?,.*\b(white|yolk|dried)\b/i.test(food.n) ? null : PIECE_KEYS.find((x) => (' ' + head).endsWith(' ' + x.split(' ').map(singular).join(' ')));
+    if (!k) return null;
+    const [each, one, many] = PIECE_WEIGHTS[k];
+    return { key: k, each, one, many, tiny: each < 5 };
+  }
   const fc = phrase ? flavourCarrier(foodClean(phrase).split(' ').filter(Boolean)) : null;
   if (fc) phrase = fc.carrier;
   else if (!food && phrase && phrase.trim().split(/\s+/).length > 2) return null;
