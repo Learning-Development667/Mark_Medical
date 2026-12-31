@@ -32,5 +32,8 @@ The phone apps also use Capacitor and its plug-ins (MIT), the Firebase software
 development kits (Apache 2.0) and @capgo/capacitor-health (Mozilla Public
 Licence 2.0), whose source is at https://github.com/Cap-go/capacitor-health.
 
+A few icons are drawn from Lucide (ISC, copyright Lucide Contributors) and
+Feather (MIT, copyright Cole Bemis).
+
 No warranty. Daybook is a personal record-keeping tool and is not medical
 advice.

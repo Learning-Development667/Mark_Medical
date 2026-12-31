@@ -1,7 +1,9 @@
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 const path = require('path');
-const OUT = path.join(__dirname, '..', 'guide');
+const OUT = process.env.GUIDE_OUT || path.join(__dirname, '..', 'guide');
+const PART = (process.env.GUIDE_PART || '').split(',').filter(Boolean);
+const wanted = (t) => !PART.length || PART.includes(t.key);
 const BASE = process.env.DAYBOOK_URL || 'http://127.0.0.1:8765/index.html';
 const CLOCK = '2026-10-16T09:30:00Z';
 const QUALITY = 0.8;
@@ -20,11 +22,12 @@ const QUALITY = 0.8;
   const conv = await context.newPage();
   const topics = [];
   let topic = null;
-  const begin = (key, title, sub, intro) => { topic = { key, title, sub, intro, steps: [] }; topics.push(topic); };
+  const begin = (key, title, sub, intro) => { if (PART.length && !PART.includes(key) && PART.every((k) => topics.some((t) => t.key === k))) throw new Error('all made'); topic = { key, title, sub, intro, steps: [] }; topics.push(topic); };
   let lapse = 0;
   const pass = (ms) => { lapse += ms; return page.clock.setFixedTime(new Date(Date.parse(CLOCK) + lapse)); };
   const settle = async (ms) => { await pass(800); await page.waitForTimeout(ms || 450); };
   async function shot(caption, tap, extra) {
+    if (!wanted(topic)) { await settle(150); return; }
     await settle();
     let ring = null;
     if (tap) {
@@ -53,6 +56,8 @@ const QUALITY = 0.8;
   const today = await page.evaluate(() => window.daybookPreview.state.selectedDay);
   for (const f of fs.readdirSync(OUT)) if (f.endsWith('.webp')) fs.unlinkSync(path.join(OUT, f));
 
+  const make = async () => {
+  if (!process.env.GUIDE_LATE) {
   begin('reading', 'Log a reading', 'Vitals, pain, a drink, food, a note, sleep, bowels, a symptom or how you feel, from Today.', 'Everything between the check-ins is logged from the tiles on Today, in the same way.');
   await shot('On Today, tap Vitals. The other tiles log pain, a drink, food, a note, sleep, bowels, a symptom or your mood the same way.', '.qa[data-add="vitals"]');
   await page.click('.qa[data-add="vitals"]'); await page.waitForSelector('#sheet:not([hidden])');
@@ -91,9 +96,9 @@ const QUALITY = 0.8;
   { const boxes = page.locator('#sheet-body .wiz-note textarea'); await boxes.nth(0).fill('Slept better, feeling brighter.'); await boxes.nth(1).fill('A walk to the shop.'); } await settle(200);
   await shot('Mood last, with what is behind it and anything you are looking forward to today, both on the one screen.', '#sheet-body .wiz-note .wiz-hint');
   await page.click('#sheet-body .btn-next'); await settle();
-  await shot('The review: every answer, tap one to change it, then Save.', '#sheet-body .btn-primary');
+  await shot('The review: every answer, and the time you filled it in at the top. Tap one to change it, then Save.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-primary'); await settle(700);
-  await shot('Done. The check-in is a card on Today: tap it to open it, and Edit to change an answer later.', '#checkin-morning-card .cc-head');
+  await shot('Done. The check-in is a card on Today: tap it to open it, and Edit to change an answer or the time later.', '#checkin-morning-card .cc-head');
   await page.evaluate((today) => { const st = window.daybookPreview.state; const n = window.__ahNight; if (!n) return; st.recentEntries = st.recentEntries.filter((e) => !(e.day === today && e.type === 'sleep')).concat([n]); st.dayEntries = st.recentEntries.filter((e) => e.day === st.selectedDay); }, today);
   await refresh();
   await page.click('.qa[data-add="sleep"]'); await page.waitForSelector('#sheet:not([hidden])'); await settle(700);
@@ -106,7 +111,11 @@ const QUALITY = 0.8;
   await page.click('#meds-scheduled .med-log'); await settle(700);
   await page.click('#meds-scheduled .med-toggle'); await settle(500);
   await shot('Logged: the line counts it, and the name opens the card with the time of each dose, Other time and Log a side effect. A when-needed medicine says when the next dose can be given.');
-  await shot('Prescription collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last. With about 7 days left, a note shows on Today.', '#meds-scheduled .med-collected');
+  await shot('Prescription collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last, or asks you for the days. With about 7 days left, a note shows on Today.', '#meds-scheduled .med-collected');
+  await page.click('#meds-history'); await settle(700);
+  await page.locator('.medhist-row:has-text("Senna"):visible').first().click(); await page.waitForSelector('#medhist-nhs', { timeout: 15000 }); await settle(700);
+  await shot('Medicine history, then the name of a medicine, says what it is usually for in the NHS\'s own words, with every dose logged below. The words are kept inside Daybook.', '#medhist-nhs');
+  await closeSheet(); await tab('meds');
   await shot('The arrows at the foot of an open card, or holding the name for a second and sliding it, put the list in your own order.', '#meds-scheduled .med-order');
   await shot('Manage medicines adds one, changes a dose or the times it is taken. Reminders arrive as notifications once they are switched on under More, Reminders.', '#meds-manage');
   await page.click('#meds-manage'); await page.waitForSelector('#sheet:not([hidden])');
@@ -182,6 +191,8 @@ const QUALITY = 0.8;
   await page.waitForSelector('#sheet:not([hidden])'); await settle(700);
   await shot('Tap a day after a session to see how it went: the side effects rated in that day\'s check-ins, your own words, and anything logged.', '#sheet-body .day-fx');
   await closeSheet();
+  await page.evaluate(() => { document.getElementById('chemo-phone-cal').hidden = false; document.getElementById('chemo-phone-cal-hint').hidden = false; });
+  await shot('In the Daybook app, Add to my phone\'s calendar puts your coming sessions and appointments in the calendar you choose. You pick whether it says what the treatment is.', '#chemo-phone-cal');
   await tab('today'); await refresh();
   await page.click('#checkin-evening'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   for (let i = 0; i < 10 && !(await page.$('#sheet-body .fx-row')); i++) { await onward(); await settle(250); }
@@ -226,7 +237,7 @@ const QUALITY = 0.8;
   await closeSheet();
   await page.click('#notes-preview');
   await page.waitForFunction(() => { const f = document.querySelector('#sheet .viewer-frame'); return f && f.srcdoc; }, null, { timeout: 60000 }); await settle(1500);
-  await shot('Preview shows the pages exactly as they print. Pinch, double tap, or use plus and minus to zoom in on the report alone. Print and Save as PDF are above.', '#viewer-zoom-in');
+  await shot('Preview opens the report full screen. A minus and A plus change the size of the words. A4 pages shows it as it prints. Print and Save as PDF are at the bottom.', '#viewer-bigger');
   await closeSheet();
 
   begin('morereports', 'More reports, and your own', 'A report for the pain team, the dietitian, whoever helps with how you feel, and one you put together yourself.', 'Each report is made for one reader, from what is already logged.');
@@ -264,7 +275,7 @@ const QUALITY = 0.8;
   await page.click('#more-packs'); await settle(700);
   await shot('Tick all that apply. Run the set-up again is under it.', '#more-setup');
   await page.click('#more-setup'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
-  await shot('The Set-up: what Daybook is for, your name on the reports, a contact, the Home Screen and Tap to speak. Run it again any time from More, What Daybook is for.');
+  await shot('The Set-up: what Daybook is for, a few questions about your condition, your name on the reports, your watch or health app, a contact, the Home Screen and Tap to speak. Run it again any time from More, What Daybook is for.');
   await closeSheet();
 
   begin('carer', 'A carer\'s phone', 'Invited as a carer: the same Daybook, with your own view of their mood, the week and the day.', 'Someone invited as a carer logs and reads everything the same way, and adds their own view alongside.');
@@ -305,7 +316,7 @@ const QUALITY = 0.8;
   await tab('vitals');
   await shot('Before the appointment, open Reports. Everything since the last one is already there.', '#rep-notes');
   await page.click('#rep-notes'); await page.waitForSelector('#view-notes:not([hidden])'); await settle(1500);
-  await shot('Notes for the team: the questions, what changed, the charts and the week\'s notes. Preview shows them as they print.', '#notes-preview');
+  await shot('Notes for the team: the questions, what changed, the charts and the week\'s notes. Preview opens the report full screen, and A4 pages shows it as it prints.', '#notes-preview');
   await page.click('#notes-preview');
   await page.waitForFunction(() => { const f = document.querySelector('#sheet .viewer-frame'); return f && f.srcdoc; }, null, { timeout: 60000 }); await settle(1800);
   await shot('The main points come first, so the team can read them in a minute. Print the pages, or send them from the app.');
@@ -319,7 +330,7 @@ const QUALITY = 0.8;
   await tab('today');
   await shot('This is Daybook. Six tabs along the bottom. This tour takes a minute, and you can skip it any time.', '#tabs');
   await shot('Today is where most things happen. The morning and evening check-ins, the tiles for a reading, a drink, food or a note, and the day\'s timeline underneath.', '.quickadd');
-  await shot('Track anything of your own, like fatigue or a period, with a tile of its own: tap Add under the tiles. The Guide shows how.', '#today-tracks-change');
+  await shot('Track anything of your own, like fatigue or a period, with a tile of its own: tap Add under the tiles, then Add something to track. The Guide shows how.', '#today-tracks-change');
   await tab('meds');
   await shot('Meds lists every medicine. Tap Log now when a dose is taken. Reminders can come to this phone.', '#meds-scheduled .med-toggle');
   await tab('chemo');
@@ -370,6 +381,25 @@ const QUALITY = 0.8;
   await shot('Save. The note is on the timeline, and in your own words on Notes for the team.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-secondary:has-text("Cancel")'); await settle(500);
 
+  begin('mistake', 'Putting a mistake right', 'Change the time, correct an entry, or delete it.', 'Nothing in Daybook is stuck. Anything you logged can be put right, on the day or later.');
+  await tab('today'); await refresh();
+  await shot('Every entry on the timeline has three dots beside it. Tap them.', '#timeline .entry-menu');
+  await page.locator('#timeline li:has-text("Temperature") .entry-menu, #timeline .entry-menu').first().click(); await page.waitForSelector('#sheet:not([hidden])'); await settle();
+  await shot('Edit opens it with everything you put, so you can change a number, the words, the time or the date. Delete this entry takes it out for everyone in the circle, and cannot be undone.', '#sheet-body .btn-secondary');
+  await closeSheet();
+  await page.click('#checkin-morning-card .cc-head'); await settle(600);
+  const cce = page.locator('.cc-edit:visible').first();
+  await shot('Filled a check-in in earlier, but saved it late? Tap the check-in on Today, then Edit.', cce);
+  await cce.click(); await page.waitForSelector('#sheet:not([hidden])'); await settle(600);
+  await shot('Filled in at is the first row. Tap it, put in the right time, then Save changes at the bottom.', '#sheet-body .checkin-time button');
+  await closeSheet();
+  await tab('meds');
+  const logged = page.locator('#meds-scheduled .med:has(.med-toggle):has-text("1 of"), #meds-scheduled .med:has(.med-toggle):has-text("1 logged")').first();
+  if (await logged.locator('.med-log').count() && !(await logged.locator('.med-order').isVisible().catch(() => false))) await logged.locator('.med-toggle').click();
+  await settle(600);
+  await shot('A dose logged at the wrong time, or twice? Open the medicine on the Meds tab. Each dose logged today is there with its time: tap it to change the time, or to delete it.', logged.locator('.med-time').first());
+  await tab('today');
+
   begin('letters', 'Letters and documents', 'Keep a clinic letter in Daybook, and have it explained in plain English if you want.', 'Letters, results and photos of paperwork stay with your records, for you and the people in your circle who may see them.');
   await tab('vitals');
   await shot('Letters are kept on the Reports tab, under Documents.', '#rep-docs');
@@ -409,6 +439,7 @@ const QUALITY = 0.8;
   await shot('Steps and workouts fill in on the Exercise tab each time Daybook opens.', '#ex-steps-tile');
   await tab('today');
 
+  }
   await page.evaluate(() => document.getElementById('guest-pill').click()); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await page.click('#sheet-body .btn-primary, #sheet-body .btn-danger'); await page.waitForSelector('#signin:not([hidden])'); await settle(600);
   await page.click('#guest-button'); await page.click('[data-preview="ibd"]'); await page.waitForSelector('#app:not([hidden])'); await page.waitForTimeout(1500);
@@ -438,7 +469,7 @@ const QUALITY = 0.8;
 
   begin('owntrack', 'Track your own things', 'Anything that matters to you, like fatigue or a period, with a tile of its own on Today.', 'Daybook tracks what you choose. Each thing can have its own tile, logged the moment it happens, and goes on Trends and Notes for the team.');
   await tab('today'); if (await page.$('#sheet:not([hidden])')) await closeSheet();
-  await shot('Under the tiles on Today, tap Add to track something of your own.', '#today-tracks-change');
+  await shot('Under the tiles on Today, tap Add, then Add something to track.', '#today-tracks-change');
   await page.click('#today-tracks-change'); await settle(800);
   await page.click('#settings-track-add'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await page.fill('#sheet-body input[type="text"]', 'Fatigue');
@@ -466,6 +497,31 @@ const QUALITY = 0.8;
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#reports-show-reports').catch(() => {}); await tab('today');
 
+  begin('records', 'Your records: download or delete them', 'Take a copy of everything, or delete your account.', 'Your records are yours. You can take a full copy, or delete everything, at any time.');
+  await tab('more');
+  await page.evaluate(() => { document.getElementById('more-records').hidden = false; document.getElementById('settings-records').hidden = false; });
+  await shot('On More, tap Your records.', '#more-records');
+  await page.click('#more-records'); await settle(700);
+  await page.evaluate(() => { document.getElementById('settings-records').hidden = false; document.getElementById('settings-export').hidden = false; document.getElementById('settings-delete').hidden = !document.getElementById('settings-delete').childNodes.length; });
+  await shot('Download all the records gives you one zip file with everything the circle has recorded, to keep or take elsewhere.', '#settings-export');
+  await tab('more');
+  await page.evaluate(() => { document.getElementById('more-records').hidden = false; document.getElementById('more-delete').hidden = false; });
+  await shot('Delete my account is under it. Daybook says exactly what goes before anything is deleted, and it cannot be brought back, so download a copy first if you may want one.', '#more-delete');
+  await tab('today');
+
+  begin('lock', 'Lock Daybook, and make it easier to read', 'Face, fingerprint or passcode, and the size of the words.', 'The lock is in the Daybook app on your phone. The size and colours work everywhere. Each phone has its own.');
+  await tab('more');
+  await page.evaluate(() => { document.getElementById('more-lock').hidden = false; document.getElementById('more-lock-sub').textContent = 'Ask for your face, fingerprint or phone passcode. Off'; });
+  await shot('In the Daybook app, tap Lock Daybook on More.', '#more-lock');
+  await page.click('#more-lock'); await settle(700);
+  await shot('Tick it, and Daybook asks for your face, fingerprint or phone passcode when you open it, and after 5 minutes away. Reminders still come while it is locked.', '#settings-lock');
+  await tab('more');
+  await shot('Light or dark, and text size, is on More too.', '#more-look');
+  await page.click('#more-look'); await settle(700);
+  await page.evaluate(() => { document.getElementById('typing-box').hidden = false; });
+  await shot('Choose light or dark, and Large or Extra large words. On a computer, Correct my typing as I go is here as well: it fixes small slips, and Undo puts a word back.', '[name="textsize"][value="1.2"]');
+  await tab('today');
+
   begin('whosees', 'Who sees what in your circle', 'Invite family and friends, and choose what each one sees.', 'Someone who can add and change sees everything. Someone who can only look sees what you tick, and can never change anything. The patient, and whoever set the circle up, choose.');
   await tab('more'); if (await page.$('#sheet:not([hidden])')) await closeSheet();
   await shot('On More, open your care circle.', '#more-circle');
@@ -490,8 +546,18 @@ const QUALITY = 0.8;
   await page.evaluate(() => { const st = window.daybookPreview.state; st.demoMembers = null; st.demoInvites = []; });
   await tab('today');
 
-  const ORDER = ['reading', 'limits', 'owntrack', 'checkin', 'meds', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'letters', 'exercise', 'health', 'contacts', 'whosees', 'carer', 'story'];
+  };
+  await make().catch((e) => { if (e.message !== 'all made') throw e; });
+
+  const ORDER = ['reading', 'limits', 'owntrack', 'checkin', 'meds', 'mistake', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'letters', 'exercise', 'health', 'contacts', 'whosees', 'lock', 'records', 'carer', 'story'];
+  topics.splice(0, topics.length, ...topics.filter(wanted));
   topics.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+
+  const seen = new Map();
+  for (const t of topics) for (const st of t.steps) {
+    const at = path.join(OUT, st.file), sum = require('crypto').createHash('sha256').update(fs.readFileSync(at)).digest('hex');
+    if (seen.has(sum)) { fs.unlinkSync(at); st.file = seen.get(sum); } else seen.set(sum, st.file);
+  }
 
   fs.writeFileSync(path.join(OUT, 'guide.json'), JSON.stringify({ made: new Date().toISOString().slice(0, 10), width: 390, height: 844, topics }, null, 1));
   const total = fs.readdirSync(OUT).filter((f) => f.endsWith('.webp')).reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0);

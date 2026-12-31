@@ -1,5 +1,6 @@
 import { initializeApp } from './vendor/firebase-10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from './vendor/firebase-10.12.2/firebase-auth.js';
+import { startWebAppCheck } from './human.js?v=627';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...children) {
@@ -15,7 +16,9 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const day = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
 const KINDS = { document: 'Explain a letter or result', report: 'Notes for the team summary', weekly: 'Weekly notes summary (older app)', mood: 'Mood and wellbeing brief', pain: 'Pain report brief', programme: 'Exercise plan from a photo', medicine: 'Medicine from a photo', flare: 'Flare plan from a photo', sessions: 'Sessions from a photo', notes: 'Suggested questions', results: 'Results from a photo', label: 'Food label from a photo' };
 
-const auth = getAuth(initializeApp(window.CARE_LOG_CONFIG.firebase));
+const app = initializeApp(window.CARE_LOG_CONFIG.firebase);
+await startWebAppCheck(app);
+const auth = getAuth(app);
 const BRIDGE = window.DAYBOOK_BRIDGE.url.replace(/\/$/, '');
 const msg = (t) => { $('u-msg').textContent = t || ''; };
 

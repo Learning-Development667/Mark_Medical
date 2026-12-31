@@ -1,5 +1,5 @@
 {
- "made": "2026-12-29",
+ "made": "2026-12-31",
  "width": 390,
  "height": 844,
  "topics": [
@@ -26,8 +26,8 @@
      }
     },
     {
-     "file": "tour-3.webp",
-     "caption": "Track anything of your own, like fatigue or a period, with a tile of its own: tap Add under the tiles. The Guide shows how.",
+     "file": "tour-2.webp",
+     "caption": "Track anything of your own, like fatigue or a period, with a tile of its own: tap Add under the tiles, then Add something to track. The Guide shows how.",
      "tap": {
       "x": 0.592,
       "y": 0.629
@@ -74,7 +74,7 @@
      }
     },
     {
-     "file": "tour-9.webp",
+     "file": "tour-1.webp",
      "caption": "That is it. Log what you can, when you can. The Guide under More shows each job step by step."
     }
    ]
@@ -86,7 +86,7 @@
    "intro": "Food and drink are logged from two tiles on Today, and add up on the Food diary for a dietitian.",
    "steps": [
     {
-     "file": "food-1.webp",
+     "file": "tour-2.webp",
      "caption": "Tap Food on Today.",
      "tap": {
       "x": 0.187,
@@ -102,7 +102,7 @@
      }
     },
     {
-     "file": "food-3.webp",
+     "file": "food-2.webp",
      "caption": "My recipes keeps the dishes you cook, made for the whole pot.",
      "tap": {
       "x": 0.5,
@@ -154,7 +154,7 @@
      "caption": "Mood is asked morning and evening in the check-ins, 1 to 10. For any other time, tap Mood.",
      "tap": {
       "x": 0.813,
-      "y": 0.529
+      "y": 0.53
      }
     },
     {
@@ -166,7 +166,7 @@
      }
     },
     {
-     "file": "mood-3.webp",
+     "file": "tour-7.webp",
      "caption": "Your words stay in Daybook unless you tick them on under Report details. The team's report shows the chart.",
      "tap": {
       "x": 0.5,
@@ -186,7 +186,7 @@
      "caption": "Tap Note on Today for anything that does not fit a tile: who came, what was said, how the day went.",
      "tap": {
       "x": 0.5,
-      "y": 0.434
+      "y": 0.435
      }
     },
     {
@@ -262,7 +262,7 @@
      "caption": "Each reading shows the figures in use. Until you change them they are general guides for adults, not limits set for you."
     },
     {
-     "file": "limits-3.webp",
+     "file": "limits-2.webp",
      "caption": "Tap the one your team gave you figures for, here Oxygen.",
      "tap": {
       "x": 0.5,
@@ -303,10 +303,10 @@
    "steps": [
     {
      "file": "owntrack-1.webp",
-     "caption": "Under the tiles on Today, tap Add to track something of your own.",
+     "caption": "Under the tiles on Today, tap Add, then Add something to track.",
      "tap": {
       "x": 0.592,
-      "y": 0.434
+      "y": 0.435
      }
     },
     {
@@ -390,7 +390,7 @@
      "caption": "One question a screen. Slide to the score, then when you went to bed and woke up: Daybook works out the hours. With Apple Health connected, the night fills itself in.",
      "tap": {
       "x": 0.731,
-      "y": 0.099
+      "y": 0.098
      }
     },
     {
@@ -414,7 +414,7 @@
      "caption": "Pain right now, from 0 no pain to 10 worst imaginable: as you slide it says mild, moderate or severe. Where it is goes in the box underneath.",
      "tap": {
       "x": 0.5,
-      "y": 0.453
+      "y": 0.458
      }
     },
     {
@@ -422,20 +422,20 @@
      "caption": "Mood last, with what is behind it and anything you are looking forward to today, both on the one screen.",
      "tap": {
       "x": 0.5,
-      "y": 0.405
+      "y": 0.408
      }
     },
     {
      "file": "checkin-8.webp",
-     "caption": "The review: every answer, tap one to change it, then Save.",
+     "caption": "The review: every answer, and the time you filled it in at the top. Tap one to change it, then Save.",
      "tap": {
       "x": 0.5,
-      "y": 0.868
+      "y": 0.867
      }
     },
     {
      "file": "checkin-9.webp",
-     "caption": "Done. The check-in is a card on Today: tap it to open it, and Edit to change an answer later.",
+     "caption": "Done. The check-in is a card on Today: tap it to open it, and Edit to change an answer or the time later.",
      "tap": {
       "x": 0.5,
       "y": 0.477
@@ -466,12 +466,12 @@
      }
     },
     {
-     "file": "meds-2.webp",
+     "file": "tour-4.webp",
      "caption": "Logged: the line counts it, and the name opens the card with the time of each dose, Other time and Log a side effect. A when-needed medicine says when the next dose can be given."
     },
     {
      "file": "meds-3.webp",
-     "caption": "Prescription collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last. With about 7 days left, a note shows on Today.",
+     "caption": "Prescription collected, on an open card, counts a prescription: say how many came, and Daybook works out how long they last, or asks you for the days. With about 7 days left, a note shows on Today.",
      "tap": {
       "x": 0.386,
       "y": 0.838
@@ -479,6 +479,14 @@
     },
     {
      "file": "meds-4.webp",
+     "caption": "Medicine history, then the name of a medicine, says what it is usually for in the NHS's own words, with every dose logged below. The words are kept inside Daybook.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.548
+     }
+    },
+    {
+     "file": "meds-5.webp",
      "caption": "The arrows at the foot of an open card, or holding the name for a second and sliding it, put the list in your own order.",
      "tap": {
       "x": 0.5,
@@ -486,7 +494,7 @@
      }
     },
     {
-     "file": "meds-5.webp",
+     "file": "tour-4.webp",
      "caption": "Manage medicines adds one, changes a dose or the times it is taken. Reminders arrive as notifications once they are switched on under More, Reminders.",
      "tap": {
       "x": 0.264,
@@ -494,15 +502,15 @@
      }
     },
     {
-     "file": "meds-6.webp",
+     "file": "meds-7.webp",
      "caption": "Add a medicine sits at the top, then Sort by: scheduled first, your own order, A to Z or what it is for. Finished courses and stopped medicines always go to the bottom.",
      "tap": {
       "x": 0.164,
-      "y": 0.549
+      "y": 0.55
      }
     },
     {
-     "file": "meds-7.webp",
+     "file": "meds-8.webp",
      "caption": "Edit says whether it is regular or when needed, then how it is taken (tablets, gel in pumps and the rest), how many each time and the strength, so Log now records the right amount.",
      "tap": {
       "x": 0.5,
@@ -510,7 +518,7 @@
      }
     },
     {
-     "file": "meds-8.webp",
+     "file": "meds-9.webp",
      "caption": "A regular medicine then asks when you take it: tick Morning, Midday, Teatime or Night and set each time. One in the morning and one at night is Morning and Night. The same times are its reminders.",
      "tap": {
       "x": 0.126,
@@ -518,7 +526,7 @@
      }
     },
     {
-     "file": "meds-9.webp",
+     "file": "meds-10.webp",
      "caption": "A dose that was not given? Open the medicine and tap Not given.",
      "tap": {
       "x": 0.646,
@@ -526,7 +534,7 @@
      }
     },
     {
-     "file": "meds-10.webp",
+     "file": "meds-11.webp",
      "caption": "Say why, then Save. That dose is not reminded about again, and the reason goes on the reports.",
      "tap": {
       "x": 0.5,
@@ -534,11 +542,59 @@
      }
     },
     {
-     "file": "meds-11.webp",
+     "file": "meds-12.webp",
      "caption": "In hospital, where the ward gives the medicines? Under More, Reminders, Pause all reminders stops them on every phone in the circle until someone turns them back on.",
      "tap": {
       "x": 0.126,
       "y": 0.332
+     }
+    }
+   ]
+  },
+  {
+   "key": "mistake",
+   "title": "Putting a mistake right",
+   "sub": "Change the time, correct an entry, or delete it.",
+   "intro": "Nothing in Daybook is stuck. Anything you logged can be put right, on the day or later.",
+   "steps": [
+    {
+     "file": "mistake-1.webp",
+     "caption": "Every entry on the timeline has three dots beside it. Tap them.",
+     "tap": {
+      "x": 0.877,
+      "y": 0.435
+     }
+    },
+    {
+     "file": "mistake-2.webp",
+     "caption": "Edit opens it with everything you put, so you can change a number, the words, the time or the date. Delete this entry takes it out for everyone in the circle, and cannot be undone.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.792
+     }
+    },
+    {
+     "file": "mistake-3.webp",
+     "caption": "Filled a check-in in earlier, but saved it late? Tap the check-in on Today, then Edit.",
+     "tap": {
+      "x": 0.231,
+      "y": 0.15
+     }
+    },
+    {
+     "file": "mistake-4.webp",
+     "caption": "Filled in at is the first row. Tap it, put in the right time, then Save changes at the bottom.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.374
+     }
+    },
+    {
+     "file": "mistake-5.webp",
+     "caption": "A dose logged at the wrong time, or twice? Open the medicine on the Meds tab. Each dose logged today is there with its time: tap it to change the time, or to delete it.",
+     "tap": {
+      "x": 0.376,
+      "y": 0.685
      }
     }
    ]
@@ -601,7 +657,7 @@
      "file": "treatment-1.webp",
      "caption": "The Treatment tab opens on the calendar, with the Sessions card under it. Sessions carry a letter, C for chemo, and turn gold once ticked done.",
      "tap": {
-      "x": 0.246,
+      "x": 0.244,
       "y": 0.278
      }
     },
@@ -623,10 +679,18 @@
     },
     {
      "file": "treatment-4.webp",
+     "caption": "In the Daybook app, Add to my phone's calendar puts your coming sessions and appointments in the calendar you choose. You pick whether it says what the treatment is.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.435
+     }
+    },
+    {
+     "file": "treatment-5.webp",
      "caption": "On the three days after a session, the morning and evening check-ins ask about side effects: none, mild, moderate or severe for each.",
      "tap": {
       "x": 0.5,
-      "y": 0.515
+      "y": 0.519
      }
     }
    ]
@@ -638,7 +702,7 @@
    "intro": "The weekly check is what the Mood and wellbeing report builds its weeks from.",
    "steps": [
     {
-     "file": "week-1.webp",
+     "file": "question-3.webp",
      "caption": "Over the last three days of the week, Your week appears on Today: five minutes, once a week.",
      "tap": {
       "x": 0.5,
@@ -682,7 +746,7 @@
    "intro": "Each report is made for one person on the team, from what is already logged.",
    "steps": [
     {
-     "file": "reports-1.webp",
+     "file": "tour-7.webp",
      "caption": "The Reports tab: New report first, then Notes for the team, Pain, Exercise, the Food diary, Mood and wellbeing, Documents, Sent reports and Results. Trends, at the top, switches to your readings.",
      "tap": {
       "x": 0.737,
@@ -735,10 +799,10 @@
     },
     {
      "file": "reports-8.webp",
-     "caption": "Preview shows the pages exactly as they print. Pinch, double tap, or use plus and minus to zoom in on the report alone. Print and Save as PDF are above.",
+     "caption": "Preview opens the report full screen. A minus and A plus change the size of the words. A4 pages shows it as it prints. Print and Save as PDF are at the bottom.",
      "tap": {
-      "x": 0.425,
-      "y": 0.298
+      "x": 0.777,
+      "y": 0.036
      }
     }
    ]
@@ -782,7 +846,7 @@
      }
     },
     {
-     "file": "morereports-5.webp",
+     "file": "tour-7.webp",
      "caption": "Make your own: New report holds just the parts you choose, for the dates you choose, for the person it is going to.",
      "tap": {
       "x": 0.5,
@@ -806,7 +870,7 @@
      }
     },
     {
-     "file": "morereports-8.webp",
+     "file": "morereports-7.webp",
      "caption": "Send goes to the GP in Who to contact, or asks who it is for. It always asks you to confirm before it goes, and Sent reports lists every one sent.",
      "tap": {
       "x": 0.5,
@@ -966,7 +1030,7 @@
      "caption": "In the Daybook app on your phone, open More and tap the health row.",
      "tap": {
       "x": 0.5,
-      "y": 0.435
+      "y": 0.814
      }
     },
     {
@@ -978,7 +1042,7 @@
      }
     },
     {
-     "file": "health-3.webp",
+     "file": "health-2.webp",
      "caption": "Your phone then asks what Daybook may read. Allow the ones you want. This list shows where each one goes."
     },
     {
@@ -1010,7 +1074,7 @@
      "caption": "A name, and a phone number or an email address, or both. Save.",
      "tap": {
       "x": 0.5,
-      "y": 0.195
+      "y": 0.251
      }
     },
     {
@@ -1043,7 +1107,7 @@
     },
     {
      "file": "contacts-7.webp",
-     "caption": "The Set-up: what Daybook is for, your name on the reports, a contact, the Home Screen and Tap to speak. Run it again any time from More, What Daybook is for."
+     "caption": "The Set-up: what Daybook is for, a few questions about your condition, your name on the reports, your watch or health app, a contact, the Home Screen and Tap to speak. Run it again any time from More, What Daybook is for."
     }
    ]
   },
@@ -1058,7 +1122,7 @@
      "caption": "On More, open your care circle.",
      "tap": {
       "x": 0.5,
-      "y": 0.755
+      "y": 0.332
      }
     },
     {
@@ -1074,7 +1138,7 @@
      "caption": "Change what Jamie sees opens the eight groups. Each says what is in it. Wellbeing is off, so mood and how you feel stay private.",
      "tap": {
       "x": 0.5,
-      "y": 0.604
+      "y": 0.63
      }
     },
     {
@@ -1082,7 +1146,7 @@
      "caption": "Untick anything else they should not see, here Food and drink, then Save. It changes at once, everywhere, reports and Trends included.",
      "tap": {
       "x": 0.5,
-      "y": 0.867
+      "y": 0.868
      }
     },
     {
@@ -1098,7 +1162,7 @@
      "caption": "To invite someone new, put their name and choose Can only look. The same ticks appear, all on to start with. Untick what they should not see, here Wellbeing.",
      "tap": {
       "x": 0.5,
-      "y": 0.55
+      "y": 0.549
      }
     },
     {
@@ -1106,7 +1170,7 @@
      "caption": "Make the invite link, then share it by message or email. It works once, for a week.",
      "tap": {
       "x": 0.5,
-      "y": 0.8
+      "y": 0.799
      }
     },
     {
@@ -1115,6 +1179,78 @@
      "tap": {
       "x": 0.5,
       "y": 0.697
+     }
+    }
+   ]
+  },
+  {
+   "key": "lock",
+   "title": "Lock Daybook, and make it easier to read",
+   "sub": "Face, fingerprint or passcode, and the size of the words.",
+   "intro": "The lock is in the Daybook app on your phone. The size and colours work everywhere. Each phone has its own.",
+   "steps": [
+    {
+     "file": "lock-1.webp",
+     "caption": "In the Daybook app, tap Lock Daybook on More.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.434
+     }
+    },
+    {
+     "file": "lock-2.webp",
+     "caption": "Tick it, and Daybook asks for your face, fingerprint or phone passcode when you open it, and after 5 minutes away. Reminders still come while it is locked.",
+     "tap": {
+      "x": 0.126,
+      "y": 0.198
+     }
+    },
+    {
+     "file": "lock-3.webp",
+     "caption": "Light or dark, and text size, is on More too.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.811
+     }
+    },
+    {
+     "file": "lock-4.webp",
+     "caption": "Choose light or dark, and Large or Extra large words. On a computer, Correct my typing as I go is here as well: it fixes small slips, and Undo puts a word back.",
+     "tap": {
+      "x": 0.128,
+      "y": 0.693
+     }
+    }
+   ]
+  },
+  {
+   "key": "records",
+   "title": "Your records: download or delete them",
+   "sub": "Take a copy of everything, or delete your account.",
+   "intro": "Your records are yours. You can take a full copy, or delete everything, at any time.",
+   "steps": [
+    {
+     "file": "records-1.webp",
+     "caption": "On More, tap Your records.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.571
+     }
+    },
+    {
+     "file": "records-2.webp",
+     "caption": "Download all the records gives you one zip file with everything the circle has recorded, to keep or take elsewhere.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.288
+     }
+    },
+    {
+     "file": "records-3.webp",
+     "caption": "Delete my account is under it. Daybook says exactly what goes before anything is deleted, and it cannot be brought back, so download a copy first if you may want one.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.571
      }
     }
    ]
@@ -1206,7 +1342,7 @@
      }
     },
     {
-     "file": "story-7.webp",
+     "file": "tour-7.webp",
      "caption": "Before the appointment, open Reports. Everything since the last one is already there.",
      "tap": {
       "x": 0.5,
@@ -1214,15 +1350,15 @@
      }
     },
     {
-     "file": "story-8.webp",
-     "caption": "Notes for the team: the questions, what changed, the charts and the week's notes. Preview shows them as they print.",
+     "file": "reports-4.webp",
+     "caption": "Notes for the team: the questions, what changed, the charts and the week's notes. Preview opens the report full screen, and A4 pages shows it as it prints.",
      "tap": {
       "x": 0.264,
       "y": 0.514
      }
     },
     {
-     "file": "story-9.webp",
+     "file": "reports-8.webp",
      "caption": "The main points come first, so the team can read them in a minute. Print the pages, or send them from the app."
     },
     {

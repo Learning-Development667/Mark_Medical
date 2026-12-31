@@ -6,6 +6,7 @@ import EventKitUI
 class DaybookViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PhoneCalendarPlugin())
+        bridge?.registerPluginInstance(AppLockPlugin())
     }
 }
 

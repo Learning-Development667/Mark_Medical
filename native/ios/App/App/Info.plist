@@ -36,6 +36,8 @@
 	<string>Daybook adds your coming sessions to the calendar you choose, only when you tap Add. It never looks at what is already in your calendars.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Daybook adds your coming sessions to the calendar you choose, only when you tap Add. It never looks at what is already in your calendars.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Daybook uses Face ID to open the app, only if you switch on Lock Daybook. The check is done by your phone; Daybook never sees your face.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Daybook uses the camera to scan a food barcode, or to photograph a label, a letter or a medicine so you can keep it.</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -73,7 +75,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

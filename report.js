@@ -33,6 +33,7 @@ html.capture .page{margin:0;box-shadow:none}
 .masthead .sub{color:var(--slate);font-size:8.6pt;margin-top:1.5mm}
 .who{text-align:right;font-size:8pt;color:var(--slate);line-height:1.5;flex:none}
 .who strong{display:block;color:var(--ink);font-size:11pt;font-family:Fraunces,Georgia,serif;font-weight:600}
+.partly{background:var(--amber-soft);border-radius:2mm;padding:2.1mm 3.6mm;font-size:9pt;font-weight:600}
 .runner{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:2mm;border-bottom:1.2px solid var(--ink)}
 .runner h2{font-size:13pt}
 .runner span{color:var(--slate);font-size:7.6pt}
@@ -56,7 +57,7 @@ h2.sec small{font-family:Inter,sans-serif;font-weight:400;font-size:7.6pt;color:
 .tile.green{background:var(--green-soft);border-top-color:var(--green)}
 .tile .k{font-size:7.4pt;color:var(--slate);font-weight:500}
 .tile .v{font-family:Fraunces,Georgia,serif;font-size:16pt;line-height:1.05;margin:.8mm 0}
-.tile .v em{font-style:normal;font-size:8.5pt;font-family:Inter,sans-serif;font-weight:500;color:var(--slate);margin-left:.6mm}
+.tile .v em{font-style:normal;display:inline-block;overflow-wrap:normal;word-break:normal;font-size:8.5pt;font-family:Inter,sans-serif;font-weight:500;color:var(--slate);margin-left:.6mm}
 .tile .n{font-size:7.4pt;line-height:1.3}
 .cgrid{display:grid;grid-template-columns:1fr 1fr;gap:2.6mm}
 .c{border:1px solid var(--line);border-radius:2.2mm;padding:1.8mm 3mm 1.2mm;position:relative}
@@ -106,10 +107,12 @@ function lineBreaks(arr) {
   const most = mid === 1 ? 1 : mid * 2;
   return new Set(at.filter((i, k) => k === 0 || i - at[k - 1] > most));
 }
+let reading = false;
 export function renderChart(cfg, days) {
-  const W = 300, H = 96, L = 22, R = 6, T = 6, B = 14;
+  const W = reading ? 170 : 300, H = 96, L = 22, R = 6, T = 6, B = 14;
   const pw = W - L - R, ph = H - T - B, n = days.length;
-  const x = (i) => L + (n === 1 ? pw / 2 : i * pw / (n - 1));
+  const bw = Math.max(1.2, Math.min(14, pw / n * 0.62)), pad = cfg.type === 'stack' || cfg.type === 'bars' ? bw / 2 + 1 : 0;
+  const x = (i) => L + (n === 1 ? pw / 2 : pad + i * (pw - 2 * pad) / (n - 1));
   const span = cfg.max - cfg.min || 1;
   const y = (v) => T + ph - ((v - cfg.min) / span) * ph;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cfg.title + '. ' + cfg.stat)}">`;
@@ -122,7 +125,7 @@ export function renderChart(cfg, days) {
     s += `<line x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="${C.line}" stroke-width=".6"/>`;
     s += `<text x="${L - 3}" y="${(y(t) + 2.4).toFixed(1)}" font-size="6.4" fill="${C.slate}" text-anchor="end">${esc(cfg.tickFmt ? cfg.tickFmt(t) : t)}</text>`;
   });
-  const marks = n <= 1 ? [0] : [...new Set([0, 0.23, 0.46, 0.69, 1].map((f) => Math.round(f * (n - 1))))];
+  const marks = n <= 1 ? [0] : n <= 7 && !reading ? days.map((d, i) => i) : [...new Set((reading ? [0, 0.5, 1] : [0, 0.23, 0.46, 0.69, 1]).map((f) => Math.round(f * (n - 1))))];
   marks.forEach((i) => {
     const anchor = n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle';
     s += `<text x="${x(i).toFixed(1)}" y="${H - 3}" font-size="6.2" fill="${C.slate}" text-anchor="${anchor}">${esc(days[i])}</text>`;
@@ -133,7 +136,6 @@ export function renderChart(cfg, days) {
   if (!any) {
     s += `<text x="${L + pw / 2}" y="${T + ph * 0.25 + 2}" font-size="7" fill="${C.slate}" text-anchor="middle">No readings in this period</text>`;
   } else if (cfg.type === 'stack') {
-    const bw = Math.max(1.2, Math.min(14, pw / n * 0.62));
     for (let i = 0; i < n; i++) {
       let base = 0;
       cfg.series.forEach((se) => {
@@ -145,7 +147,6 @@ export function renderChart(cfg, days) {
       });
     }
   } else if (cfg.type === 'bars') {
-    const bw = Math.max(1.2, Math.min(14, pw / n * 0.62));
     cfg.series[0].d.forEach((v, i) => {
       if (v == null) return;
       const col = cfg.flagBelow && v < cfg.flagBelow ? C.amber : cfg.series[0].c;
@@ -174,6 +175,12 @@ function fxHtml(d, i) {
   const T = d.table || { cols: [], rows: [], also: [] };
   const head = `<tr><th scope="col">${T.anyAnswered ? 'Side effect' : ''}</th>${T.cols.map((c) => `<th scope="col">${esc(c.head)}<span>${esc(c.sub)}</span></th>`).join('')}</tr>`;
   const row = (r) => `<tr><th scope="row">${esc(r.name)}</th>${r.cells.map((c) => `<td class="${tone(c.g)}">${esc(c.word)}</td>`).join('')}</tr>`;
+  if (reading) {
+    const line = (r) => { const said = r.cells.map((c, k) => (c.word && c.g !== -2 ? `<i class="${tone(c.g)}"><small>${esc(T.cols[k].head)}</small>${esc(c.word)}</i>` : '')).join(''); return said ? `<div class="fxr"><b>${esc(r.name)}</b><div>${said}</div></div>` : ''; };
+    const nobody = !T.rows.length && T.anyAnswered ? line({ name: 'None of these', cells: T.cols.map((c) => ({ g: c.answered ? 0 : -1, word: c.answered ? 'None' : c.early ? 'Before this report' : 'Not answered' })) }) : '';
+    return `<div class="fxsess" data-i="${i}"><div class="fxs-h"><b>${esc(d.when)}</b>${d.moods ? `<span>${esc(d.moods)}</span>` : ''}</div>${T.anyAnswered ? T.rows.map(line).join('') + nobody : ''}`
+      + `${(T.scores || []).length ? `<p class="fxsub">Scores, out of 10</p>${T.scores.map(line).join('')}` : ''}${T.also.length ? `<p class="fxsub">Also logged on the Symptom tile those days, score out of 10</p>${T.also.map(line).join('')}` : ''}</div>`;
+  }
   const none = !T.rows.length && T.anyAnswered ? `<tr><th scope="row">None of these</th>${T.cols.map((c) => `<td class="${c.answered ? 'none' : 'na'}">${c.answered ? 'None' : c.early ? 'Before this report' : 'Not answered'}</td>`).join('')}</tr>` : '';
   const also = T.also.length ? `<tr class="sub"><th colspan="${T.cols.length + 1}">Also logged on the Symptom tile those days, score out of 10</th></tr>${T.also.map(row).join('')}` : '';
   const scores = (T.scores || []).length ? `<tr class="sub"><th colspan="${T.cols.length + 1}">Scores, out of 10</th></tr>${T.scores.map(row).join('')}` : '';
@@ -235,6 +242,7 @@ function medsRow(r, i) {
 }
 const MEDS_HEAD = '<table class="mtable"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup><thead><tr><th>Medicine</th><th>Dose and how often</th><th>Taken</th><th>Doses logged</th></tr></thead><tbody>';
 const medsGroupRow = (g, i, cont) => `<tr class="grp"${i === null ? '' : ` data-i="${i}"`}><td colspan="4"><b>${esc(g.label)}</b>${esc(cont ? 'continued' : g.note + ' · ' + g.rows.length)}</td></tr>`;
+const partlyHtml = (M) => (M.partly ? '<p class="partly">This was made without a signal, from what was on one phone. Some entries for these dates may be missing.</p>' : '');
 export function medsReportHtml(M) {
   const total = M.pages.length;
   const pages = M.pages.map((idx, p) => {
@@ -258,7 +266,7 @@ export function medsReportHtml(M) {
     const bars = idx.some((i) => { const it = M.items[i]; return it.t === 'row' && M.sections[it.s].groups[it.g].rows[it.r].bar != null; });
     const tiles = p === 0 && M.tiles.length ? `<div class="tiles">${M.tiles.map(tileHtml).join('')}</div>` : '';
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>Medicine history</h1></div><div class="sub">Every medicine on the list, with its dose, how often and the doses logged, including finished courses.</div></div><div class="who"><strong>${esc(M.patient)}</strong>Up to: ${esc(M.upTo)}<br>Prepared: ${esc(M.prepared)}</div></div>${tiles}`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Medicine history</h1></div><div class="sub">Every medicine on the list, with its dose, how often and the doses logged, including finished courses.</div></div><div class="who"><strong>${esc(M.patient)}</strong>Up to: ${esc(M.upTo)}<br>Prepared: ${esc(M.prepared)}</div></div>${partlyHtml(M)}${tiles}`
       : `<div class="runner"><h2>Medicine history</h2><span>${esc(M.patient)} · up to ${esc(M.upTo)}</span></div>`;
     return `<section class="page flow" id="page${p + 1}">${top}<div class="mbody">${html}</div><div class="foot"><span>Doses as logged in Daybook. Not medical advice.${bars ? ' Bars: the last 14 days, doses taken against due or days used.' : ''}</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -318,7 +326,7 @@ export function medListHtml(L) {
     close();
     if (!L.sections.length) html = '<p class="lnone">No medicines on the list are being taken now.</p>' + html;
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>My medicines</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">What I take now, from my own record in Daybook. Please check anything important with me or my pharmacist.</div></div><div class="who"><strong>${esc(L.patient)}</strong>As on ${esc(L.asOn)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>My medicines</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">What I take now, from my own record in Daybook. Please check anything important with me or my pharmacist.</div></div><div class="who"><strong>${esc(L.patient)}</strong>As on ${esc(L.asOn)}</div></div>${partlyHtml(L)}`
       : `<div class="runner"><h2>My medicines</h2><span>${esc(L.patient)} · as on ${esc(L.asOn)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${top}<div class="lbody">${html}</div><div class="foot"><span>My own record, kept in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -477,13 +485,13 @@ const FLOW_CSS = `
 .flow .fxt tr:first-child th,.flow .fxt tr.sub th{text-transform:none;letter-spacing:0;font-size:7.6pt;background:var(--mist);color:var(--slate)}
 `;
 function trendMarks(n, x, H, labels) {
-  const want = n <= 8 ? n : 6, at = [];
+  const want = reading ? Math.min(n, 4) : n <= 8 ? n : 6, at = [];
   for (let k = 0; k < want; k++) at.push(Math.round(k * (n - 1) / Math.max(1, want - 1)));
-  return [...new Set(at)].map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 1.6}" font-size="2.9" fill="${C.slate}" text-anchor="${n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle'}">${esc(labels[i])}</text>`).join('');
+  return [...new Set(at)].map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 1.6}" font-size="${reading ? 3.7 : 2.9}" fill="${C.slate}" text-anchor="${n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle'}">${esc(labels[i])}</text>`).join('');
 }
 function moodTrend(c, labels) {
-  const n = labels.length, W = 186, H = 66, L = 8, B = 9, T = 3, pw = W - L - 3, ph = H - T - B, step = n > 1 ? pw / (n - 1) : pw;
-  const x = (i) => L + 1 + (n > 1 ? i * (pw - 1) / (n - 1) : pw / 2), y = (v) => T + ph * (1 - Math.max(0, Math.min(10, v)) / 10);
+  const n = labels.length, W = reading ? 104 : 186, H = 66, L = 8, B = 9, T = 3, pw = W - L - 3, ph = H - T - B, step = n > 1 ? pw / (n - 1) : pw;
+  const pad = reading ? 3.5 : 0, x = (i) => L + 1 + (n > 1 ? pad + i * (pw - 1 - 2 * pad) / (n - 1) : pw / 2), y = (v) => T + ph * (1 - Math.max(0, Math.min(10, v)) / 10);
   const has = (a) => (a || []).some((v) => v != null), long = n > 21;
   const roll = (a) => (!long ? a : a.map((_, i) => { const l = a.slice(Math.max(0, i - 3), i + 4).filter((v) => v != null); return l.length ? l.reduce((t, v) => t + v, 0) / l.length : null; }));
   const path = (a) => { const cutAt = lineBreaks(a); let d = ''; a.forEach((v, i) => { if (v != null) d += (cutAt.has(i) || !d ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }); return d; };
@@ -493,7 +501,7 @@ function moodTrend(c, labels) {
     let a = hosp[k], b = a; while (k + 1 < hosp.length && hosp[k + 1] === b + 1) { k++; b = hosp[k]; }
     s += `<rect x="${(x(a) - step / 2).toFixed(1)}" y="${T}" width="${((b - a + 1) * step).toFixed(1)}" height="${ph}" fill="#F8E1DE"/>`;
   }
-  [0, 2, 4, 6, 8, 10].forEach((v) => { s += `<line x1="${L}" x2="${W - 2}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E9EE" stroke-width=".25"/><text x="${L - 1.5}" y="${(y(v) + 1).toFixed(1)}" font-size="2.8" fill="${C.slate}" text-anchor="end">${v}</text>`; });
+  [0, 2, 4, 6, 8, 10].forEach((v) => { s += `<line x1="${L}" x2="${W - 2}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E9EE" stroke-width=".25"/><text x="${L - 1.5}" y="${(y(v) + 1).toFixed(1)}" font-size="${reading ? 3.7 : 2.8}" fill="${C.slate}" text-anchor="end">${v}</text>`; });
   const bw = Math.min(step * 0.72, 5);
   (c.sleep || []).forEach((v, i) => { if (v != null) s += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(0) - y(v)).toFixed(1)}" fill="#DCEBED"/>`; });
   if (has(c.pain)) s += `<path d="${path(roll(c.pain))}" fill="none" stroke="#C2703D" stroke-width=".7" stroke-dasharray="1.6 1.1" stroke-linejoin="round"/>` + (long ? '' : c.pain.map((v, i) => (v == null ? '' : `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r=".8" fill="#C2703D"/>`)).join(''));
@@ -504,34 +512,41 @@ function moodTrend(c, labels) {
   }
   (c.sessions || []).forEach((i) => { s += `<path d="M${(x(i) - 1.5).toFixed(1)} ${(y(0) + 2.6).toFixed(1)}h3l-1.5-2.4z" fill="${C.ink}"/>`; });
   s += trendMarks(n, x, H, labels);
-  if (!has(c.mood) && !has(c.pain)) s += `<text x="${W / 2}" y="${H / 2}" font-size="3.4" fill="${C.slate}" text-anchor="middle">No mood scores in this period</text>`;
+  if (!has(c.mood) && !has(c.pain)) s += `<text x="${W / 2}" y="${H / 2}" font-size="${reading ? 4.2 : 3.4}" fill="${C.slate}" text-anchor="middle">No mood scores in this period</text>`;
   return s + '</svg>';
 }
 function dayBars(o) {
-  const D = o.days, n = D.length, W = 186, H = o.H, L = 10, T = 6, B = 8, pw = W - L, ph = H - T - B, bw = Math.min(pw / Math.max(1, n) * 0.64, 12), few = n <= 21, wide = D.some((d) => String(o.get(d) == null ? '' : o.fmt ? o.fmt(o.get(d)) : o.get(d)).length > 4);
-  const x = (i) => L + (i + 0.5) * pw / n, y = (v) => T + ph * (1 - Math.min(v, o.max) / o.max);
+  const D = o.days, n = D.length, W = reading ? 104 : 186, two = reading && n <= 7, H = reading ? Math.max(o.H, 46) + (two ? 4 : 0) : o.H, L = reading ? 11 : 10, T = reading ? 8 : 6, B = two ? 12 : 8, pw = W - L, ph = H - T - B, bw = Math.min(pw / Math.max(1, n) * 0.64, 12), few = n <= 21, wide = D.some((d) => String(o.get(d) == null ? '' : o.fmt ? o.fmt(o.get(d)) : o.get(d)).length > 4);
+  const x = (i) => L + (i + 0.5) * pw / n, slot = pw / Math.max(1, n), y = (v) => T + ph * (1 - Math.min(v, o.max) / o.max);
   let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Inter,sans-serif" role="img" aria-label="${esc(o.label)}">`;
-  [0, o.max / 2, o.max].forEach((v) => { s += `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E9EE" stroke-width=".25"/><text x="${L - 1.4}" y="${(y(v) + 1).toFixed(1)}" font-size="2.6" fill="${C.slate}" text-anchor="end">${Math.round(v * 10) / 10}</text>`; });
-  if (!D.some((d) => o.get(d) != null)) return s + `<text x="${W / 2}" y="${H / 2}" font-size="3.2" fill="${C.slate}" text-anchor="middle">${esc(o.empty)}</text></svg>`;
+  [0, o.max / 2, o.max].forEach((v) => { s += `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E9EE" stroke-width=".25"/><text x="${L - 1.4}" y="${(y(v) + 1).toFixed(1)}" font-size="${reading ? 3.7 : 2.6}" fill="${C.slate}" text-anchor="end">${Math.round(v * 10) / 10}</text>`; });
+  if (!D.some((d) => o.get(d) != null)) return s + `<text x="${W / 2}" y="${H / 2}" font-size="${reading ? 4.2 : 3.2}" fill="${C.slate}" text-anchor="middle">${esc(o.empty)}</text></svg>`;
   D.forEach((d, i) => {
     const v = o.get(d);
     if (v == null) { if (d.leftOut && o.mark) s += `<text x="${x(i).toFixed(1)}" y="${(y(0) - 1.6).toFixed(1)}" font-size="3.6" fill="${C.slate}" text-anchor="middle">?</text>`; return; }
     const tall = y(0) - y(v);
     s += `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${tall.toFixed(1)}" rx=".7" fill="${o.color(v, d)}"/>`;
     if (o.hatch && o.hatch(d) && tall > 0) s += hatchLines(x(i) - bw / 2, y(v), bw, tall);
-    if (few) s += `<text x="${x(i).toFixed(1)}" y="${(tall > 6 ? y(0) - 2 : y(v) - 1.2).toFixed(1)}" font-size="${n > 14 ? 2.3 : wide && n > 10 ? 2.4 : 3}" font-weight="600" fill="${tall > 6 && !(o.hatch && o.hatch(d)) ? '#fff' : C.ink}" ${o.hatch && o.hatch(d) ? 'stroke="#fff" stroke-width="1.4" paint-order="stroke"' : ''} text-anchor="middle">${esc(o.fmt ? o.fmt(v) : v)}</text>`;
+    if (reading) {
+      const t = String(o.fmt ? o.fmt(v) : v);
+      const over = y(v) - 1.4, near = o.line && over > y(o.line.v) - 1 && over - 3 < y(o.line.v) + 1;
+      if (few && t.length * 2.3 + 0.8 < slot) s += `<text x="${x(i).toFixed(1)}" y="${(near && tall > 6 ? y(v) + 4.6 : over).toFixed(1)}" font-size="3.7" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="middle">${esc(t)}</text>`;
+    } else if (few) s += `<text x="${x(i).toFixed(1)}" y="${(tall > 6 ? y(0) - 2 : y(v) - 1.2).toFixed(1)}" font-size="${n > 14 ? 2.3 : wide && n > 10 ? 2.4 : 3}" font-weight="600" fill="${tall > 6 && !(o.hatch && o.hatch(d)) ? '#fff' : C.ink}" ${o.hatch && o.hatch(d) ? 'stroke="#fff" stroke-width="1.4" paint-order="stroke"' : ''} text-anchor="middle">${esc(o.fmt ? o.fmt(v) : v)}</text>`;
   });
-  if (o.line) s += `<line x1="${L}" x2="${W}" y1="${y(o.line.v).toFixed(1)}" y2="${y(o.line.v).toFixed(1)}" stroke="${C.ink}" stroke-width=".4" stroke-dasharray="1.4 1"/><text x="${W}" y="${(y(o.line.v) - 1).toFixed(1)}" font-size="2.8" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="end">${esc(o.line.t)}</text>`;
+  if (o.line) s += `<line x1="${L}" x2="${W}" y1="${y(o.line.v).toFixed(1)}" y2="${y(o.line.v).toFixed(1)}" stroke="${C.ink}" stroke-width=".4" stroke-dasharray="1.4 1"/><text x="${W}" y="${(y(o.line.v) - 1).toFixed(1)}" font-size="${reading ? 3.7 : 2.8}" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="end">${esc(o.line.t)}</text>`;
   if (o.ref) {
     let last = -1;
     D.forEach((d, i) => { const v = o.ref.get(d); if (v == null) return; last = i; s += `<line x1="${(L + i * pw / n).toFixed(1)}" x2="${(L + (i + 1) * pw / n).toFixed(1)}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${C.ink}" stroke-width=".4" stroke-dasharray="1.4 1"/>`; });
-    if (last >= 0) s += `<text x="${W}" y="${(y(o.ref.get(D[last])) - 1).toFixed(1)}" font-size="2.8" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="end">${esc(o.ref.t)}</text>`;
+    if (last >= 0) s += `<text x="${W}" y="${(y(o.ref.get(D[last])) - 1).toFixed(1)}" font-size="${reading ? 3.7 : 2.8}" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="end">${esc(o.ref.t)}</text>`;
   }
-  s += few ? D.map((d, i) => `<text x="${x(i).toFixed(1)}" y="${H - 2.4}" font-size="${n > 14 ? 2.3 : 2.7}" fill="${C.slate}" text-anchor="middle">${esc(n > 14 ? d.num : d.dow)}</text>`).join('') : trendMarks(n, x, H, D.map((d) => d.label));
+  if (reading && few) {
+    const gap = n > 14 ? 3 : 1, put = (i, at, t) => `<text x="${x(i).toFixed(1)}" y="${at}" font-size="3.7" fill="${C.slate}" text-anchor="middle">${esc(t)}</text>`;
+    s += D.map((d, i) => (i % gap ? '' : two ? put(i, H - 6.4, String(d.dow).split(' ')[0]) + put(i, H - 2, d.num) : put(i, H - 2.2, d.num))).join('');
+  } else s += few ? D.map((d, i) => `<text x="${x(i).toFixed(1)}" y="${H - 2.4}" font-size="${n > 14 ? 2.3 : 2.7}" fill="${C.slate}" text-anchor="middle">${esc(n > 14 ? d.num : d.dow)}</text>`).join('') : trendMarks(n, x, H, D.map((d) => d.label));
   return s + '</svg>';
 }
 function hourBars(h, span) {
-  const W = 700, H = 118, L = 22, R = 690, T = 16, B = 84, max = Math.max(1, ...h), bw = (R - L) / 24;
+  const W = reading ? 330 : 700, H = 118, L = reading ? 16 : 22, R = reading ? 324 : 690, T = 16, B = 84, max = Math.max(1, ...h), bw = (R - L) / 24;
   let s = `<svg viewBox="0 0 ${W} ${H}" class="hours" role="img" aria-label="When-needed doses by hour of the day, ${span} days added together">`;
   ['Night', 'Morning', 'Afternoon', 'Evening'].forEach((q, k) => {
     const x = L + k * 6 * bw;
@@ -553,7 +568,7 @@ const pointHtml = (x) => `<li>${x.head ? `<b>${esc(x.head)}${/[.?!:]$/.test(x.he
 const FLOW_BLOCKS = {
   charts: (b) => `<div class="sect">${b.title ? `<h2 class="sec">${esc(b.title)}${b.note ? ` <small>${esc(b.note)}</small>` : ''}</h2>` : ''}<div class="cgrid">${b.charts.map((c) => `<div class="c"><div class="h"><h3>${esc(c.title)}</h3><span class="stat ${esc(c.tone || '')}">${esc(c.stat)}</span></div>${renderChart(c, b.labels)}${chartLegend(c)}</div>`).join('')}</div>${b.key ? `<div class="lg keyline">${b.key}</div>` : ''}</div>`,
   hours: (b) => `<div class="box"><h3>${esc(b.title)} <small>${esc(b.note)}</small></h3>${b.any ? hourBars(b.hourly, b.span) : ''}<ul class="pts" style="margin-top:1.6mm;font-size:8.8pt">${b.lines.map(pointHtml).join('')}</ul></div>`,
-  xgrid: (b) => `<div class="box"><h3>Day by day <small>${esc(b.G.range)}. Each square is a day</small></h3><div class="xg" style="grid-template-columns:34mm repeat(${b.G.head.length},minmax(0,1fr))" role="img" aria-label="Which exercises were done each day, ${esc(b.G.range)}"><span></span>${b.G.head.map((d) => `<span class="hd${d.mon ? ' mon' : ''}">${esc(d.dow)}<br>${esc(d.n)}</span>`).join('')}${b.G.rows.map((r) => `<span class="nm">${esc(r.name)}</span>${r.cells.map((c) => `<span class="cl ${c}"></span>`).join('')}`).join('')}</div><div class="lg"><span><i class="sq" style="background:${C.teal}"></i>Done</span><span><i class="sq" style="border:.35mm solid #8C9AA8;background:#fff"></i>Due, not ticked</span><span><i style="background:#EEF3F6"></i>Not due that day</span></div></div>`,
+  xgrid: (b) => `<div class="box"><h3>Day by day <small>${esc(b.G.range)}. Each square is a day</small></h3><div class="xg" style="grid-template-columns:${reading ? '' : '34mm '}repeat(${b.G.head.length},minmax(0,1fr))" role="img" aria-label="Which exercises were done each day, ${esc(b.G.range)}">${reading ? '' : '<span></span>'}${b.G.head.map((d, k) => `<span class="hd${d.mon ? ' mon' : ''}">${reading && b.G.head.length > 14 && !d.mon && k ? '' : `${esc(d.dow)}<br>${esc(d.n)}`}</span>`).join('')}${b.G.rows.map((r) => `<span class="nm">${esc(r.name)}</span>${r.cells.map((c) => `<span class="cl ${c}"></span>`).join('')}`).join('')}</div><div class="lg"><span><i class="sq" style="background:${C.teal}"></i>Done</span><span><i class="sq" style="border:.35mm solid #8C9AA8;background:#fff"></i>Due, not ticked</span><span><i style="background:#EEF3F6"></i>Not due that day</span></div></div>`,
   latest: (b) => latestHtml(b.L, ''),
   say: (b) => `<div class="sayline">${esc(b.a)}<b>${esc(b.b)}</b>${esc(b.c)}</div>`,
   tiles: (b) => `<div class="tiles">${b.tiles.map(tileHtml).join('')}</div>`,
@@ -572,9 +587,10 @@ const FLOW_BLOCKS = {
   usual: (b) => `<div class="sect"><h2 class="sec">A usual day <small>What was logged most often</small></h2><div class="pat">${b.meals.map((m) => `<div><b>${esc(m.name)}</b><em>${esc(m.on)}</em>${esc(m.what)}</div>`).join('')}</div></div>`,
   groups: (b) => {
     const cols = `grid-template-columns:repeat(${b.days.length},minmax(0,1fr))`;
-    return `<div class="box"><h3>Food groups, day by day <small>${esc(b.span)}. Filled in: eaten that day</small></h3><div class="mx"><div></div><div class="mxc" style="${cols}">${b.days.map((d) => `<span>${esc(d)}</span>`).join('')}</div><div></div>${b.rows.map((r) => `<div>${esc(r.n)}</div><div class="mxc" style="${cols}">${r.s.split('').map((c) => `<i class="${c === '1' ? (r.g === 'good' ? 'on' : 'warn') : ''}"></i>`).join('')}</div><div class="cnt">${r.s.split('').filter((c) => c === '1').length} of ${r.s.length}</div>`).join('')}</div>${(b.from || []).length ? `<div class="froms"><p><b>Where the ambers come from.</b> Amber only marks a day with a food high in it, whatever the food was. It is something to talk through with the dietitian, not a right or wrong.${b.from.some((f) => f.share) ? ' Shares are estimates for those days.' : ''}</p>${b.from.map((f) => `<div><b>${esc(f.b)}<small>${esc(f.days)}</small></b><span>${esc(f.x)}</span></div>`).join('')}</div>` : ''}</div>`;
+    const heads = `<div class="mxc" style="${cols}">${b.days.map((d, k) => `<span>${reading && b.days.length > 14 && k % 3 ? '' : esc(d)}</span>`).join('')}</div>`;
+    return `<div class="box"><h3>Food groups, day by day <small>${esc(b.span)}. Filled in: eaten that day</small></h3><div class="mx">${reading ? '' : `<div></div>${heads}<div></div>`}${b.rows.map((r) => { const cells = `<div class="mxc" style="${cols}">${r.s.split('').map((c) => `<i class="${c === '1' ? (r.g === 'good' ? 'on' : 'warn') : ''}"></i>`).join('')}</div>`, cnt = `<div class="cnt">${r.s.split('').filter((c) => c === '1').length} of ${b.ate || r.s.length}</div>`; return `<div>${esc(r.n)}</div>` + (reading ? cnt + cells : cells + cnt); }).join('')}${reading ? heads : ''}</div>${(b.from || []).length ? `<div class="froms"><p><b>Where the ambers come from.</b> Amber only marks a day with a food high in it, whatever the food was. It is something to talk through with the dietitian, not a right or wrong.${b.from.some((f) => f.share) ? ' Shares are estimates for those days.' : ''}</p>${b.from.map((f) => `<div><b>${esc(f.b)}<small>${esc(f.days)}</small></b><span>${esc(f.x)}</span></div>`).join('')}</div>` : ''}</div>`;
   },
-  weight: (b) => `<div class="box"><h3>Weight <small>${esc(b.note)}</small></h3><table class="w"><tr>${b.list.map((w) => `<th>${esc(w.when)}</th>`).join('')}</tr><tr>${b.list.map((w) => `<td>${esc(w.v)}</td>`).join('')}</tr></table></div>`
+  weight: (b) => `<div class="box"><h3>Weight <small>${esc(b.note)}</small></h3>${reading ? `<div class="wl">${b.list.map((w) => `<div><span>${esc(w.when)}</span><b>${esc(w.v)}</b></div>`).join('')}</div></div>` : `<table class="w"><tr>${b.list.map((w) => `<th>${esc(w.when)}</th>`).join('')}</tr><tr>${b.list.map((w) => `<td>${esc(w.v)}</td>`).join('')}</tr></table></div>`}`
 };
 const partHtml = (p) => `${p.b ? `<b${p.who ? ' class="who2"' : ''}>${esc(p.b)}</b> ` : ''}${p.x ? (p.q ? '“' + esc(p.x) + '”' : esc(p.x)) : ''}${p.sm ? ` <span class="sm">${esc(p.sm)}</span>` : ''}`;
 export function flowReportHtml(M) {
@@ -612,7 +628,7 @@ export function flowReportHtml(M) {
     });
     close();
     const first = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(M.title)}</h1></div><div class="sub">${esc(M.sub)}</div></div><div class="who"><strong>${esc(M.patient)}</strong>Period: ${esc(M.period)}<br>Prepared: ${esc(M.prepared)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(M.title)}</h1></div><div class="sub">${esc(M.sub)}</div></div><div class="who"><strong>${esc(M.patient)}</strong>Period: ${esc(M.period)}<br>Prepared: ${esc(M.prepared)}</div></div>${partlyHtml(M)}`
       : `<div class="runner"><h2>${esc(M.title)}${M.mode === 'full' ? ', full report' : ''}</h2><span>${esc(M.patient)} · ${esc(M.period)}</span></div>`;
     return `<section class="page flow" id="page${p + 1}">${first}<div class="b">${html}</div><div class="foot"><span>${esc(M.foot)}</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -694,7 +710,7 @@ export function summaryReportHtml(G) {
     });
     close();
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>Period: ${esc(G.period)}<br>Prepared: ${esc(G.prepared)}</div></div>`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>Period: ${esc(G.period)}<br>Prepared: ${esc(G.prepared)}</div></div>${partlyHtml(G)}`
       : `<div class="runner"><h2>${esc(G.title)}</h2><span>${esc(G.patient)} · ${esc(G.period)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${top}<div class="sbody">${html}</div><div class="foot"><span>My own record, kept in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -716,4 +732,121 @@ ${pages}
 }
 export function fitSummaryReport(frame, G, opts = {}) {
   return paginate(frame, G, summaryReportHtml, opts);
+}
+
+const READ_CSS = `
+html{font-size:calc(16px * var(--rs,1))}
+html,body{background:#fff}
+body{font-size:1.0625rem;line-height:1.5;padding:0 0 24px}
+.page,.page:not(.page ~ .page){width:auto;height:auto;margin:0;padding:18px 16px 8px;gap:22px;overflow:visible;box-shadow:none;background:#fff}
+.flow .b,.mbody,.sbody{gap:26px}
+.masthead{display:block;padding-bottom:14px}
+.masthead h1{font-size:1.875rem}
+.masthead .sub{font-size:0.9375rem;margin-top:6px}
+.who{text-align:left;font-size:0.9375rem;margin-top:12px}.who strong{font-size:1.1875rem}
+h2.sec,.sbody h2,.gp .sbody h2,.msec h2{font-size:1.4375rem;line-height:1.25;display:block;margin-bottom:10px}
+h2.sec small,.flow h2.sec small,.sbody h2 small{display:block;font-size:0.9062rem;line-height:1.4;margin:4px 0 0}
+.tiles,.sbody .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:10px}.tile{min-width:0;overflow-wrap:anywhere}
+.tile,.flow .tiles .tile{min-height:0;padding:12px 14px;border-radius:10px;border-top-width:4px}
+.tile .k,.flow .tile .k,.tile .n,.flow .tile .n{font-size:0.9062rem;line-height:1.35}
+.tile .v{font-size:1.6875rem;margin:5px 0}.tile .v em{font-size:0.9375rem;margin-left:0.3rem}
+.cgrid,.flow .g2,.flow .pat{grid-template-columns:1fr;gap:12px}
+.flow .g2>div:empty,.flow .g2>h2:empty{display:none}
+.flow .g2 .pts{font-size:1.0625rem}
+.flow .box,.c,.flow .c{border-radius:12px;padding:14px}
+.flow .box h3,.c h3,.flow .c h3{font-size:1.0625rem;display:block;line-height:1.35;margin-bottom:8px}
+.flow .box h3 small{display:block;font-size:0.9062rem}
+.c .h{flex-wrap:wrap;gap:6px 10px;margin-bottom:6px}.c .h h3,.flow .c .h h3{margin:0;min-width:0;overflow-wrap:anywhere}.c .stat{min-width:0;font-size:0.875rem;padding:3px 10px;white-space:normal;text-align:left;border-radius:14px}
+.c .blegend,.flow .lg{font-size:0.875rem;gap:6px 14px;margin-top:8px}
+.flow .pts{font-size:1.0625rem!important;line-height:1.5;gap:10px}.flow .pts li{padding-left:18px}
+.flow .pts li::before{top:9px;width:8px;height:8px}
+.flow .pts .sm,.flow table.w .sm,.mtable .sm{font-size:0.9062rem}
+.partly,.flow .sayline,.flow .qa,.flow .latest{font-size:1.0625rem;padding:12px 14px;border-radius:10px}
+.flow .qa span{font-size:0.9062rem}
+.latest{display:block}.latest .when{width:auto;font-size:0.9375rem;margin-bottom:4px}
+.latest b{font-size:1.1875rem}.latest .who,.latest .near{font-size:0.9062rem}
+.flow .mo{grid-template-columns:auto 1fr;font-size:1rem;padding:10px 12px;gap:4px 12px;margin-bottom:10px}.flow .mo span{grid-column:1/-1}
+.flow .pat div{font-size:1rem;padding:12px 14px;border-radius:10px}.flow .pat b{font-size:1.125rem}.flow .pat em{font-size:0.9062rem}
+.flow .mxc i{height:20px;border-radius:4px}
+.flow .from,.flow .froms,.flow .froms p{font-size:0.9688rem}.flow .froms{gap:12px;margin-top:14px;padding-top:12px}.flow .froms div{display:block}.flow .froms div small{font-size:0.875rem}
+.foot{display:block;font-size:0.875rem;padding-top:12px}.foot .made{display:none}.madeby{font-size:0.875rem}
+table.w,.mtable,.ltable,.gt,.mtab{border:0}
+table,thead,tbody,tr,td,th{display:block;width:auto!important}
+colgroup,thead{display:none}
+table tbody tr{padding:12px 0;border-bottom:1px solid var(--line);background:none!important}table tbody tr:last-child{border-bottom:0}
+.flow table.w td,.mtable td,.ltable td,.gt td,.mtab td{padding:3px 0!important;border:0;font-size:1.0625rem;line-height:1.45;background:none}
+.flow table.w td.low{background:none}.flow table.w td.low .in{background:var(--amber-soft);border-radius:6px;padding:1px 8px;justify-self:start}
+.ltable.hosp td{background:none}
+td.rl{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr);gap:10px}
+td.rl>.l{color:var(--slate);font-size:0.9062rem;font-weight:400;padding-top:2px}
+td.gone{display:none}
+.in{min-width:0;overflow-wrap:anywhere}
+.flow table.w tr td:first-child,.mtable tr td:first-child,.ltable tr td:first-child,.gt tr td:first-child,.mtab tr td:first-child{font-weight:600;font-size:1.125rem}
+.flow table.w tr.wk,.mtable tr.grp{background:var(--teal-soft)!important;border:0;border-radius:10px;padding:10px 14px;margin-top:16px}
+.flow table.w tr.wk td,.mtable tr.grp td{background:none;font-size:1.125rem;padding:0!important}
+.flow table.w tr.wk span{display:block;margin:2px 0 0;font-size:0.9062rem}
+.mtable tr.grp b{display:block;font-size:1.125rem;margin:0}.mtable tr.grp td{font-weight:400!important;font-size:0.9062rem!important}
+.gt tr.w td:first-child{border-left:5px solid var(--amber);padding-left:10px!important}
+.mpill{font-size:0.8438rem;padding:3px 10px;border-radius:12px}.mtable .also{font-size:0.9062rem;padding:3px 10px;border-radius:8px}
+.mbar{height:6px;border-radius:3px;margin:6px 0}
+.lbody{gap:26px}.lead,.lnote,.lnone,.mnone,.sp,.send,.gp .send{font-size:1rem;line-height:1.5}
+.lnote,.send{padding:12px 14px;border-radius:10px}.gp .send{padding:0}
+.lsec h2{font-size:1.4375rem;margin-bottom:10px}.lsec h2 small{display:block;font-size:0.9062rem;margin:4px 0 0}
+.sbody h2,.gp .sbody h2{padding-bottom:8px;margin:10px 0 0}
+.snote{display:block;font-size:1.0625rem;line-height:1.5;padding-bottom:12px}.snote time{display:block;font-size:0.9375rem}
+.sq{font-size:1.0625rem;padding:12px 14px;border-radius:10px}.sq span{font-size:0.9062rem}
+.gq{grid-template-columns:auto 1fr;gap:12px;padding:14px;border-left-width:5px;border-radius:0 10px 10px 0}
+.gq>i{font-size:1.6875rem}.gq h3{font-size:1.125rem}.gq p{font-size:1rem;line-height:1.5;margin-top:6px}.gq small{font-size:0.9062rem;margin-top:4px}
+.sw{overflow-x:auto;-webkit-overflow-scrolling:touch}.sw svg{width:max(100%,calc(100% * var(--rs,1) / 1.2))!important;max-width:none}
+.wl{font-size:1.0625rem}.wl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.wl div:last-child{border:0}.wl span{color:var(--slate)}
+.fxr{padding:10px 0;border-bottom:1px solid var(--line);font-size:1.0625rem}.fxr b{display:block;font-weight:600;margin-bottom:6px}
+.fxr div{display:flex;flex-wrap:wrap;gap:6px}.fxr i{font-style:normal;font-size:0.9375rem;line-height:1.35;padding:5px 10px;border-radius:8px;background:var(--mist)}
+.fxr i small{display:block;font-size:0.8438rem;color:var(--slate)}.fxr i.mild{background:#FBF3DC}.fxr i.mod{background:#F6DFA8}.fxr i.sev{background:var(--red-soft);color:#8E2A22}.fxr i.sev small{color:#8E2A22}
+.fxs-h,.flow .fxs-h{display:block;font-size:1.125rem;margin-bottom:4px}.fxs-h span,.flow .fxs-h span{display:block;font-size:0.9062rem}
+.fxsub{font-size:0.9062rem;color:var(--slate);font-weight:600;padding-top:14px}
+.flow .fxsess{margin:0 0 20px}
+.flow .xg{gap:4px 2px;font-size:1rem}.flow .xg .nm{grid-column:1/-1;padding:10px 0 2px}.flow .xg .hd{font-size:0.8125rem}.flow .xg .cl{height:20px;border-radius:4px}.flow .xg .cl.x{height:5px;margin:0}.flow .xg .cl.m{border-width:2px}
+.flow .mx{grid-template-columns:minmax(0,1fr) auto;font-size:0.9688rem;gap:4px 8px}.flow .mx .mxc{grid-column:1/-1;gap:3px;margin-bottom:10px}.flow .mxc span{font-size:0.8125rem}.flow .mx .cnt{font-size:0.9062rem}
+.flow .keyline{display:block;line-height:1.6}
+.side+.side{margin-top:26px}.side .pts{margin-bottom:10px}
+.partgap{border-top:6px solid var(--mist);margin-top:18px}
+@media (min-width:700px){.page,.page:not(.page ~ .page){max-width:760px;margin:0 auto}.tiles,.sbody .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}.box svg,.c svg{display:block;max-width:560px;margin-left:auto;margin-right:auto}}
+`;
+function joined(htmls) {
+  const docs = htmls.map((x) => new DOMParser().parseFromString(x, 'text/html')), doc = docs[0], seen = new Set();
+  docs.forEach((d, k) => {
+    d.querySelectorAll('style').forEach((st) => { if (seen.has(st.textContent)) { if (!k) st.remove(); return; } seen.add(st.textContent); if (k) doc.head.append(st); });
+    if (k) doc.body.append(...d.body.childNodes);
+  });
+  return doc;
+}
+const whole = (doc) => '<!doctype html>\n' + doc.documentElement.outerHTML;
+export function pagesHtml(list) {
+  return list.length === 1 ? list[0].html(list[0].R) : whole(joined(list.map((x) => x.html(x.R))));
+}
+export function readHtml(list) {
+  let doc;
+  reading = true;
+  try { doc = joined(list.map((x) => x.html({ ...x.R, pages: [x.R.items.map((_, i) => i)] }))); } finally { reading = false; }
+  doc.querySelectorAll('table').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((r) => [...r.children].forEach((c, i) => {
+      if (!i || c.colSpan > 1) return;
+      if (!c.textContent.trim()) { c.className = 'gone'; return; }
+      const into = doc.createElement('div'); into.className = 'in'; into.append(...c.childNodes); c.append(into);
+      if (heads.length > 2 && heads[i]) { const l = doc.createElement('span'); l.className = 'l'; l.textContent = heads[i]; c.prepend(l); c.classList.add('rl'); }
+    }));
+  });
+  doc.querySelectorAll('.latest .when br').forEach((b) => b.replaceWith(', '));
+  doc.querySelectorAll('.sect').forEach((sect) => {
+    const top = sect.querySelector(':scope > .g2 > h2');
+    if (!top) return;
+    const rows = [...sect.querySelectorAll(':scope > .g2')], sides = [0, 1].map((k) => rows.map((r) => r.children[k]).filter((x) => x && x.textContent.trim()));
+    sect.replaceChildren(...sides.filter((l) => l.length > 1 || (l[0] && l[0].tagName !== 'H2')).map((l) => { const d = doc.createElement('div'); d.className = 'side'; d.append(...l); return d; }));
+  });
+  doc.querySelectorAll('.box > svg, .c > svg').forEach((v) => { const w = doc.createElement('div'); w.className = 'sw'; v.replaceWith(w); w.append(v); });
+  doc.querySelectorAll('.page ~ .page').forEach((p) => p.classList.add('partgap'));
+  const st = doc.createElement('style'); st.textContent = READ_CSS; doc.head.append(st);
+  const vp = doc.createElement('meta'); vp.name = 'viewport'; vp.content = 'width=device-width, initial-scale=1'; doc.head.prepend(vp);
+  return whole(doc);
 }

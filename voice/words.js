@@ -17,7 +17,7 @@
   const DOSED = /\b(tablets?|tabs?|doses?|pills?|puffs?|sachets?|capsules?|mg|mcg|ml|units?)\b/i, SCORED = /\b(pain|score|sickness|nausea|mood|fatigue|energy|appetite)\b/i, STEPPED = /\b(up|down|increased?|reduced?|raised?|lowered?|dose|dropped|sugars?|glucose|inr|level)\b/i;
   const dated = (d, o) => +d <= 31 && +o <= 12 && +d && +o;
   function tidy(t) {
-    return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z]n)[`´;](?=t\b)/gi, "$1'")
+    return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(the) Sun\b(?=\s*(?:[.,!?;]|$|and\b|was\b|is\b))/g, '$1 sun').replace(/(^|\s)\?\s?(?=[A-Za-z])/g, '$1query ').replace(/\be-?GFR\b/gi, 'E G F R').replace(/(\d\s?(?:mgs?|mcg|ug|units?|g))\/ml\b/gi, '$1 in each 1 ml').replace(/(^|[^\d\/.])1\/8(?![\d\/])/g, '$1an eighth').replace(/(^|\s)(\d{1,2})\.([0-5]\d)(?= (?:took|had|felt|woke|slept|ate|went)\b)/gi, '$1$2:$3').replace(/\b(250|500)\/50\b(?!\/)/g, '$1 50').replace(/([a-z]n)[`´;](?=t\b)/gi, "$1'")
       .replace(/\b(cant|carnt|dont|wont|isnt|didnt|couldnt|wouldnt|shouldnt|doesnt|havent|hasnt|hadnt|wasnt|werent|arent|mustnt|neednt)\b/gi, (m) => { const x = NT[m.toLowerCase()]; return m === m.toUpperCase() ? x.toUpperCase() : m[0] === m[0].toUpperCase() ? x[0].toUpperCase() + x.slice(1) : x; })
       .replace(/≥\s?/g, ' at least ').replace(/≤\s?/g, ' at most ')
       .replace(/\b(\d{2,3}),(\d{3}(?:,\d{3})*)\b(?!\.\d)(?!\s?(?:steps?|units?|iu|kcal|calories|pounds)\b)/gi, (m, a, b) => (/^(\d{3},)*000$/.test(b) ? m : a + ', ' + b.replace(/,/g, ', ')))

@@ -100,10 +100,7 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ACTION: ${{ inputs.action }}
           BRIDGE_KEY: ${{ startsWith(inputs.action, 'bridge-key-') && secrets.BRIDGE_KEY || '' }}
-          HOUSEHOLD_ID: ${{ inputs.household_id }}
-          OWNER_UID: ${{ inputs.uid }}
           OWNER_RELATION: ${{ inputs.relation }}
-          USER_UID: ${{ inputs.uid }}
           ROLE: ${{ inputs.role }}
           RELATION: ${{ inputs.relation }}
           MOVE: ${{ inputs.move && 'yes' || 'no' }}

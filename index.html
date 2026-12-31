@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=631">
+  <link rel="stylesheet" href="styles.css?v=632">
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
@@ -44,6 +44,7 @@
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M14.5 3.5l4 4L8 18H4v-4z"/><path d="M12.5 5.5l4 4"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7.5 7.5 0 1 0 10.5 10.5z"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><rect x="5.5" y="4" width="13" height="17" rx="2"/><path d="M9.5 3.5h5v2.5h-5z"/><path d="M9 11h6M9 14.5h6M9 18h3"/></symbol>
     <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3h7.5l4.5 4.5V21h-12z"/><path d="M14 3v5h4.5"/><path d="M9.5 13h5M9.5 17h5"/></symbol>
@@ -180,7 +181,7 @@
           <label for="signup-password">Password (at least 10 characters; three random words work well)</label>
           <span class="pw-box"><input id="signup-password" type="password" autocomplete="new-password" minlength="10" required><button class="pw-show" type="button" aria-controls="signup-password" aria-label="Show password">Show</button></span>
         </div>
-        <p class="hint">Your entries are stored in Google's data centre in London and seen only by the people you invite, apart from anything you choose to send to an AI service. Not medical advice. By creating an account you agree to the <button class="btn-inline" type="button" data-page="terms">terms of use</button> and have read the <button class="btn-inline" type="button" data-page="privacy">privacy policy</button>.</p>
+        <p class="hint">Your entries are stored in Google's data centre in London and seen by the people you invite and by anyone you choose to send something to. The privacy policy says when we at Mark 1 Apps Ltd could see them. Not medical advice. By creating an account you agree to the <button class="btn-inline" type="button" data-page="terms">terms of use</button> and have read the <button class="btn-inline" type="button" data-page="privacy">privacy policy</button>.</p>
         <p id="signup-error" class="error" role="alert" hidden></p>
         <button id="signup-submit" class="btn btn-primary btn-block" type="submit">Create my account</button>
         </div>
@@ -480,7 +481,7 @@
           </div>
         </div>
         <div id="trends-body" hidden>
-        <div data-guide></div>
+        <div id="trends-guide" data-guide></div>
         <div id="trends-overview"></div>
         <div id="trends-charts" hidden>
         <div class="segmented" role="group" aria-label="Range">
@@ -491,7 +492,7 @@
         <div class="card chart-card">
           <h2 class="section-title">Temperature</h2>
           <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
-          <p class="legend-note">Amber band 37.5 to 37.9. Red band 38.0 and above.</p>
+          <p class="legend-note" id="temp-bands">Amber band 37.5 to 37.9. Red band 38.0 and above.</p>
           <button class="btn-link src-link" type="button" data-page="sources">Where these figures come from</button>
         </div>
         <div class="card chart-card">
@@ -552,7 +553,7 @@
 
       <section id="view-chemo" class="view" data-view="chemo" hidden>
         <div class="card" id="flare-card" hidden>
-          <h2 class="section-title">Your flare plan</h2>
+          <h2 class="section-title" id="flare-card-title">Your flare plan</h2>
           <p id="flare-card-text"></p>
           <p class="hint hint-small" id="flare-card-sub"></p>
           <div class="btnrow">
@@ -570,7 +571,7 @@
           <div class="cal-dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
           <div class="cal-grid" id="cal-grid"></div>
           <ul class="cal-cycles" id="cal-cycles" hidden></ul>
-          <p class="cal-key"><span class="key-dot key-chemo"></span> Session <span class="key-dot key-gold"></span> Done  <span class="key-dot key-next"></span> Planned <span id="cal-key-notgiven" hidden><span class="key-dot key-notgiven"></span> Not given or cancelled</span> <span id="cal-key-rest"><span class="key-dot key-rest"></span> Rest week</span> <span id="cal-key-flare" hidden><span class="key-dot key-flare"></span> Flare day</span><span id="cal-key-steroid" hidden><span class="key-dot key-steroid"></span> Steroid course</span><span class="key-letters" id="cal-key-letters">C chemo · R radiotherapy · I immunotherapy · O other</span> <span class="key-mood"><svg class="cal-face mood-5" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="mood-fill"/></svg><svg class="cal-face mood-3" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="mood-fill"/></svg><svg class="cal-face mood-1" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" class="mood-ring"/></svg> Mood, good to rough</span></p>
+          <p class="cal-key"><span><span class="key-dot key-chemo"></span> Session</span> <span><span class="key-dot key-gold"></span> Done</span> <span><span class="key-dot key-next"></span> Planned</span> <span id="cal-key-notgiven" hidden><span class="key-dot key-notgiven"></span> Not given or cancelled</span> <span id="cal-key-rest"><span class="key-dot key-rest"></span> Rest week</span> <span id="cal-key-flare" hidden><span class="key-dot key-flare"></span> Flare day</span><span id="cal-key-steroid" hidden><span class="key-dot key-steroid"></span> Steroid course</span><span class="key-letters" id="cal-key-letters">C chemo · R radiotherapy · I immunotherapy · O other</span> <span class="key-mood"><svg class="cal-face mood-5" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="mood-fill"/></svg><svg class="cal-face mood-3" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0.6 L11.4 6 L6 11.4 L0.6 6 Z" class="mood-fill"/></svg><svg class="cal-face mood-1" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" class="mood-ring"/></svg> Mood, good to rough</span></p>
           <p class="muted ibd-courses" id="ibd-courses" hidden></p>
         </div>
 
@@ -706,7 +707,7 @@
           <button id="food-preview" class="btn btn-tint tint-plum" type="button"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Preview</button>
           <button id="food-pdf" class="btn btn-tint tint-warm" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Save as PDF</button>
         </div>
-        <p class="hint">Send by email sends the diary to a saved contact, such as the dietitian, with a copy to you. You look at it first.</p>
+        <p class="hint" id="food-send-hint">Send by email sends the diary to a saved contact, such as the dietitian, with a copy to you. You look at it first.</p>
         <div id="food-questions-section" hidden>
           <h3 class="section-title">Questions for the dietitian</h3>
           <p class="hint">They go on the first page of the report.</p>
@@ -824,7 +825,7 @@
         <h3 class="section-title">Pain relief</h3>
         <div id="pain-relief"></div>
         <h3 class="section-title">When the top-up doses were taken</h3>
-        <p class="hint">Each bar counts the doses taken at that hour over the whole period. A bar of 3 at 03:00 is three doses taken at about 3am, on any nights.</p>
+        <p class="hint">The times over the whole period. The report draws them as bars, one for each hour.</p>
         <div id="pain-when"></div>
         <h3 class="section-title">Week by week</h3>
         <div id="pain-weeks"></div>
@@ -1015,6 +1016,11 @@
             <span class="checkin-main"><span class="checkin-title">Light or dark, and text size</span><span class="checkin-sub" id="more-look-sub"></span></span>
             <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
           </button>
+          <button id="more-lock" class="checkin-row menu-row" type="button" hidden>
+            <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-lock"/></svg>
+            <span class="checkin-main"><span class="checkin-title">Lock Daybook</span><span class="checkin-sub" id="more-lock-sub"></span></span>
+            <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
           <button id="more-voice" class="checkin-row menu-row" type="button">
             <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-speaker"/></svg>
             <span class="checkin-main"><span class="checkin-title">Reading aloud</span><span class="checkin-sub" id="more-voice-sub"></span></span>
@@ -1066,7 +1072,7 @@
           <button id="usage-back" class="btn btn-link" type="button">&#8249; Back</button>
         </div>
         <h2 class="section-title">The counts</h2>
-        <p class="hint">Counts only: nothing anyone wrote, no names, no addresses. Each circle is a code that cannot be traced back. Counted once a night at 03:30.</p>
+        <p class="hint">Counts only: nothing anyone wrote, no names, no addresses. Each circle is a code, not a name. Counted once a night at 03:30.</p>
         <div id="usage-body"></div>
         <div id="usage-feedback"></div>
         <button id="usage-back-foot" class="btn btn-secondary btn-block" type="button">Back to More</button>
@@ -1242,6 +1248,23 @@
             <label class="check settings-toggle"><input type="radio" name="textsize" value="1.45"><span class="size-xl">Extra large</span></label>
             <p class="hint">This phone only.</p>
           </div>
+          <div id="typing-box" hidden>
+            <h2 class="section-title">Typing</h2>
+            <div class="card settings-group">
+              <label class="check settings-toggle"><input id="settings-typing" type="checkbox"><span>Correct my typing as I go</span></label>
+              <p class="hint">Fixes small slips in longer boxes, such as i to I, dont to don't, and a capital to start a sentence. It leaves the names of your medicines alone. Tap Undo under the box to put a word back.</p>
+              <p class="hint">Daybook does this itself, on this computer. This computer only.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group-view" data-group="lock" hidden>
+          <div class="card settings-group">
+            <label class="check settings-toggle"><input id="settings-lock" type="checkbox"><span>Lock Daybook on this phone</span></label>
+            <p class="hint" id="settings-lock-hint" role="status"></p>
+            <p class="hint">Daybook asks for your face, fingerprint or phone passcode when you open it, and when you come back after 5 minutes away. Reminders still come while it is locked.</p>
+            <p class="hint">Your phone does the check. Daybook never sees your face, fingerprint or passcode. This phone only.</p>
+          </div>
         </div>
 
         <div class="settings-group-view" data-group="voice" hidden>
@@ -1307,6 +1330,7 @@
           </div>
           <p class="hint" id="settings-rem-uk">Reminders go by UK time, wherever this phone is.</p>
           <p class="hint">The times are set on each medicine, under Meds. The gentle exercise nudge is on the Exercise tab.</p>
+          <div class="way-row"><button id="rem-to-meds" class="btn btn-link way" type="button">Go to Meds</button><button id="rem-to-exercise" class="btn btn-link way" type="button">Go to Exercise</button></div>
         </div>
 
         <div class="settings-group-view" data-group="circle" hidden>
@@ -1386,7 +1410,7 @@
             <button class="btn btn-secondary btn-block" type="button" data-page="sources">Where our figures come from</button>
           </div>
           <div class="madeby"><img src="icons/mark1apps.jpg" alt="" width="360" height="303"><span>Made by Mark 1 Apps Ltd<br><span class="muted">Company number 17510025, registered in England and Wales. Copyright 2026 Mark 1 Apps Ltd. All rights reserved.</span></span></div>
-          <h3 class="about-sub">Exercises based on</h3>
+          <h2 class="about-sub">Exercises based on</h2>
           <ul class="about-list">
             <li>NHS Live Well sitting, flexibility and strength exercises</li>
             <li>Memorial Sloan Kettering Cancer Center, Chair Exercises</li>
@@ -1412,7 +1436,7 @@
   <canvas id="confetti" class="confetti" hidden></canvas>
 
   <template id="tpl-privacy">
-    <p class="legal-date mono">Last updated 30 December 2026</p>
+    <p class="legal-date mono">Last updated 31 December 2026</p>
     <p>My Medical Daybook (Daybook for short) is made and run by Mark 1 Apps Ltd, a company registered in England and Wales (company number 17510025), which is responsible for the information the app holds (the "data controller" in UK law). Mark 1 Apps Ltd is registered with the Information Commissioner's Office, registration number ZC275185. <span data-contact></span></p>
     <h3>The short version</h3>
     <ul>
@@ -1429,7 +1453,7 @@
     <h3>What Daybook stores</h3>
     <p><b>Your sign-in:</b> your email address and password (held by Google's Firebase Authentication, which is not tied to the London region and may be handled outside the UK under Google's data processing terms; Daybook never sees the password), your first name, whether you can add and change the records or only look, for someone who can only look which parts of the records they may see, whether you are the patient or a carer, and which circle you belong to.</p>
     <p><b>What your circle records:</b> check-ins (pain, mood, sleep, sickness, appetite, energy, how much you felt low, worried or enjoyed something each evening, a weekly check whose questions follow the conditions Daybook is set up for, a carer's own weekly check, and their own mood score and notes at the patient's morning and evening times, all on how the patient seemed, with Crohn's or colitis tummy pain, whether your gut stopped you doing anything, nights up for the toilet, whether you are fasting that day and which kind, and a weekly question about joints, eyes, skin and mouth, and what you write), readings (temperature, heart rate, blood pressure, oxygen, weight and BMI), food and drink, notes, questions for the care team and their answers, including any voice recordings you choose to make, medicines, doses and reminder times, letters and documents you photograph or paste in and the explanations saved with them, bowel movements (the type, any blood, urgency and accidents, and with Crohn's or colitis your usual number a day and whether you have a stoma), blood test and calprotectin results you type in or read from a photo, as the team gave them, with Crohn's or colitis the flare plan your team gave you, which days you mark as flare days and the calls you log to the advice line, symptoms between check-ins, each night's sleep (when you went to bed and woke, whether you felt rested, whether it was broken, what broke it and roughly for how long), whether you use a watch or health app, which conditions Daybook is set up for, treatment sessions and the calendar, exercise ticks, steps, sleep, workouts and food totals if you connect Apple Health, saved meals, who to contact (names, roles, phone numbers, any extension or menu option, and email addresses), and your settings.</p>
-    <p><b>On your phone:</b> a copy of your account record and of the records you have opened, so the app works on a weak signal, and a few settings (which charts you view as tables, the exercise filter, the weight unit, the opener). Words typed into a note or a question are kept on the phone until you save or close that screen, so they are not lost if the phone closes the app; they are cleared when you save, cancel or clear them, and after 7 days at most. A check-in you have started is kept whole (the scores, the words and the step you were on) on the phone and in your circle's space until it is saved or you start it again, 7 days at most, so it comes back as you left it on either phone. When you sign out, Daybook clears its copy of the records, the words kept as typed and the unfinished check-ins from that phone; only settings such as the weight unit stay. Your browser holds these and they go when you clear its data.</p>
+    <p><b>On your phone:</b> a copy of your account record and of the records you have opened, so the app works on a weak signal, and a few settings (which charts you view as tables, the exercise filter, the weight unit, the opener). Words typed into a note or a question are kept on the phone until you save or close that screen, so they are not lost if the phone closes the app; they are cleared when you save, cancel or clear them, and after 7 days at most. A check-in you have started is kept whole (the scores, the words and the step you were on) on the phone and in your circle's space until it is saved or you start it again, so it comes back as you left it on either phone. If the day passes first, the answers you gave are saved to your records as a part-done check-in for that day, which you can finish or delete. Any unfinished copy still left is cleared after about 90 days. When you sign out, Daybook clears its copy of the records, the words kept as typed and the unfinished check-ins from that phone; only settings such as the weight unit stay. Your browser holds these and they go when you clear its data.</p>
     <p><b>If you turn on reminders:</b> each phone's push address and browser type, so the reminder reaches it. So that reminders go out on time, the bridge also keeps a working copy of the medicine names, doses and times for your circle, outside the circle's own space. It is made again whenever a medicine changes and at least once a day, and is deleted with the circle. <b>For Daybook Assistant:</b> a daily count per circle of how many requests were made and how many words they used, for the cost.</p>
     <h3>Where it is kept</h3>
     <p>In Google Cloud's Firestore database in London (the europe-west2 region), through Google's Firebase service and under Google's security measures. Everything travels encrypted (HTTPS), and Google encrypts it when stored. It is not end-to-end encrypted, so Google's systems and the operator can technically reach it. These go to the United States: anything you send with a Daybook Assistant button goes to Anthropic; emails go through Resend (the ones Daybook sends you to confirm your address, reset your password or answer about a carer's authority, the reports you send, and feedback); and a barcode Open Food Facts does not know goes to the US Department of Agriculture's food database, as a number alone. Your sign-in is held by Google's Firebase Authentication, described above. The app itself is served from GitHub Pages.</p>
@@ -1437,26 +1461,27 @@
     <ul>
       <li><b>The members of your care circle,</b> the people the patient, or whoever set the circle up, chose, according to the access they were given. Someone who can add and change can also delete. Someone who can only look changes nothing, and sees everything or only the parts the patient, or whoever set the circle up, chose for them (for example, everything except mood and wellbeing). That choice can be changed at any time, and the database enforces it, not just the screen. Someone given only medicines, treatment and readings sees medicines, the treatment calendar (without the mood marks) and the readings, sleep and drinks charts, and nothing else. The database itself enforces these rules, not just the app.</li>
       <li><b>Mark 1 Apps Ltd,</b> as the operator, has administrative access to the database in order to run it. Faults are in the code, not in anyone's circle, so running Daybook never involves reading your records. The only times anyone at Mark 1 Apps Ltd would open a circle's records are if you ask for help with something only your own records can explain and agree to it first, or where the law requires it. Both would be rare, and you would know.</li>
-      <li><b>Usage counts.</b> To see which parts of Daybook are used and keep it running well, the operator sees counts, worked out once a night: how many circles there are, how many logged anything in the last week, how many check-ins were done, how many times each Daybook Assistant feature and the Send by email button were used, and which conditions circles are set up for. Each circle appears as a short code that cannot be traced back to it, with those counts and the date something was last logged. The counts never include anything you wrote, any reading, any name or any address, and the daily totals are kept for 90 days.</li>
+      <li><b>Usage counts.</b> To see which parts of Daybook are used and keep it running well, the operator sees counts, worked out once a night: how many circles there are, how many logged anything in the last week, how many check-ins were done, how many times each Daybook Assistant feature and the Send by email button were used, and which conditions circles are set up for. Each circle appears as a short code, not a name, with those counts, how many people and phones it has, whether setting up was finished, and the date something was last logged. Only Mark 1 Apps Ltd could match a code to a circle, and only by working it out again. A nightly note of whether reminders went out, with the same kind of code, is kept for 90 days too. The counts never include anything you wrote, any reading, any name or any address, and the daily totals are kept for 90 days.</li>
       <li><b>Google,</b> as the company hosting the database, under its own data processing terms.</li>
       <li><b>Cloudflare,</b> which runs Daybook's bridge, <b>Resend,</b> only for the emails Daybook sends (confirming your address, a password reset, an answer about a carer's authority, a report you send, feedback, and notes to our own support inbox), and <b>Anthropic,</b> only for what you send with an AI button, as described below.</li>
       <li>Nobody else, unless the law requires it.</li>
     </ul>
     <h3>What leaves your circle's space, and when</h3>
     <ul>
-      <li><b>Send to the team and Send by email, only when you tap Send.</b> The report PDF, your message and the contact's address go through Daybook's bridge to Resend, the email service that sends it, from reporting@mymedicaldaybook.co.uk in your name. Your own sign-in email address is the reply address and gets a copy, so the clinic's reply comes straight to you, never to Mark 1 Apps Ltd. Resend is a US company: the transfer is covered by Resend's data processing addendum, which includes the standard contractual clauses with the UK Addendum. Resend keeps the email in its sending records for a limited time under its own terms; the bridge keeps only a daily count, and your circle keeps a note of what was sent to whom and when, which you can delete. Where Daybook cannot send (the demo, or before it is switched on) the email goes through your own Mail app instead and nothing passes through the bridge.</li>
+      <li><b>Send to the team and Send by email, only when you tap Send.</b> The report PDF, your message and the contact's address go through Daybook's bridge to Resend, the email service that sends it, from reporting@mymedicaldaybook.co.uk in your name. If you add a second contact, they get a copy too. Your own sign-in email address is the reply address and gets a copy, so the clinic's reply comes straight to you, never to Mark 1 Apps Ltd. Resend is a US company: the transfer is covered by Resend's data processing addendum, which includes the standard contractual clauses with the UK Addendum. Resend keeps the email in its sending records for a limited time under its own terms; the bridge keeps only a daily count, and your circle keeps a note of what was sent to whom and when. That note stays with the circle and goes when the circle is deleted. Where Daybook cannot send (the demo, or before it is switched on) the email goes through your own Mail app instead and nothing passes through the bridge.</li>
       <li><b>Scan a barcode, or search for a packaged food.</b> The camera looks for a barcode on your phone and no picture is kept or sent. Only the barcode number, or the food words in the Food box (only when you tap Search Open Food Facts), go through Daybook's bridge to Open Food Facts, a free and open food database, to ask what the product is, and, only when Open Food Facts does not know a barcode, the barcode number alone to FoodData Central, the US Department of Agriculture's free food database; nothing about you goes with them. If the product is found, its name and label figures are saved in your circle's My foods, so they can be used again. The camera is used only while the scanner is open.</li>
-      <li><b>Daybook Assistant, only when you tap.</b> Daybook Assistant is Daybook's name for its AI helper, which is Claude, an AI model made by Anthropic, a US company. These features send something through Daybook's bridge to Anthropic for it: <b>Explain with Daybook Assistant</b> (a letter's text or page photos), <b>Suggest questions to ask</b> and <b>Tidy up my notes with Daybook Assistant</b> (the Notes for the team text), <b>Write the brief with Daybook Assistant</b> on the reports that have it (the scores and notes behind the Mood and wellbeing report; the scores, words and doses behind the Pain and pain relief report), <b>Read it from a photo</b> (a photo of a medicine), <b>Add from a photo or PDF of the plan</b> (an exercise or physio plan), <b>reading test results</b> from a photo, PDF or screenshot of a results sheet or letter, <b>reading the flare plan</b> from your team's letter (Crohn's or colitis), <b>reading treatment dates</b> from a treatment plan or appointment letter, and <b>reading a food label</b> from a photo of the nutrition panel. So that information goes to the United States. The transfer is covered by Anthropic's data processing addendum, which includes the UK's International Data Transfer Addendum issued by the Information Commissioner. Anthropic does not use what is sent through its API to train its models and handles it under its own terms. The bridge keeps nothing of what was sent or returned, only a count of words used, for the cost. An explanation of a letter is saved with the letter, and you can change or delete it; the other replies are shown for you to check, and only what you then save is kept. There is a daily limit per circle. Before anything is sent, Daybook asks. The patient allows it for the whole care circle (or a carer whose legal authority to act for them is recorded, or a family member the patient has chosen to decide this for them) and ticks, by each name in the care circle, which family members may use it; each person who uses it agrees for themselves too, and the bridge refuses anyone without both. Who agreed, who was chosen, when and the exact words are kept, and it can be taken back under More, the care circle, or Your records.</li>
+      <li><b>Daybook Assistant, only when you tap.</b> Daybook Assistant is Daybook's name for its AI helper, which is Claude, an AI model made by Anthropic, a US company. These features send something through Daybook's bridge to Anthropic for it: <b>Explain with Daybook Assistant</b> (a letter's text or page photos), <b>Suggest questions to ask</b> and <b>Tidy up my notes with Daybook Assistant</b> (the Notes for the team text, with your medicine names, the names of the people who wrote the notes and your open questions), <b>Write the brief with Daybook Assistant</b> on the reports that have it (the scores and notes behind the Mood and wellbeing report; the scores, words and doses behind the Pain and pain relief report; and with either, the patient's first name, what Daybook is used for, sleep, treatment and hospital days and high temperatures), <b>Read it from a photo</b> (a photo of a medicine), <b>Add from a photo or PDF of the plan</b> (an exercise or physio plan), <b>reading test results</b> from a photo, PDF or screenshot of a results sheet or letter, <b>reading the flare plan</b> from your team's letter (Crohn's or colitis), <b>reading treatment dates</b> from a treatment plan or appointment letter, and <b>reading a food label</b> from a photo of the nutrition panel. So that information goes to the United States. The transfer is covered by Anthropic's data processing addendum, which includes the UK's International Data Transfer Addendum issued by the Information Commissioner. Anthropic does not use what is sent through its API to train its models and handles it under its own terms. The bridge keeps nothing of what was sent or returned, only a count of words used, for the cost. An explanation of a letter is saved with the letter, and you can change or delete it; the other replies are shown for you to check, and only what you then save is kept. There is a daily limit per circle. Before anything is sent, Daybook asks. The patient allows it for the whole care circle (or a carer whose legal authority to act for them is recorded, or a family member the patient has chosen to decide this for them) and ticks, by each name in the care circle, which family members may use it; each person who uses it agrees for themselves too, and the bridge refuses anyone without both. Who agreed, who was chosen, when and the exact words are kept, and it can be taken back under More, the care circle, or Your records.</li>
       <li><b>Save as PDF, Print, Share and Copy</b> make a copy for you to give to the clinic or someone else. Once it has left the app, it is in your hands.</li>
       <li><b>Tap to speak</b> uses your phone's own speech recognition (Apple's on an iPhone, Google's in Chrome). Depending on the phone, the audio may be processed on the phone or on that company's servers under their terms. Daybook receives only the words.</li>
+      <li><b>Writing tools you add yourself.</b> If you use a writing tool such as Grammarly, it may be able to read what you type in Daybook. You can usually turn it off for a website in the tool's own settings.</li>
       <li><b>Provide feedback</b> sends what you type, any picture you add, your first name, whether you can add and change or only look, your circle's reference, which screen you were on, the app version and the kind of phone to Mark 1 Apps Ltd through the bridge, so the app can be put right. A copy is emailed through Resend to Mark 1 Apps Ltd's company inbox, which the people who run Daybook read, so it can be acted on. Daybook's copy is deleted when you delete your account, and after 12 months in any case. The emailed copy is kept only as long as it is needed to put things right. Neither is ever part of your circle's records. Never put health details in it unless the problem needs them.</li>
       <li><b>Health Connect (Android).</b> In the Android app, if you tap Connect Health Connect and allow it, Daybook reads the same readings from Google's Health Connect: steps, sleep, workouts, weight, the day's food energy and resting heart rate, read only and only when the app is open. They are sent to Daybook's bridge and saved in your circle exactly as Apple Health's are. Nothing is written back, and you can take the permission away in Health Connect at any time.</li>
       <li><b>Your own calendar.</b> If you tap Add to my phone's calendar on the Treatment tab, Daybook puts your coming sessions and appointments into the calendar you choose, and only those. On an iPhone it can add to a calendar but cannot see what is in it. On Android, the permission lets Daybook list your calendars so you can choose one; Daybook reads only their names, their colours and the account each belongs to, on your phone, and never the events in them. On a computer it makes a calendar file for you to open. None of this is sent to Daybook's bridge. Once added, that copy is kept by whoever provides your calendar, such as Apple or Google, and anyone you share the calendar with can see it. You can take the permission away in your phone's settings at any time.</li>
       <li><b>Apple Health.</b> Nothing goes to Apple from Daybook, and Daybook never writes to Apple Health. In the iPhone app, if you tap Connect Apple Health and allow it, Daybook reads your steps, sleep, workouts, weight, the day's food energy and your resting heart rate (one figure a day) from Apple Health each time it opens and sends them through Daybook's bridge into your circle's space, where they are kept like anything else you record. You can stop it at any time in the Health app (Sharing, Apps, Daybook). Health data from Apple Health is never used for advertising or anything other than showing it in your Daybook and its reports. The bridge keeps only the time of the last delivery and how many readings it held, so a problem with it can be checked.</li>
-      <li><b>Reminders.</b> If you turn on medicine reminders, each notification goes through a push service. In a browser it is your browser's (Apple, Google or Mozilla), and the message is encrypted so that service cannot read it. In the iPhone and Android apps it goes through Google's Firebase Cloud Messaging, and on an iPhone on through Apple's push service; those messages are not encrypted that way, so Google and Apple could read the words. Unless you switch it off, a reminder names no medicine ("A medicine is due"), so no medicine name shows on your lock screen or goes to those services. On a carer's phone it also says the patient's first name.</li>
+      <li><b>Reminders.</b> If you turn on medicine reminders, each notification goes through a push service. In a browser it is your browser's (Apple, Google or Mozilla), and the message is encrypted so that service cannot read it. In the iPhone and Android apps it goes through Google's Firebase Cloud Messaging, and on an iPhone on through Apple's push service; those messages are not encrypted that way, so Google and Apple could read the words. Unless you switch it off, a reminder names no medicine ("A medicine is due"), so no medicine name shows on your lock screen or goes to those services. If you are in more than one care circle, it also says the patient's first name, so you know who it is for.</li>
       <li><b>Fonts.</b> The app loads its fonts from Google Fonts. Those servers see your phone's internet address when the app loads, as with any website. None of your entries go to them. Every code library is kept inside Daybook itself.</li>
       <li><b>Daybook's bridge.</b> A small service on Cloudflare that handles sign-up, invites, the Apple Health feed, reminders, the emailed reports and Daybook Assistant's requests. It checks your sign-in, and writes only your circle's records, your own sign-up record and the working copy for reminders described above. Cloudflare keeps standard request logs for a short time.</li>
-      <li><b>Cloudflare's human check.</b> When you use Daybook in a web browser, Cloudflare Turnstile checks that you are a person and not a robot. It looks at technical details such as your internet address and browser. It is not sent your records. The phone apps do not use it.</li>
+      <li><b>Cloudflare's human check.</b> When you use Daybook in a web browser, Cloudflare Turnstile checks that you are a person and not a robot. It looks at technical details such as your internet address and browser. It is not sent your records. The phone apps do not use it. They use Apple's or Google's own check that the app is the real Daybook app, which is not sent your records either.</li>
     </ul>
     <h3>Why the data is held (the lawful basis)</h3>
     <p>UK data protection law asks for a reason, the "lawful basis", for each use of personal information, and a further condition for health information, which it calls "special category data". Daybook's are:</p>
@@ -1478,7 +1503,7 @@
     <h3>Children</h3>
     <p>A sign-in holder must be 18 or over. A parent with parental responsibility may set up a circle for a child and record on their behalf; this is recorded as the parent's authority when the circle is set up.</p>
     <h3>The demo</h3>
-    <p>The Guest button opens a shared demo. Everything in it is made up, anyone can see what is added, and it is wiped every night. Put no real details in it.</p>
+    <p>The Demo button opens a made-up example, and nothing you do in it is saved. There is also a shared live demo: anyone can see what is added to it, and it is wiped every night. Put no real details in either.</p>
     <h3>Changes</h3>
     <p>If this policy changes, the date at the top changes.</p>
   </template>
@@ -1543,6 +1568,7 @@
       <li>Scanned barcodes: product names and label figures from Open Food Facts (openfoodfacts.org), made available under the Open Database Licence by its contributors</li>
       <li>Packaged foods not found there: FoodData Central, US Department of Agriculture (public domain)</li>
       <li>Medicine names: the NHS Dictionary of Medicines and Devices (dm+d), NHS Business Services Authority, under the Open Government Licence v3</li>
+      <li>What a medicine is for: Information from <a href="https://www.nhs.uk/medicines/" target="_blank" rel="noopener">the NHS website</a> is licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>. The NHS has not checked or approved Daybook</li>
       <li>Gentle exercises: NHS Live Well sitting, flexibility and strength exercises; Memorial Sloan Kettering Cancer Center, Chair Exercises</li>
     </ul>
     <h3>Licence</h3>
@@ -1565,7 +1591,7 @@
 
   <p id="said" class="sr-only" role="status" aria-live="polite"></p>
 
-  <script src="config.js?v=584"></script>
-  <script type="module" src="scripts.js?v=631"></script>
+  <script src="config.js?v=632"></script>
+  <script type="module" src="scripts.js?v=632"></script>
 </body>
 </html>

@@ -27,3 +27,11 @@ window.DAYBOOK_PUSH = { publicKey: "BJ33RgWZAU7jOB8esjGKGMB2yPSXU42KmFEQX3Tn1Dgn
 window.DAYBOOK_BRIDGE = { url: "https://bridge.mymedicaldaybook.co.uk" };
 
 window.DAYBOOK_CONTACT = { email: "support@mymedicaldaybook.co.uk" };
+if (typeof document !== 'undefined') setTimeout(function () {
+  var cover = document.getElementById('opener'), foot = cover && cover.querySelector('.opener-top');
+  if (!foot || cover.hidden || cover.classList.contains('is-leaving') || foot.querySelector('.opener-slow')) return;
+  var line = document.createElement('span');
+  line.className = 'opener-slow';
+  line.textContent = 'Still loading. Check the signal, then close Daybook and open it again.';
+  foot.appendChild(line);
+}, 15000);

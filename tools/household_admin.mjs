@@ -2,7 +2,7 @@ import fsNode from 'node:fs';
 import { loadServiceAccount, connect, str, ts, fieldString, newId, newKey, sha256Hex } from './lib/firestore_rest.mjs';
 
 const action = (process.env.ACTION || '').trim();
-const TYPED = { NAME: 'name', OWNER_NAME: 'name', HOUSEHOLD_NAME: 'household_name', DOSE_USE: 'dose_use' };
+const TYPED = { NAME: 'name', OWNER_NAME: 'name', HOUSEHOLD_NAME: 'household_name', DOSE_USE: 'dose_use', HOUSEHOLD_ID: 'household_id', OWNER_UID: 'uid', USER_UID: 'uid' };
 let typedIn = {};
 try { typedIn = JSON.parse(fsNode.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).inputs || {}; } catch (e) { typedIn = {}; }
 for (const v of Object.values(typedIn)) if (typeof v === 'string' && v.trim().length > 1) console.log('::add-mask::' + v.trim());

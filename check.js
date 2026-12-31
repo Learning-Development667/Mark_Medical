@@ -1,5 +1,6 @@
 import { initializeApp } from './vendor/firebase-10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from './vendor/firebase-10.12.2/firebase-auth.js';
+import { startWebAppCheck } from './human.js?v=627';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...children) {
@@ -11,7 +12,9 @@ function h(tag, attrs, ...children) {
   for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c);
   return el;
 }
-const auth = getAuth(initializeApp(window.CARE_LOG_CONFIG.firebase));
+const app = initializeApp(window.CARE_LOG_CONFIG.firebase);
+await startWebAppCheck(app);
+const auth = getAuth(app);
 const BRIDGE = window.DAYBOOK_BRIDGE.url.replace(/\/$/, '');
 const msg = (t) => { $('u-msg').textContent = t || ''; };
 

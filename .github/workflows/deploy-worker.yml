@@ -48,6 +48,7 @@ jobs:
           node tests/bridge/security.mjs
           node tests/bridge/reminders.mjs
           node tests/bridge/human.mjs
+          node tests/bridge/assistant.mjs
 
       - name: Install the deploy tool from the lock file
         working-directory: worker
