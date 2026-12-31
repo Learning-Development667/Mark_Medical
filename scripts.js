@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '626';
+const APP_VERSION = '627';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -5627,7 +5627,7 @@ function dosesCover(times, taken) {
     const before = ts.filter((t) => t <= d).pop();
     const gap = d - (before != null ? before : ts[ts.length - 1] - 1440);
     const ahead = next != null && (next - d <= 60 || (next - d <= 180 && next - d < gap)) ? next : null;
-    const nearer = back != null && next != null && next - d <= 60 && next - d < d - back;
+    const nearer = back != null && next != null && next - d <= (next - back > 240 ? 60 : 15) && next - d < d - back;
     const t = back != null && !nearer ? back : ahead;
     if (t != null) done.add(t);
   }

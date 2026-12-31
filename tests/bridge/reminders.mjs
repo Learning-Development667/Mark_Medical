@@ -132,6 +132,13 @@ ok('only helping in the other: account goes, other circle stays', r.body.done &&
 circle('circleSix6', { boss: { relation: 'patient', name: 'Boss' }, hel: { relation: 'carer', name: 'Hel' } });
 r = await call('/circle-delete', { token: as('hel'), body: { confirm: 'DELETE' } });
 ok('a helper still cannot delete a circle', r.status === 403 && get('households/circleSix6'), r);
+reset(); clock('2027-01-05T06:00:00Z');
+for (const [h, at] of [['circleLate1', '09:10'], ['circleEarly2', '09:55']]) { circle(h, { ['p' + h]: { relation: 'patient', name: 'Pat' } }); phone(h, 'ph-' + h, 'p' + h); med(h, 'm1', ['07:00', '10:00']); }
+for (const mm of ['00', '01', '02', '03']) await run('2027-01-05T06:' + mm + ':00Z');
+for (const [h, at] of [['circleLate1', '09:10'], ['circleEarly2', '09:55']]) put('households/' + h + '/entries/e1', { type: 'med', medId: 'm1', day: '2027-01-05', at: '2027-01-05T' + at + ':00Z', createdAt: '2027-01-05T' + at + ':00Z' });
+const close = await run('2027-01-05T10:01:00Z');
+ok('07:00 taken at 09:10 still gets its 10:00 reminder', close.includes('ph-circleLate1'), close);
+ok('10:00 taken at 09:55 is not reminded', !close.includes('ph-circleEarly2'), close);
 globalThis.Date = Real;
 console.log('errors logged', errs.length, errs.slice(0, 5));
 console.log('passed', pass, 'failed', bad);

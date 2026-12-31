@@ -492,7 +492,7 @@ function dosesCover(times, taken) {
     const before = ts.filter((t) => t <= d).pop();
     const gap = d - (before != null ? before : ts[ts.length - 1] - 1440);
     const ahead = next != null && (next - d <= LOGGED_BEFORE_MIN || (next - d <= 180 && next - d < gap)) ? next : null;
-    const nearer = back != null && next != null && next - d <= LOGGED_BEFORE_MIN && next - d < d - back;
+    const nearer = back != null && next != null && next - d <= (next - back > 240 ? LOGGED_BEFORE_MIN : 15) && next - d < d - back;
     const t = back != null && !nearer ? back : ahead;
     if (t != null) done.add(t);
   }
