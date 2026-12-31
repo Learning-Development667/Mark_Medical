@@ -2940,3 +2940,11 @@ html.text-big .doserow .pickrow-main { flex-basis: 100%; }
 .wiz-anchors { gap: var(--s-3); }
 .wiz-anchors span { max-width: 50%; }
 .wiz-anchors span:last-child { text-align: right; }
+.way[hidden] { display: none; }
+.missed-now { margin: 0 0 var(--s-3); }
+.med-short { font-size: calc(16px * var(--tz, 1)); color: var(--text-primary); }
+.card.med.is-open .med-short { display: none; }
+.btn-leave { color: var(--danger); }
+.med-every > .hint { margin-bottom: var(--s-2); }
+.signup-who + .hint { margin-bottom: var(--s-3); }
+.btn[aria-disabled="true"] { opacity: 0.55; }

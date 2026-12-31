@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=632">
+  <link rel="stylesheet" href="styles.css?v=633">
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
@@ -88,7 +88,7 @@
     </div>
   </div>
 
-  <section id="signin" class="signin" hidden>
+  <section id="signin" class="signin" role="main" hidden>
     <div class="signin-card">
       <img class="signin-logo" src="icons/icon-192.png?i=2" alt="" width="72" height="72">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
@@ -145,7 +145,7 @@
     </div>
   </section>
 
-  <section id="signup" class="signin" hidden>
+  <section id="signup" class="signin" role="main" hidden>
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
       <p class="strapline">Your companion between appointments.</p>
@@ -182,6 +182,7 @@
           <span class="pw-box"><input id="signup-password" type="password" autocomplete="new-password" minlength="10" required><button class="pw-show" type="button" aria-controls="signup-password" aria-label="Show password">Show</button></span>
         </div>
         <p class="hint">Your entries are stored in Google's data centre in London and seen by the people you invite and by anyone you choose to send something to. The privacy policy says when we at Mark 1 Apps Ltd could see them. Not medical advice. By creating an account you agree to the <button class="btn-inline" type="button" data-page="terms">terms of use</button> and have read the <button class="btn-inline" type="button" data-page="privacy">privacy policy</button>.</p>
+        <p class="hint">Daybook sign-ins are for people aged 18 or over.</p>
         <p id="signup-error" class="error" role="alert" hidden></p>
         <button id="signup-submit" class="btn btn-primary btn-block" type="submit">Create my account</button>
         </div>
@@ -190,7 +191,7 @@
     </div>
   </section>
 
-  <section id="nohousehold" class="signin" hidden>
+  <section id="nohousehold" class="signin" role="main" hidden>
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
       <p class="muted" id="nohousehold-who">This sign-in is not in a care circle yet.</p>
@@ -217,7 +218,7 @@
     </div>
   </section>
 
-  <section id="noconfig" class="signin" hidden>
+  <section id="noconfig" class="signin" role="main" hidden>
     <div class="signin-card">
       <h1 class="brand"><span class="brand-pre">My Medical</span>Daybook</h1>
       <p><strong>Daybook could not start.</strong></p>
@@ -272,6 +273,7 @@
         <section id="mail-check" class="due-now mailcheck" aria-label="Confirm your email" hidden></section>
         <section id="unsaved-now" class="due-now" aria-label="Not saved" hidden></section>
         <section id="due-now" class="due-now" aria-label="Due now" hidden></section>
+        <div id="missed-now" class="missed-now" hidden></div>
         <section id="treat-ask" class="due-now" aria-label="Did it go ahead?" hidden></section>
         <button id="next-appt" class="checkin-row next-appt" type="button" hidden>
           <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-treat"/></svg>
@@ -678,6 +680,7 @@
           <p class="hint" id="doc-explain-hint">It sends the letter to Daybook Assistant (AI from Anthropic, in the US) and saves the answer for your circle. AI can be wrong: check anything that matters with your team.</p>
           <textarea id="doc-explanation" rows="8" placeholder="Tap Explain with Daybook Assistant, or type your own notes on it"></textarea>
           <p class="hint">Written by AI and can be wrong. Not medical advice: check anything that matters with your team.</p>
+          <button id="doc-report-answer" class="btn btn-link way" type="button" data-report-answer hidden>Report this answer</button>
           <button id="doc-save-explanation" class="btn btn-primary btn-block" type="button">Save explanation</button>
           </div>
           <button id="doc-delete" class="btn btn-danger btn-block" type="button">Delete this document</button>
@@ -761,6 +764,7 @@
         <button id="mood-brief" class="btn btn-tint tint-blue btn-block" type="button" hidden>Write the brief with Daybook Assistant</button>
         <p id="mood-brief-note" class="mood-brief-note"></p>
         <textarea id="mood-brief-text" class="brief-box" aria-label="The period in brief" readonly></textarea>
+        <button id="mood-report-answer" class="btn btn-link way" type="button" data-report-answer hidden>Report this answer</button>
         <button id="mood-brief-undo" class="btn btn-link" type="button" hidden>Use the app's plain version instead</button>
         <div id="mood-moments-section" hidden>
           <h2 class="section-title">The highs and lows, in your words</h2>
@@ -821,6 +825,7 @@
         <h3 class="section-title">In your words</h3>
         <p id="pain-said-note" class="mood-brief-note"></p>
         <textarea id="pain-said-text" class="brief-box keys-box" aria-label="Key points from what you wrote" readonly></textarea>
+        <button id="pain-report-answer" class="btn btn-link way" type="button" data-report-answer hidden>Report this answer</button>
         <button id="pain-brief-undo" class="btn btn-link" type="button" hidden>Use the app's plain version instead</button>
         <h3 class="section-title">Pain relief</h3>
         <div id="pain-relief"></div>
@@ -1499,7 +1504,7 @@
     <h3>If Daybook closes</h3>
     <p>If Daybook ever closes, we will tell you at least 60 days beforehand, by email and in the app, so you can download your records (More, Your records). Then everything is deleted. Your records will never be sold, or passed to another organisation, without telling you first and giving you the choice.</p>
     <h3>Your rights</h3>
-    <p>Under UK data protection law you can ask to see the information held about you, have it corrected, have it erased, have a copy to take elsewhere, and object to how it is used. The copy you can make yourself under More, Your records, and the erasing under More, Delete my account; for anything else, ask using the contact details at the top. You can also complain to the Information Commissioner's Office at ico.org.uk.</p>
+    <p>Under UK data protection law you can ask to see the information held about you, have it corrected, have it erased, have a copy to take elsewhere, and object to how it is used. The copy you can make yourself under More, Your records, and the erasing under More, Delete my account; for anything else, ask using the contact details at the top. You can also ask us to limit how your information is used while something is being looked into. If you are unhappy with how we have handled your information, tell us first using the contact details at the top: we will confirm we have it within 30 days, look into it, and tell you the outcome. You can complain to the Information Commissioner's Office at ico.org.uk at any time.</p>
     <h3>Children</h3>
     <p>A sign-in holder must be 18 or over. A parent with parental responsibility may set up a circle for a child and record on their behalf; this is recorded as the parent's authority when the circle is set up.</p>
     <h3>The demo</h3>
@@ -1591,7 +1596,7 @@
 
   <p id="said" class="sr-only" role="status" aria-live="polite"></p>
 
-  <script src="config.js?v=632"></script>
-  <script type="module" src="scripts.js?v=632"></script>
+  <script src="config.js?v=633"></script>
+  <script type="module" src="scripts.js?v=633"></script>
 </body>
 </html>

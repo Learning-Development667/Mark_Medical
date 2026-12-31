@@ -1147,8 +1147,8 @@ const NEW_CIRCLE_DAYS = 7;
 const EXPLAIN_LIMIT_MONTH = 100;
 const EXPLAIN_REPORTS_MONTH = 60;
 const SPEND_DOC = 'bridge/spend';
-const SPEND_DAY_MAX = 5e6, SPEND_MONTH_MAX = 50e6, SPEND_HOLD = 6e5;
-const SPEND_IN = 5, SPEND_OUT = 25, SPEND_NEW_SHARE = 0.5;
+const SPEND_DAY_MAX = 10e6, SPEND_MONTH_MAX = 100e6, SPEND_HOLD = 6e5;
+const SPEND_IN = 5, SPEND_OUT = 25, SPEND_NEW_SHARE = 0.8;
 const spendKeys = (day) => ['day_' + day.replace(/-/g, ''), 'month_' + day.slice(0, 7).replace('-', '')];
 const spendHold = (pages, chars) => Math.min(SPEND_HOLD, Math.round((3000 + pages * 5000 + chars / 2) * SPEND_IN + EXPLAIN_MAX_TOKENS * SPEND_OUT));
 async function holdSpend(env, fs, day, hold, share = 1) {
@@ -2602,6 +2602,24 @@ async function handleMemberSee(request, env) {
     await fs.mergePaths(path, { sendReports: { booleanValue: body.sendReports } }, ['sendReports']);
     return json({ ok: true, sendReports: body.sendReports });
   }
+  if (body.role === 'family' || body.role === 'readonly') {
+    if (uid === who.uid) return json({ error: 'bad-request', message: 'You cannot change this for yourself.' }, 400);
+    if (uid === circle.owner) return json({ error: 'bad-request', message: 'Whoever set the circle up can always add and change.' }, 400);
+    if (uid === circle.patientUid || f(mem.fields, 'relation') === 'patient') return json({ error: 'bad-request', message: 'The patient can always add and change.' }, 400);
+    if (body.role === 'family') {
+      if (role === 'family') return json({ ok: true, role });
+      if (who.email) { const wait = await confirmFirst(request, env, a, 'Before someone can add and change, your email address has to be confirmed.', 'try again'); if (wait) return wait; }
+      await fs.mergePaths(path, { role: strVal('family'), sendReports: { booleanValue: false }, ai: { booleanValue: false } }, ['role', 'see', 'seeTypes', 'seeCols', 'sendReports', 'ai', 'aiDecides'], true);
+      return json({ ok: true, role: 'family' });
+    }
+    const only = body.see ? cleanSee(body.see) : null;
+    if (only && !only.length) return json({ error: 'bad-request', message: 'Tick at least one thing they can see, or remove them from the circle.' }, 400);
+    await fs.mergePaths(path, { role: strVal('readonly'), ...(only ? seeFieldsOf(only) : {}) }, ['role', 'see', 'seeTypes', 'seeCols', 'sendReports', 'ai', 'aiDecides'], true);
+    await dropInvitesOf(fs, me.hid, uid);
+    await dropLapsedAi(fs, me.hid);
+    await dropPhones(fs, me.hid, uid);
+    return json({ ok: true, role: 'readonly', see: only });
+  }
   if (role !== 'readonly' && role !== 'viewer') return json({ error: 'bad-request', message: 'This person can add and change, so they see everything. Only someone who can only look can be limited.' }, 400);
   const see = cleanSee(body.see);
   if (see && !see.length) return json({ error: 'bad-request', message: 'Tick at least one thing they can see, or remove them from the circle.' }, 400);
@@ -2714,6 +2732,15 @@ async function handleCircles(request, env) {
     if (!list.includes(hid) || !(await fs.get(hp(hid, 'members/' + who.uid)))) return json({ error: 'unauthorised', message: 'You are not in that care circle.' }, 403);
     await setCircles(fs, who.uid, list, hid);
     return json({ ok: true, household: hid });
+  }
+  if (body.what === 'leave') {
+    const hid = clean(body.hid, 40), mem = list.includes(hid) ? await fs.get(hp(hid, 'members/' + who.uid)) : null;
+    if (!mem) return json({ error: 'unauthorised', message: 'You are not in that care circle.' }, 403);
+    if (f(mem.fields, 'relation') === 'patient') return json({ error: 'patient', message: 'This care circle is yours. To close it, use More, Delete my account.' }, 409);
+    const circle = await circleOf(fs, hid);
+    if (circle.owner === who.uid) return json({ error: 'runs-circle', message: 'You run this care circle. Hand it to someone else first, under More, their care circle.' }, 409);
+    await takeOut(fs, hid, who.uid);
+    return json({ ok: true, left: hid, more: list.length > 1 });
   }
   if (body.what === 'ask') {
     if (await hasGone(fs, who.uid)) return json(GONE, 401);
@@ -2870,13 +2897,18 @@ async function handleRemoveMember(request, env) {
   if (uid === circle.patientUid && me.relation !== 'patient') return json({ error: 'bad-request', message: 'The patient cannot be removed from their own circle.' }, 400);
   const target = await fs.get(hp(me.hid, 'members/' + uid));
   if (!target) return json({ error: 'bad-request', message: 'That person is not in this circle.' }, 400);
-  await fs.remove(hp(me.hid, 'members/' + uid));
-  await dropCircle(fs, uid, me.hid);
-  await dropInvitesOf(fs, me.hid, uid);
-  await dropLapsedAi(fs, me.hid);
-  const subs = await fs.list(hp(me.hid, 'pushSubs'));
-  for (const sub of subs) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
+  await takeOut(fs, me.hid, uid);
   return json({ ok: true });
+}
+async function takeOut(fs, hid, uid) {
+  await fs.remove(hp(hid, 'members/' + uid));
+  await dropCircle(fs, uid, hid);
+  await dropInvitesOf(fs, hid, uid);
+  await dropLapsedAi(fs, hid);
+  await dropPhones(fs, hid, uid);
+}
+async function dropPhones(fs, hid, uid) {
+  for (const sub of await fs.list(hp(hid, 'pushSubs'))) if (f(sub.fields, 'uid') === uid) await fs.remove(sub.path);
 }
 
 const AI_CONSENT_VERSION = 2;

@@ -1,6 +1,7 @@
 
 const C = { ink: '#17263A', slate: '#5B6B7C', line: '#D5DEE5', teal: '#1E7F86', amber: '#E0A030', red: '#C8453B', green: '#3F8F6B' };
 export const REPORT_COLOURS = C;
+const BY_HAND = '<span class="byhand">Date of birth<i></i></span><span class="byhand">NHS number<i></i></span>';
 
 const CSS = `
 :root{
@@ -32,6 +33,7 @@ html.capture .page{margin:0;box-shadow:none}
 .madeby b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:10.5pt;color:var(--teal-ink)}
 .masthead .sub{color:var(--slate);font-size:8.6pt;margin-top:1.5mm}
 .who{text-align:right;font-size:8pt;color:var(--slate);line-height:1.5;flex:none}
+.who .byhand{display:block;margin-top:1.2mm;white-space:nowrap}.who .byhand i{display:inline-block;width:34mm;border-bottom:.3mm solid var(--slate);margin-left:1.5mm;height:3.6mm;vertical-align:baseline}
 .who strong{display:block;color:var(--ink);font-size:11pt;font-family:Fraunces,Georgia,serif;font-weight:600}
 .partly{background:var(--amber-soft);border-radius:2mm;padding:2.1mm 3.6mm;font-size:9pt;font-weight:600}
 .runner{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:2mm;border-bottom:1.2px solid var(--ink)}
@@ -266,7 +268,7 @@ export function medsReportHtml(M) {
     const bars = idx.some((i) => { const it = M.items[i]; return it.t === 'row' && M.sections[it.s].groups[it.g].rows[it.r].bar != null; });
     const tiles = p === 0 && M.tiles.length ? `<div class="tiles">${M.tiles.map(tileHtml).join('')}</div>` : '';
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>Medicine history</h1></div><div class="sub">Every medicine on the list, with its dose, how often and the doses logged, including finished courses.</div></div><div class="who"><strong>${esc(M.patient)}</strong>Up to: ${esc(M.upTo)}<br>Prepared: ${esc(M.prepared)}</div></div>${partlyHtml(M)}${tiles}`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>Medicine history</h1></div><div class="sub">Every medicine on the list, with its dose, how often and the doses logged, including finished courses.</div></div><div class="who"><strong>${esc(M.patient)}</strong>Up to: ${esc(M.upTo)}<br>Prepared: ${esc(M.prepared)}${BY_HAND}</div></div>${partlyHtml(M)}${tiles}`
       : `<div class="runner"><h2>Medicine history</h2><span>${esc(M.patient)} · up to ${esc(M.upTo)}</span></div>`;
     return `<section class="page flow" id="page${p + 1}">${top}<div class="mbody">${html}</div><div class="foot"><span>Doses as logged in Daybook. Not medical advice.${bars ? ' Bars: the last 14 days, doses taken against due or days used.' : ''}</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -326,7 +328,7 @@ export function medListHtml(L) {
     close();
     if (!L.sections.length) html = '<p class="lnone">No medicines on the list are being taken now.</p>' + html;
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>My medicines</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">What I take now, from my own record in Daybook. Please check anything important with me or my pharmacist.</div></div><div class="who"><strong>${esc(L.patient)}</strong>As on ${esc(L.asOn)}</div></div>${partlyHtml(L)}`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>My medicines</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">What I take now, from my own record in Daybook. Please check anything important with me or my pharmacist.</div></div><div class="who"><strong>${esc(L.patient)}</strong>As on ${esc(L.asOn)}${BY_HAND}</div></div>${partlyHtml(L)}`
       : `<div class="runner"><h2>My medicines</h2><span>${esc(L.patient)} · as on ${esc(L.asOn)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${top}<div class="lbody">${html}</div><div class="foot"><span>My own record, kept in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -628,7 +630,7 @@ export function flowReportHtml(M) {
     });
     close();
     const first = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(M.title)}</h1></div><div class="sub">${esc(M.sub)}</div></div><div class="who"><strong>${esc(M.patient)}</strong>Period: ${esc(M.period)}<br>Prepared: ${esc(M.prepared)}</div></div>${partlyHtml(M)}`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(M.title)}</h1></div><div class="sub">${esc(M.sub)}</div></div><div class="who"><strong>${esc(M.patient)}</strong>Period: ${esc(M.period)}<br>Prepared: ${esc(M.prepared)}${BY_HAND}</div></div>${partlyHtml(M)}`
       : `<div class="runner"><h2>${esc(M.title)}${M.mode === 'full' ? ', full report' : ''}</h2><span>${esc(M.patient)} · ${esc(M.period)}</span></div>`;
     return `<section class="page flow" id="page${p + 1}">${first}<div class="b">${html}</div><div class="foot"><span>${esc(M.foot)}</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -710,7 +712,7 @@ export function summaryReportHtml(G) {
     });
     close();
     const top = p === 0
-      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>Period: ${esc(G.period)}<br>Prepared: ${esc(G.prepared)}</div></div>${partlyHtml(G)}`
+      ? `<div class="masthead"><div><div class="titlerow"><h1>${esc(G.title)}</h1><span class="madeby">Created with <b>My Medical Daybook</b></span></div><div class="sub">${esc(G.sub)}</div></div><div class="who"><strong>${esc(G.patient)}</strong>Period: ${esc(G.period)}<br>Prepared: ${esc(G.prepared)}${BY_HAND}</div></div>${partlyHtml(G)}`
       : `<div class="runner"><h2>${esc(G.title)}</h2><span>${esc(G.patient)} · ${esc(G.period)}</span></div>`;
     return `<section class="page" id="page${p + 1}">${top}<div class="sbody">${html}</div><div class="foot"><span>My own record, kept in Daybook. Not medical advice.</span>${madeBy(p + 1, total)}</div></section>`;
   }).join('\n');
@@ -743,7 +745,7 @@ body{font-size:1.0625rem;line-height:1.5;padding:0 0 24px}
 .masthead{display:block;padding-bottom:14px}
 .masthead h1{font-size:1.875rem}
 .masthead .sub{font-size:0.9375rem;margin-top:6px}
-.who{text-align:left;font-size:0.9375rem;margin-top:12px}.who strong{font-size:1.1875rem}
+.who{text-align:left;font-size:0.9375rem;margin-top:12px}.who .byhand{display:none}.who strong{font-size:1.1875rem}
 h2.sec,.sbody h2,.gp .sbody h2,.msec h2{font-size:1.4375rem;line-height:1.25;display:block;margin-bottom:10px}
 h2.sec small,.flow h2.sec small,.sbody h2 small{display:block;font-size:0.9062rem;line-height:1.4;margin:4px 0 0}
 .tiles,.sbody .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:10px}.tile{min-width:0;overflow-wrap:anywhere}

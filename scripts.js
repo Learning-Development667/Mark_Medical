@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '632';
+const APP_VERSION = '633';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -1148,9 +1148,11 @@ function confirmSheet(title, message, okLabel, danger) {
   return new Promise((resolve) => {
     let result = false;
     const shownAt = Date.now();
+    const go = h('button', { class: 'btn btn-block ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', 'aria-disabled': 'true', onclick: () => { if (Date.now() - shownAt < 700) return; result = true; closeSheet(); } }, okLabel);
+    setTimeout(() => go.removeAttribute('aria-disabled'), 700);
     const body = h('div', null,
       h('p', { text: message }),
-      h('button', { class: 'btn btn-block ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', onclick: () => { if (Date.now() - shownAt < 700) return; result = true; closeSheet(); } }, okLabel),
+      go,
       h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: closeSheet }, 'Cancel')
     );
     openSheet(title, body, () => resolve(result));
@@ -3923,7 +3925,7 @@ function openSetup(kind) {
           h('div', { class: 'field-row' }, field('Name', adviceName), field('Phone', advicePhone)),
           h('p', { class: 'fieldlabel', text: 'Your regular medicine' }), h('p', { class: 'hint', text: 'Optional. Your biologic, immunosuppressant or mesalazine. Add the dose and times later with Edit on the Meds tab.' }),
           field('Medicine', medIn), medList,
-          h('p', { class: 'fieldlabel', text: 'How often?' }), setupEvery, setupEveryChips, setupEveryMore);
+          h('p', { class: 'fieldlabel', text: 'How often?' }), setupWeekly.hint, setupEvery, setupEveryChips, setupEveryMore);
         const usual = h('input', { id: 'setup-ibd-usual', type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: '3', value: draft.ibd.usual ? String(draft.ibd.usual) : '' });
         const adviceName = h('input', { id: 'setup-ibd-advice', type: 'text', placeholder: 'e.g. IBD advice line', autocomplete: 'off', maxlength: '60', value: draft.advice.label });
         const advicePhone = h('input', { id: 'setup-ibd-phone', type: 'tel', placeholder: '01234 567890', autocomplete: 'off', value: draft.advice.number });
@@ -3934,7 +3936,9 @@ function openSetup(kind) {
         setupEveryChips.setAttribute('role', 'group'); setupEveryChips.setAttribute('aria-label', 'How often');
         const setupNext = h('input', { type: 'date', id: 'setup-ibd-next', value: draft.ibdNext || todayStr() });
         const setupEveryMore = h('div', null, field('Next due', setupNext));
-        const syncSetupEvery = () => { setupEveryMore.hidden = setupEvery.value === '1'; };
+        const syncSetupEvery = () => { setupEveryMore.hidden = !setupEvery.value || setupEvery.value === '1'; };
+        const setupWeekly = weeklyFirst(medIn, setupEveryChips, setupEvery, () => !draft.ibdMed || medIn.value.trim() !== draft.ibdMed);
+        setupEvery.addEventListener('input', () => syncSetupEvery());
         setupEveryChips.addEventListener('click', () => setTimeout(syncSetupEvery, 0));
         syncSetupEvery();
         const box = h('div', { class: 'ibd-setup' });
@@ -3946,6 +3950,7 @@ function openSetup(kind) {
         let usual = null;
         if (t) { const n = Number(t.replace(',', '.')); if (!(n >= 0.5 && n <= 30)) { missing($('setup-ibd-usual'), 'Type a number up to 30, like on a settled day. For every other day, type 0.5.', CHECK); return false; } usual = Math.round(n * 2) / 2; }
         draft.ibd.usual = usual;
+        if ($('setup-ibd-med') && $('setup-ibd-med').value.trim() && !$('setup-ibd-every').value) { missing($('setup-ibd-every').nextElementSibling, 'Choose how often, from the label'); return false; }
         const patch = { ibd: { kind: draft.ibd.kind || null, stoma: draft.ibd.stoma || null, usual } };
         const a = { label: ($('setup-ibd-advice') || { value: '' }).value.trim(), number: ($('setup-ibd-phone') || { value: '' }).value.trim() };
         draft.advice = { ...a };
@@ -4178,6 +4183,7 @@ async function syncHouseholdCard() {
       if (canRun && m.uid !== me && (m.role === 'readonly' || m.role === 'viewer')) {
         row.append(h('button', { class: 'btn btn-secondary btn-small see-link', type: 'button', onclick: () => openSeeSheet(m) }, 'Change what ' + (m.name || 'they') + ' sees'));
       }
+      if (canRun && m.uid !== me && m.uid !== owner && m.relation !== 'patient') row.append(h('button', { class: 'btn btn-secondary btn-small see-link', type: 'button', onclick: () => openRoleSheet(m) }, 'Change what ' + (m.name || 'they') + ' can do'));
       return row;
     }));
     if (canRun) { noticeJoiners(rows, me); if (list.getClientRects().length) drawInvites(rows.length); }
@@ -4548,6 +4554,7 @@ async function exportRecords() {
       'letters/ holds each letter or document: its pages as pictures, and any explanation.',
       'recordings/ holds the answers and appointments recorded in Daybook.', '',
       'Counts: ' + Object.entries(counts).map(([k, n]) => k + ' ' + n).join(', ') + '.', '',
+      'Not in this file: one-off reminders, who is in the care circle, the agreements to keep and use the records, sign-in details, and feedback sent to Mark 1 Apps Ltd. To ask for those, write to us at the address in Daybook\'s privacy information.', '',
       'The records are yours. The app is copyright 2026 Mark 1 Apps Ltd.'].join('\n'));
     said.textContent = 'Packing the file.';
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
@@ -4728,6 +4735,38 @@ function openSeeSheet(m) {
   openSheet('What ' + (m.name || 'they') + ' sees', h('div', null,
     h('p', { class: 'hint', text: 'Untick anything you would rather ' + (m.name || 'they') + ' did not see. It changes at once, everywhere, and they can never change anything. A phone with no signal changes when it is next online.' }),
     ticks.el, save,
+    h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet() }, 'Cancel')));
+}
+function openRoleSheet(m) {
+  const name = m.name || 'They', was = m.role === 'family' ? 'family' : 'readonly';
+  let role = was;
+  const ticks = seeTicks(m.role === 'viewer' ? ['medicines', 'treatment', 'readings'] : (Array.isArray(m.see) ? m.see : null));
+  const seeBox = h('div', null, h('p', { class: 'fieldlabel', text: 'What ' + name + ' sees' }), ticks.el);
+  const say = h('p', { class: 'hint', role: 'status' });
+  const opts = [['family', 'Add and change', 'Log things, answer check-ins and change the records.'], ['readonly', 'Only look', 'See what you tick, and change nothing.']];
+  const btns = opts.map(([key, label, sub]) => h('button', { class: 'preset signup-who-btn', type: 'button', onclick: () => { role = key; draw(); } }, h('b', { text: label }), h('span', { text: sub })));
+  const draw = () => {
+    btns.forEach((b, i) => { const on = opts[i][0] === role; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', String(on)); });
+    seeBox.hidden = role !== 'readonly' || was === 'readonly';
+    say.textContent = role === was ? 'This is what ' + name + ' can do now.' : role === 'family' ? name + ' will see everything. Sending reports and Daybook Assistant start switched off, and you can tick them by ' + name + '\'s name.' : 'Everything ' + name + ' has logged stays. Medicine reminders for this circle stop on ' + name + '\'s phone.';
+  };
+  const save = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+    if (role === was) { closeSheet({ force: true }); return; }
+    const see = role === 'readonly' ? ticks.value() : null;
+    if (see && !see.length) { missing(ticks.el, 'Tick at least one thing they can see, or remove them from the circle.'); return; }
+    save.disabled = true;
+    try {
+      if (state.demo) { const dm = (state.demoMembers || []).find((x) => x.uid === m.uid); if (dm) { dm.role = role; if (see) dm.see = see; else delete dm.see; dm.sendReports = false; dm.ai = false; delete dm.aiDecides; } }
+      else await bridgeCall('/member-see', { uid: m.uid, role, ...(see ? { see } : {}) }, 'Could not save that just now. Try again.');
+      closeSheet({ force: true });
+      toast(name + (role === 'family' ? ' can add and change now' : ' can only look now'));
+      syncHouseholdCard();
+    } catch (e) { save.disabled = false; toast(e.message); }
+  } }, 'Save');
+  draw();
+  openSheet('What ' + name + ' can do', h('div', null,
+    h('div', { class: 'signup-who', role: 'group', 'aria-label': 'What ' + name + ' can do' }, ...btns),
+    say, seeBox, save,
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet() }, 'Cancel')));
 }
 function demoCircle() {
@@ -5810,7 +5849,7 @@ async function setRemindersPaused(on) {
   return true;
 }
 function pausedWords(x) { return 'In hospital since ' + fmtDayShort(x.since) + '. No phone in the circle gets a reminder until they are turned back on.' + (x.by ? ' Paused by ' + x.by + '.' : ''); }
-const SKIP_WHYS = ['Refused', 'Being sick', 'Asleep', 'Told to hold it back', 'Nothing by mouth', 'Ran out', 'Other'];
+const SKIP_WHYS = ['Refused', 'Being sick', 'Asleep', 'Told to hold it back', 'Nothing by mouth', 'Forgot', 'Ran out', 'Other'];
 function openNotGiven(m, day, slot) {
   const gone = dosesOn(m, day).left, times = slot ? [slot] : day === todayStr() ? gone : openTimes(m, day);
   const now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
@@ -5873,6 +5912,33 @@ async function remindIn15(m) {
     toast('Reminder set for ' + fmtTime(at) + ', on this phone');
   } catch (e) { console.error(e); toast('Could not set the reminder'); }
 }
+function missedToday(now = new Date()) {
+  const day = todayStr(), mins = now.getHours() * 60 + now.getMinutes();
+  if (!state.recentLoaded && !state.demo) return [];
+  return activeScheduled(day).filter((m) => !m.hospital && m.addedOn !== day && m.scheduleSince !== day).map((m) => {
+    const times = openTimes(m, day), done = dosesCover(times.map(toMins), dosesFor(m.id, day).map((e) => minsOnDay(e, day)));
+    return { m, n: times.filter((t) => mins - toMins(t) > DUE_WINDOW_MIN && !done.has(toMins(t))).length };
+  }).filter((x) => x.n);
+}
+function openMedCards(ids) {
+  showTab('meds');
+  ids.forEach((id) => { medOpenSet().add(id); medClosedSet().delete(id); });
+  renderMeds();
+  const card = [...document.querySelectorAll('#view-meds [data-med]')].find((c) => c.dataset.med === ids[0]);
+  if (!card) return;
+  card.scrollIntoView({ block: 'center' });
+  const btn = card.querySelector('.med-toggle'); if (btn) btn.focus({ preventScroll: true });
+}
+function drawMissed() {
+  const box = $('missed-now');
+  if (!box) return;
+  const list = state.readOnly || state.viewer || state.selectedDay !== todayStr() || remindersPaused() ? [] : missedToday();
+  const n = list.reduce((a, x) => a + x.n, 0), said = n ? n + (n === 1 ? ' dose' : ' doses') + ' earlier today not logged' : '';
+  box.hidden = !n;
+  if (box._said === said + list.map((x) => x.m.id).join()) return;
+  box._said = said + list.map((x) => x.m.id).join();
+  box.replaceChildren(...(n ? [wayTo(said, () => openMedCards(list.map((x) => x.m.id)))] : []));
+}
 let dueTap = null;
 function dueTapTwice(ev) {
   const btn = ev.target.closest('button'), was = dueTap;
@@ -5885,6 +5951,7 @@ function renderDueNow() {
   if (!box) return;
   if (!box._guarded) { box._guarded = true; box.addEventListener('click', dueTapTwice, true); }
   renderTreatRows();
+  drawMissed();
   const off = state.selectedDay === todayStr() ? remindersPaused() : null;
   if (off) {
     box.hidden = false;
@@ -6332,6 +6399,13 @@ function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(w
 
 const WHATS_NEW = [
   { id: '2026-12-31', items: [
+    { tag: 'new', text: 'Each medicine card now shows the dose and time without opening it.' },
+    { tag: 'new', text: 'If a dose from earlier today is not logged, Today says so. Tap it to go to that medicine.' },
+    { tag: 'new', text: 'If something you logged has not been sent yet, the top of the screen says Waiting for signal. It is safe on your phone and goes when the signal returns.' },
+    { tag: 'new', text: 'Whoever runs a care circle can change someone between add and change, and only look, without a new invite. And anyone who does not run it can leave: tap the name at the top.' },
+    { tag: 'improved', text: 'Medicines often taken once a week, such as methotrexate, now ask you to choose how often.' },
+    { tag: 'new', text: 'Reports have a space to write your date of birth and NHS number by hand. Daybook does not store them.' },
+    { tag: 'new', text: 'Something wrong with an answer from Daybook Assistant? Tap Report this answer.' },
     { tag: 'new', text: 'In the phone apps, you can lock Daybook with your face, fingerprint or phone passcode: More, Lock Daybook. It is off unless you turn it on.' },
     { tag: 'new', asked: true, text: 'Reports now open full screen, in writing made for a phone, so you can take one to an appointment and read from it. Tap A+ or A\u2212 to change the size of the writing, or A4 pages to see them as they print.' },
     { tag: 'new', text: 'Open a medicine to see what it is usually for, in the NHS\'s own words. The words are kept inside Daybook, so the names of your medicines are not sent anywhere to show them.' },
@@ -6647,8 +6721,11 @@ function openWhatsNewSheet() {
     h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => closeSheet() }, 'Close'));
   openSheet('What\'s new', body);
 }
-const FEEDBACK_AREAS = ['Voice read back', 'Check-ins', 'Medicines', 'Sleep', 'Food and recipes', 'Treatment', 'Reports', 'Something else'];
-function openFeedbackSheet() {
+const FEEDBACK_AREAS = ['Voice read back', 'Check-ins', 'Medicines', 'Sleep', 'Food and recipes', 'Treatment', 'Reports', 'Daybook Assistant', 'Something else'];
+function reportAnswer() { return feedbackShown() ? wayTo('Report this answer', () => openFeedbackSheet({ answer: true })) : ''; }
+document.querySelectorAll('[data-report-answer]').forEach((b) => b.addEventListener('click', () => openFeedbackSheet({ answer: true })));
+function openFeedbackSheet(opts) {
+  const answer = Boolean(opts && opts.answer);
   const screen = document.title;
   const draft = fbRead('draft', {});
   const body = h('div', { class: 'fb' });
@@ -6662,8 +6739,8 @@ function openFeedbackSheet() {
     } catch (e) { toast(e.message || 'Could not send. Try again in a moment.'); }
   };
   const saveDraft = (patch) => { const d = { ...fbRead('draft', {}), ...patch, at: Date.now() }; for (const k of Object.keys(d)) if (d[k] == null || d[k] === '' || (Array.isArray(d[k]) && !d[k].length)) delete d[k]; fbWrite('draft', Object.keys(d).length > 1 ? d : null); };
-  body.append(h('p', { class: 'hint', text: 'Anything confusing or wrong. Mark 1 Apps reads every one. Nothing here reaches your care team.' }));
-  if (!fbRead('survey', null)) {
+  body.append(h('p', { class: 'hint', text: answer ? 'Say what was wrong with the answer from Daybook Assistant. The answer itself is not sent, so put in only what you are happy for Mark 1 Apps to read. Nothing here reaches your care team.' : 'Anything confusing or wrong. Mark 1 Apps reads every one. Nothing here reaches your care team.' }));
+  if (!answer && !fbRead('survey', null)) {
     const was = draft.answers || {};
     const answers = {};
     const block = h('div', { class: 'fb-survey', role: 'group', 'aria-label': 'Eight quick questions' }, h('h3', { text: 'Eight quick questions' }), h('p', { class: 'hint', text: 'About getting started. All optional. Your answers stay on this phone until you send them.' }));
@@ -6695,12 +6772,12 @@ function openFeedbackSheet() {
     block.append(h('div', { class: 'btnrow' }, saveBtn, sendBtn));
     body.append(block);
   }
-  let area = FEEDBACK_AREAS.includes(draft.area) ? draft.area : '';
+  let area = answer ? 'Daybook Assistant' : FEEDBACK_AREAS.includes(draft.area) ? draft.area : '';
   const areaChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'What is it about?' });
   const drawAreas = () => { FEEDBACK_AREAS.forEach((a, i) => { const b = areaChips.children[i]; b.classList.toggle('is-active', a === area); b.setAttribute('aria-pressed', String(a === area)); }); };
   areaChips.append(...FEEDBACK_AREAS.map((a) => chip(a, a === area, () => { area = area === a ? '' : a; drawAreas(); })));
   body.append(h('div', { class: 'fb-area' }, h('p', { class: 'fieldlabel', text: 'What is it about?' }), areaChips));
-  const note = textBox('e.g. the Save button did nothing on the Food sheet', null, draft.note || '');
+  const note = textBox(answer ? 'e.g. it got the date of the scan wrong' : 'e.g. the Save button did nothing on the Food sheet', null, draft.note || '');
   let picture = draft.picture || null;
   const shot = h('div', { class: 'fb-shot', hidden: true });
   const pickBtn = h('button', { class: 'btn btn-secondary btn-block', type: 'button' }, 'Add a picture or screenshot');
@@ -6740,7 +6817,7 @@ function openFeedbackSheet() {
   } }, 'Save for later');
   const contact = h('p', { class: 'hint fb-contact' }, 'Prefer email? ', h('a', { href: 'mailto:' + FEEDBACK_EMAIL, text: FEEDBACK_EMAIL }), '.');
   body.append(h('label', { class: 'field' }, h('span', { text: 'What happened, or what you think' }), note.el), shot, pickBtn, h('div', { class: 'btnrow' }, saveBtn, sendBtn), h('p', { class: 'hint', text: 'Sent so far from this phone' }), sentList, contact);
-  openSheet('Provide feedback', body);
+  openSheet(answer ? 'Report this answer' : 'Provide feedback', body);
 }
 
 function openDoseSheet() {
@@ -8265,6 +8342,8 @@ function openAdd(type, editEntry, preset) {
         ? 'This night came in from ' + existing.addedBy + '. Change anything that is wrong and save.'
         : existing ? 'Editing the sleep already logged for this morning.' : 'Last night, logged against this morning.' }),
       block.el, sleepWarn, details, field('Note', note));
+    const saidAt = ((state.dayEntries.find((e) => e.type === 'checkin' && e.slot === 'morning') || {}).sleepNote || '').trim();
+    if (saidAt && saidAt !== note.value.trim()) body.append(h('p', { class: 'hint', text: 'Written in the morning check-in: ' + saidAt }));
     const holdTimes = () => { sleepWarn.hidden = false; sleepWarn.textContent = 'Not saved yet: fill in the times marked in red, hours and minutes (00 counts), then Save.'; toast('Missing information. Not saved yet'); block.check(true); return { hold: true }; };
     getData = () => {
       sleepWarn.hidden = true;
@@ -11576,7 +11655,7 @@ function openSuggestedQuestions(text) {
     });
     list.append(row);
   });
-  body.append(list, h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => { await copyText(text); toast('Copied'); } }, 'Copy the list'),
+  body.append(list, reportAnswer(), h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: async () => { await copyText(text); toast('Copied'); } }, 'Copy the list'),
     h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => { closeSheet(); renderNotesReport(); } }, 'Done'));
   openSheet('Questions to ask', body, () => { renderNotesReport(); });
 }
@@ -13964,6 +14043,7 @@ function renderWeeklyNotes(report) {
         : w.more > 0 || notesAllOpen().has(w.from) ? h('button', { class: 'btn btn-link btn-small weekmore', type: 'button', onclick: () => { const o = notesAllOpen(); if (o.has(w.from)) o.delete(w.from); else o.add(w.from); renderWeeklyNotes(report); } },
           notesAllOpen().has(w.from) ? 'Show the most telling notes only' : `Show all ${w.notes.length} notes this week, to check or fix them`) : '');
   }));
+  if (box.querySelector('.weekpoints') && reportAnswer()) box.append(reportAnswer());
   if (!report.weeks.length) box.append(h('p', { class: 'muted', text: 'No written notes in this period.' }));
 }
 function reportAiText(n) {
@@ -17293,6 +17373,7 @@ async function renderMoodReport() {
   const ai = moodAi();
   $('mood-brief').hidden = !explainAvailable() || state.readOnly || state.viewer;
   $('mood-brief-undo').hidden = !ai;
+  $('mood-report-answer').hidden = !ai || !feedbackShown();
   const box = $('mood-brief-text');
   box.value = W.brief.map((b) => (b.head ? b.head + '. ' : '') + b.text).join('\n\n');
   box.readOnly = !ai || state.readOnly;
@@ -17732,6 +17813,7 @@ async function renderPainReport() {
   box.value = P.points.join('\n');
   said.value = P.said.join('\n');
   box.readOnly = said.readOnly = !P.ai || state.readOnly;
+  $('pain-report-answer').hidden = !P.ai || !feedbackShown();
   $('pain-brief-note').textContent = P.ai ? 'Written by Daybook Assistant from your scores, words and doses. Change any word; one point a line. The report uses what is in the boxes.' : P.briefNote + (explainAvailable() && !state.readOnly ? ' Tap the button for key points written from your scores and words. Daybook Assistant is AI from Anthropic, in the US.' : '');
   $('pain-said-note').textContent = P.saidNote || '';
   $('pain-relief').replaceChildren(...(P.relief.length ? P.relief.map((r) => h('div', { class: 'card reliefcard' },
@@ -18853,6 +18935,11 @@ function doseCountWords(c, isToday) {
   if (c.count > c.need) return c.count + ' logged' + (isToday ? ' today' : '');
   return `${c.covered} of ${c.need}` + (isToday ? ' today' : '');
 }
+function medShortLine(m, day) {
+  const dose = taperOn(m, day) ? '' : m.dose || '';
+  const at = m.kind === 'scheduled' && !m.hospital && !isPrnNow(m, day) ? medTimes(m).map(showClock) : [];
+  return [dose, joinAnd(at)].filter(Boolean).join(', ');
+}
 function medCard(m, day, section) {
   const isToday = day === todayStr();
   const got = dosesOn(m, day), count = got.count;
@@ -18893,6 +18980,7 @@ function medCard(m, day, section) {
     h('span', { class: 'med-main' },
       h('span', { class: 'med-name', text: m.name }),
       cls ? h('span', { class: 'med-tag', text: cls }) : null,
+      medShortLine(m, day) ? h('span', { class: 'med-short', text: medShortLine(m, day) }) : null,
       line),
     icon('chevron', 'icon med-chev'));
   const logBtn = isToday
@@ -19694,8 +19782,16 @@ async function switchCircle(hid) {
   try { await bridgeCall('/circles', { what: 'switch', hid }); closeSheet({ force: true }); toast('Switching care circle'); setTimeout(() => location.reload(), 300); }
   catch (e) { toast(e.message || 'Could not switch'); }
 }
+async function leaveThisCircle(c) {
+  const whose = c.name && c.name !== 'Care circle' ? c.name + '\'s care circle' : 'this care circle';
+  if (!(await confirmSheet('Leave ' + whose + '?', 'You will no longer see these records, and reminders for them stop on your phone. What you logged stays. To come back, you would need a new invite.', 'Leave this circle', true))) return;
+  if (navigator.onLine === false) { toast('No signal. Connect to the internet to leave.', { label: 'OK', onClick() {} }); return; }
+  try { await bridgeCall('/circles', { what: 'leave', hid: c.hid }, 'Could not do that just now. Try again.'); leftCircle(); }
+  catch (e) { toast(e.message || 'Could not do that just now. Try again.', { label: 'OK', onClick() {} }); }
+}
 function openCircles() {
   if (state.demo || state.demoLive || !BRIDGE) { toast('Not available in the demo'); return; }
+  const leaveBox = h('div');
   const list = h('div', { class: 'circle-list' }, h('p', { class: 'hint', text: 'Fetching your care circles' }));
   const draw = () => list.replaceChildren(...state.circles.map((c) => h('button', { class: 'circle-opt' + (c.current ? ' is-current' : ''), type: 'button', 'aria-current': c.current ? 'true' : null,
     onclick: () => (c.current ? closeSheet() : switchCircle(c.hid)) },
@@ -19708,9 +19804,11 @@ function openCircles() {
   openSheet('Your care circles', h('div', null, h('p', { class: 'hint', text: 'One sign-in for all of them. Each circle keeps its own records.' }), list,
     state.readOnly || state.viewer ? null : h('p', { class: 'hint', text: 'Turn medicine reminders on under More, Reminders, for each circle. With more than one, each reminder starts with the person\'s name.' }),
     state.readOnly || state.viewer ? null : wayTo('Go to Reminders', () => wayToSettings('reminders')),
+    leaveBox,
     state.viewer ? h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { closeSheet({ force: true }); $('signout').click(); } }, 'Sign out') : null));
-  loadCircles().then(draw);
-  if (state.circles.length) draw();
+  const drawLeave = () => { const c = state.circles.find((x) => x.current); leaveBox.replaceChildren(...(c && c.owner === false && c.relation !== 'patient' ? [h('button', { class: 'btn btn-link btn-block btn-leave', type: 'button', onclick: () => leaveThisCircle(c) }, 'Leave ' + (c.name && c.name !== 'Care circle' ? c.name + '\'s care circle' : 'this care circle'))] : [])); };
+  loadCircles().then(() => { draw(); drawLeave(); });
+  if (state.circles.length) { draw(); drawLeave(); }
 }
 function openAddCircle() {
   const opt = (title, sub, fn) => h('button', { class: 'circle-opt', type: 'button', onclick: fn }, h('span', { class: 'circle-txt' }, h('span', { class: 'circle-name', text: title }), h('span', { class: 'circle-sub', text: sub })));
@@ -20476,6 +20574,23 @@ function mergeContacts(before, mine, now) {
   const had = new Set(before.map(contactKey)), there = new Set(now.map(contactKey)), ours = new Set(mine.map(contactKey));
   return [...mine.filter((c) => !had.has(contactKey(c)) || there.has(contactKey(c))), ...now.filter((c) => !had.has(contactKey(c)) && !ours.has(contactKey(c)))];
 }
+const WEEKLY_MEDS = /\b(methotrexate|metoject|methofill|nordimet|maxtrex|alendronic|alendronate|fosamax|risedronate)\b/i;
+function weeklyFirst(name, chips, input, may) {
+  const order = [...chips.children], week = order.find((b) => b.dataset.value === '7');
+  const hint = h('p', { class: 'hint', role: 'status', hidden: true, text: 'This one is often taken once a week, not every day. Check the label, then choose.' });
+  let chose = false;
+  chips.addEventListener('click', (ev) => { if (ev.target.closest('.preset')) chose = true; });
+  const set = (v) => { input.value = v; input.dispatchEvent(new Event('input')); };
+  const draw = () => {
+    const on = may() && WEEKLY_MEDS.test(name.value);
+    hint.hidden = !on;
+    if (on && chips.firstChild !== week) chips.prepend(week); else if (!on && chips.firstChild === week) chips.append(...order);
+    if (on && !chose && input.value === '1') set(''); else if (!on && input.value === '') set('1');
+  };
+  ['input', 'change'].forEach((k) => name.addEventListener(k, draw));
+  draw();
+  return { hint, draw };
+}
 function openEditMed(m, prefill) {
   const isNew = !m;
   const pf = prefill || {};
@@ -20679,10 +20794,12 @@ function openEditMed(m, prefill) {
   const nextIn = h('input', { type: 'date', id: 'med-every-next', value: evNow ? nextDueOn(m, todayStr()) : todayStr() });
   const everyMore = h('div', null, everyNField, field('Next due', nextIn),
     h('p', { class: 'hint', text: 'On the other days it waits under Not due today, is never counted as missed, and sends no reminder.' }));
-  const syncEvery = () => { everyMore.hidden = everyIn.value === '1'; everyNField.hidden = everyIn.value !== 'other'; };
+  const syncEvery = () => { everyMore.hidden = !everyIn.value || everyIn.value === '1'; everyNField.hidden = everyIn.value !== 'other'; };
   everyChips.addEventListener('click', () => setTimeout(syncEvery, 0));
   syncEvery();
-  const everyBlock = h('div', { class: 'med-every' }, h('p', { class: 'fieldlabel', text: 'How often?' }), everyChips, everyMore);
+  const weekly = weeklyFirst(name, everyChips, everyIn, () => isNew);
+  everyIn.addEventListener('input', () => syncEvery());
+  const everyBlock = h('div', { class: 'med-every' }, h('p', { class: 'fieldlabel', text: 'How often?' }), weekly.hint, everyChips, everyMore);
   everyBlock.hidden = treatDays.checked;
   treatDays.addEventListener('change', () => { everyBlock.hidden = treatDays.checked; });
   const whenBlock = h('div', { class: 'med-when-block' },
@@ -20867,7 +20984,9 @@ function openEditMed(m, prefill) {
         if (!r.empty && (r.value == null || (whole && !Number.isInteger(r.value)) || r.value > most)) { missing(box, 'Type a ' + (whole ? 'whole ' : '') + 'number for ' + word + ', up to ' + most, CHECK); return; }
       }
       let everyDays = null;
-      if (!taper && kind.value === 'scheduled' && !treatDays.checked && everyIn.value !== '1') {
+      weekly.draw();
+      if (!everyIn.value && !everyBlock.closest('[hidden]')) { missing(everyChips, 'Choose how often, from the label'); return; }
+      if (!taper && kind.value === 'scheduled' && !treatDays.checked && everyIn.value && everyIn.value !== '1') {
         if (everyIn.value === 'other') {
           const r = readNum(everyN);
           if (r.empty) { missing(everyN, 'Say every how many days'); return; }
@@ -22152,6 +22271,7 @@ async function openDocument(id) {
   $('doc-meta').textContent = `${fmtDayNum(d.docDate || '')} · added by ${d.addedBy || ''}`;
   $('doc-explanation').value = d.explanation || '';
   $('doc-explanation').readOnly = state.readOnly;
+  $('doc-report-answer').hidden = !d.explanation || !feedbackShown();
   $('doc-explain').hidden = !explainAvailable();
   $('doc-dates').hidden = !(d.category === 'chemo' && explainAvailable() && !state.readOnly && !state.viewer);
   const auto = d.category === 'answers';
@@ -22783,6 +22903,7 @@ $('doc-explain').addEventListener('click', async () => {
     const nPages = d.kind !== 'text' && state.currentDoc ? state.currentDoc.pages.filter((p) => p.data).length : 0;
     const text = reply.text + (nPages > 8 ? '\n\n(Only the first 8 of ' + nPages + ' pages were read.)' : '') + (reply.cut ? '\n\n(The explanation was cut short. Tap Explain with Daybook Assistant again for another go.)' : '') + '\n\n' + NOT_MEDICAL_ADVICE;
     $('doc-explanation').value = text;
+    $('doc-report-answer').hidden = !feedbackShown();
     if (state.demo) { d.explanation = text; renderDocsList(); }
     else await soon(updateDoc(hdoc('documents', d.id), { explanation: text, updatedAt: serverTimestamp() }));
     toast('Explanation ready and saved. Read it below.');
@@ -25250,8 +25371,21 @@ try {
   probe.onerror = () => { noStore = true; updateOnline(); };
   probe.onsuccess = () => probe.result.close();
 } catch (e) { noStore = true; }
+let sendWaiting = false, sendAsking = false;
+function drawSignal() {
+  const pill = $('offline-pill');
+  pill.hidden = navigator.onLine && !sendWaiting;
+  pill.textContent = sendWaiting ? 'Waiting for signal' : 'Offline';
+}
+function watchSending() {
+  if (sendAsking || state.demo || !state.household || state.leaving) return;
+  sendAsking = true;
+  const late = setTimeout(() => { sendWaiting = true; drawSignal(); }, navigator.onLine ? 6000 : 400);
+  waitForPendingWrites(db).catch(() => {}).then(() => { clearTimeout(late); sendAsking = false; sendWaiting = false; drawSignal(); });
+}
+setInterval(() => { if (!document.hidden) watchSending(); }, 5000);
 function updateOnline() {
-  $('offline-pill').hidden = navigator.onLine;
+  drawSignal();
   if (noStore && !navigator.onLine) toast('No signal, and this browser cannot keep what you save. Leave Daybook open until the signal is back, or it will be lost.', { label: 'OK', onClick() {} });
   if (state.household || state.demo) renderDueNow();
 }

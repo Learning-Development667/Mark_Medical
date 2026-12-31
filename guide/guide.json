@@ -126,7 +126,7 @@
      }
     },
     {
-     "file": "food-6.webp",
+     "file": "tour-2.webp",
      "caption": "Drink is its own tile: what it was and the size. The day's total shows at the top of Today.",
      "tap": {
       "x": 0.813,
@@ -154,7 +154,7 @@
      "caption": "Mood is asked morning and evening in the check-ins, 1 to 10. For any other time, tap Mood.",
      "tap": {
       "x": 0.813,
-      "y": 0.53
+      "y": 0.529
      }
     },
     {
@@ -182,11 +182,11 @@
    "intro": "A note is for anything in your own words, at any time. It goes on the timeline and, as your own words, on Notes for the team.",
    "steps": [
     {
-     "file": "note-1.webp",
+     "file": "tour-2.webp",
      "caption": "Tap Note on Today for anything that does not fit a tile: who came, what was said, how the day went.",
      "tap": {
       "x": 0.5,
-      "y": 0.435
+      "y": 0.434
      }
     },
     {
@@ -459,10 +459,10 @@
    "steps": [
     {
      "file": "meds-1.webp",
-     "caption": "The Meds tab lists today's medicines, each with how many doses are done. Tap Log now when one is taken.",
+     "caption": "The Meds tab lists today's medicines, each with its dose and how many doses are done. Tap Log now when one is taken.",
      "tap": {
       "x": 0.781,
-      "y": 0.422
+      "y": 0.437
      }
     },
     {
@@ -530,7 +530,7 @@
      "caption": "A dose that was not given? Open the medicine and tap Not given.",
      "tap": {
       "x": 0.646,
-      "y": 0.655
+      "y": 0.641
      }
     },
     {
@@ -578,7 +578,7 @@
      "caption": "Filled a check-in in earlier, but saved it late? Tap the check-in on Today, then Edit.",
      "tap": {
       "x": 0.231,
-      "y": 0.15
+      "y": 0.435
      }
     },
     {
@@ -590,11 +590,11 @@
      }
     },
     {
-     "file": "mistake-5.webp",
+     "file": "tour-4.webp",
      "caption": "A dose logged at the wrong time, or twice? Open the medicine on the Meds tab. Each dose logged today is there with its time: tap it to change the time, or to delete it.",
      "tap": {
       "x": 0.376,
-      "y": 0.685
+      "y": 0.718
      }
     }
    ]
@@ -1062,7 +1062,7 @@
    "intro": "More holds Who to contact first, then what Daybook is for, reminders, help, and your records.",
    "steps": [
     {
-     "file": "contacts-1.webp",
+     "file": "limits-1.webp",
      "caption": "More: Who to contact first, folded away with the number of contacts beside it (tap the heading to open it), then what Daybook is for, reminders and help. Tap Add.",
      "tap": {
       "x": 0.761,
@@ -1130,7 +1130,7 @@
      "caption": "Everyone in the circle, and what each can do. Jamie can only look, and wellbeing is not shown to Jamie.",
      "tap": {
       "x": 0.5,
-      "y": 0.503
+      "y": 0.468
      }
     },
     {
@@ -1151,10 +1151,10 @@
     },
     {
      "file": "whosees-5.webp",
-     "caption": "The circle says what Jamie sees now. Change it again whenever you like.",
+     "caption": "The circle says what Jamie sees now. Change it again whenever you like. Change what Jamie can do lets Jamie add and change too.",
      "tap": {
       "x": 0.5,
-      "y": 0.503
+      "y": 0.468
      }
     },
     {
@@ -1266,7 +1266,7 @@
      "caption": "A carer's Today has two more rows: their mood this morning and this evening, as you see it, at the patient's own times.",
      "tap": {
       "x": 0.5,
-      "y": 0.694
+      "y": 0.668
      }
     },
     {
@@ -1298,7 +1298,7 @@
      "caption": "A day starts on Today. The morning check-in is due: a few minutes, one question a screen.",
      "tap": {
       "x": 0.5,
-      "y": 0.482
+      "y": 0.457
      }
     },
     {
@@ -1314,7 +1314,7 @@
      "caption": "Saved as a card. Through the day the tiles log a drink, a meal, how you feel, a symptom or a bowel movement in a few taps.",
      "tap": {
       "x": 0.813,
-      "y": 0.434
+      "y": 0.435
      }
     },
     {
@@ -1330,11 +1330,11 @@
      "caption": "A question comes to you at 3am. Write it down and it waits for the appointment.",
      "tap": {
       "x": 0.5,
-      "y": 0.69
+      "y": 0.626
      }
     },
     {
-     "file": "story-6.webp",
+     "file": "question-2.webp",
      "caption": "Say who it is for, and it goes to the top of that team's report.",
      "tap": {
       "x": 0.5,
@@ -1350,7 +1350,7 @@
      }
     },
     {
-     "file": "reports-4.webp",
+     "file": "story-8.webp",
      "caption": "Notes for the team: the questions, what changed, the charts and the week's notes. Preview opens the report full screen, and A4 pages shows it as it prints.",
      "tap": {
       "x": 0.264,
@@ -1358,7 +1358,7 @@
      }
     },
     {
-     "file": "reports-8.webp",
+     "file": "story-9.webp",
      "caption": "The main points come first, so the team can read them in a minute. Print the pages, or send them from the app."
     },
     {
@@ -1366,7 +1366,7 @@
      "caption": "Send to the team emails the PDF to the nurse, the dietitian or the oncologist, with a copy to you.",
      "tap": {
       "x": 0.5,
-      "y": 0.504
+      "y": 0.505
      }
     }
    ]

@@ -24,7 +24,9 @@ ok('only what was used is counted', spent() === 15000 * 5 + 4000 * 25, get('brid
 
 set(); circle('circleNew1', { nia: { relation: 'patient' } });
 let got = 0;
-for (let i = 0; i < 39; i++) if ((await ask('nia', { text: 'x'.repeat(50000) })).status === 200) got++;
+await ask('nia');
+{ const k = Object.keys(get('bridge/spend')).find((x) => x.startsWith('day_')); put('bridge/spend', { ...get('bridge/spend'), [k]: 5.5e6 }); }
+for (let i = 0; i < 38; i++) if ((await ask('nia', { text: 'x'.repeat(50000) })).status === 200) got++;
 r = await ask('nia', { text: 'x'.repeat(50000) });
 ok('a new circle is stopped at its share', r.status === 429 && got > 5, [got, r.json]);
 r = await ask('pat');

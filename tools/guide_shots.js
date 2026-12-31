@@ -107,7 +107,7 @@ const QUALITY = 0.8;
 
   begin('meds', 'Medicines and reminders', 'Log a dose, see what is due, set reminder times.', 'Every dose is logged on the Meds tab: Log now, or Other time for a dose taken earlier.');
   await tab('meds');
-  await shot('The Meds tab lists today\'s medicines, each with how many doses are done. Tap Log now when one is taken.', '#meds-scheduled .med-log');
+  await shot('The Meds tab lists today\'s medicines, each with its dose and how many doses are done. Tap Log now when one is taken.', '#meds-scheduled .med-log');
   await page.click('#meds-scheduled .med-log'); await settle(700);
   await page.click('#meds-scheduled .med-toggle'); await settle(500);
   await shot('Logged: the line counts it, and the name opens the card with the time of each dose, Other time and Log a side effect. A when-needed medicine says when the next dose can be given.');
@@ -532,7 +532,7 @@ const QUALITY = 0.8;
   await page.click('#sheet .see-row:nth-child(5)'); await settle(300);
   await shot('Untick anything else they should not see, here Food and drink, then Save. It changes at once, everywhere, reports and Trends included.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-primary'); await settle(900);
-  await shot('The circle says what Jamie sees now. Change it again whenever you like.', page.locator('#settings-members .member:has-text("Jamie")'));
+  await shot('The circle says what Jamie sees now. Change it again whenever you like. Change what Jamie can do lets Jamie add and change too.', page.locator('#settings-members .member:has-text("Jamie")'));
   await page.click('#settings-invite'); await page.waitForSelector('#sheet:not([hidden])'); await settle();
   await page.fill('#sheet-body input[type="text"]', 'Robin'); await page.click('#sheet .preset:text-is("Family or friend")'); await settle(300);
   await page.click('#sheet .preset:text-is("Can only look")'); await settle(300);
