@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '627';
+const APP_VERSION = '628';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -3118,6 +3118,8 @@ function startDemoData(pack) {
 function watchMedicines() {
   state.unsub.meds = onSnapshot(hcol('medicines'), (snap) => {
     state.medicines = sortMedicines(tidyCalendarMeds(snap.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    exactMeds(state.medicines);
+    exactLogged(state.recentEntries); exactLogged(state.dayEntries);
     syncTapers(state.medicines);
     renderMeds();
     renderTiles();
@@ -3175,7 +3177,7 @@ function entryMatches(e, filters) {
 }
 function fixEntries(list) {
   const full = seesType('checkin');
-  return list.filter((e) => e.type !== 'checkinpart' || !full).map((e) => (e.type === 'checkinpart' ? { ...e, id: String(e.id).replace(/_part$/, ''), type: 'checkin', partOnly: true } : e));
+  return exactLogged(list.filter((e) => e.type !== 'checkinpart' || !full).map((e) => (e.type === 'checkinpart' ? { ...e, id: String(e.id).replace(/_part$/, ''), type: 'checkin', partOnly: true } : e)));
 }
 const indexMissing = (e) => Boolean(state.seeTypes) && /failed-precondition|index/i.test(String((e && e.code) || '') + ' ' + String((e && e.message) || ''));
 async function getEntryDocs(...filters) {
@@ -8718,7 +8720,7 @@ function stepper(initial, min, step, label, onChange, unit) {
   input.addEventListener('focus', () => { fresh = true; selectAll(); });
   input.addEventListener('mouseup', (e) => { if (fresh) { e.preventDefault(); selectAll(); } fresh = false; });
   input.addEventListener('touchend', () => { if (fresh) selectAll(); fresh = false; });
-  const set = (v) => { input.value = fmtQtyNumber(Math.max(min, v)); if (onChange) onChange(num()); };
+  const set = (v) => { input.value = unit === 'each' ? doseQty(Math.max(min, v)) : fmtQtyNumber(Math.max(min, v)); if (onChange) onChange(num()); };
   const unitEl = unit ? h('span', { class: 'unit', text: unit }) : null;
   const el = h('div', { class: 'stepper' },
     h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Fewer', onclick: () => { const v = num() || 0; set(v - step < min && v > min ? min : v - step); } }, '\u2212'),
@@ -19478,9 +19480,44 @@ const DOSE_FORMS = [
 const UNCOUNTED_FORMS = ['none', 'iv'];
 const doseFormOf = (key) => DOSE_FORMS.find((f) => f.key === key && !UNCOUNTED_FORMS.includes(key)) || null;
 function fmtDoseCount(n) {
-  const whole = Math.floor(n), half = Math.abs(n - whole - 0.5) < 0.01;
+  const whole = Math.floor(n), half = Math.abs(n - whole - 0.5) < 0.001;
   if (half) return (whole ? String(whole) : '') + '\u00bd';
-  return fmtQtyNumber(n);
+  return doseQty(n);
+}
+function doseQty(n) { return String(Math.round(n * 1000) / 1000); }
+function doseStrengthNum(n) { return Number(n.toPrecision(10)).toLocaleString(loc(), { maximumFractionDigits: 6 }); }
+function roundedDose(count, formKey, strength) {
+  const f = doseFormOf(formKey), str = String(strength || '').trim(), c = count > 0 ? count : 1;
+  if (!f) return '';
+  if (f.key === 'ml') return fmtQtyNumber(c) + ' ml' + (str ? ' (' + str + ')' : '');
+  const whole = Math.floor(c), p = parseStrength(str);
+  const head = (Math.abs(c - whole - 0.5) < 0.01 ? (whole ? String(whole) : '') + '\u00bd' : fmtQtyNumber(c)) + ' ' + (c > 1 ? f.many : f.one);
+  return p ? `${head} (${(Math.round(p.n * c * 100) / 100).toLocaleString(loc())} ${p.unit})` : str ? '' : head;
+}
+function exactDose(dose, m, count) {
+  if (!dose || !m || !doseFormOf(m.doseForm)) return dose;
+  const loose = Number(count) || splitDose({ dose }).count, tries = [Number(m.doseCount) || 1, ...taperSteps(m).map((x) => Number(x.n)), ...(m.doseForm === 'ml' ? [] : [loose])];
+  for (const c of count ? [Number(count)] : tries) if (roundedDose(c, m.doseForm, m.strength) === dose) return composeDose(c, m.doseForm, m.strength);
+  return dose;
+}
+function exactMeds(list) {
+  (list || []).forEach((m) => {
+    if (taperSteps(m).length) m.steps = m.steps.map((x) => (x && x.dose ? { ...x, dose: exactDose(x.dose, m, x.n) } : x));
+    if (m.thenDose && Number(m.thenCount) > 0) m.thenDose = exactDose(m.thenDose, m, m.thenCount);
+    const right = exactDose(m.dose, m, Number(m.doseCount) || 1);
+    if (right === m.dose) return;
+    m.dose = right;
+    if (!state.demo && !state.readOnly && !state.viewer) setDoc(hdoc('medicines', m.id), { dose: right }, { merge: true }).catch((e) => console.warn(e));
+  });
+  return list;
+}
+function exactLogged(list) {
+  (list || []).forEach((e) => {
+    if (e.type !== 'med' || !e.medId || !e.dose) return;
+    const m = (state.medicines || []).find((x) => x.id === e.medId);
+    if (m) e.dose = exactDose(e.dose, m);
+  });
+  return list;
 }
 function parseStrength(text) {
   const m = String(text || '').trim().match(/^([\d,]*\.?\d+)\s*(mg|g|mcg|micrograms?|\u00b5g|units?|iu)$/i);
@@ -19493,11 +19530,11 @@ function composeDose(count, formKey, strength) {
   const str = String(strength || '').trim();
   if (!f) return str;
   const c = count > 0 ? count : 1;
-  if (f.key === 'ml') return fmtQtyNumber(c) + ' ml' + (str ? ' (' + str + ')' : '');
+  if (f.key === 'ml') return doseQty(c) + ' ml' + (str ? ' (' + str + ')' : '');
   const head = fmtDoseCount(c) + ' ' + (c > 1 ? f.many : f.one);
   if (!str) return head;
   const p = parseStrength(str);
-  if (p) return `${head} (${(Math.round(p.n * c * 100) / 100).toLocaleString(loc())} ${p.unit})`;
+  if (p) return `${head} (${doseStrengthNum(p.n * c)} ${p.unit})`;
   const vol = str.match(/([\d,]*\.?\d+)\s*ml\b/i);
   if (vol) {
     const per = parseFloat(vol[1].replace(/,/g, ''));
@@ -20032,7 +20069,7 @@ function openEditMed(m, prefill) {
     if (!rows.length || rows.some((r) => !(r.n > 0) || !(r.days >= 1) || !Number.isInteger(r.days)) || !taperStart.value) { taperSum.textContent = 'Fill in each step to see when the course ends.'; return; }
     const total = rows.reduce((a, r) => a + r.days, 0);
     const units = rows.reduce((a, r) => a + r.n * r.days, 0) * Math.max(1, chosen().length);
-    const unitText = fm.key === 'ml' ? fmtQtyNumber(units) + ' ml' : fmtDoseCount(units) + ' ' + (units === 1 ? fm.one : fm.many);
+    const unitText = fm.key === 'ml' ? doseQty(units) + ' ml' : fmtDoseCount(units) + ' ' + (units === 1 ? fm.one : fm.many);
     const last = addDays(taperStart.value, total - 1), on = readNum(thenCount).value;
     taperSum.textContent = thenIn.value === 'stop' ? 'Ends ' + fmtDayNum(last) + ', then stops. ' + unitText + ' in all.'
       : thenIn.value === 'carry' ? (on > 0 ? 'From ' + fmtDayNum(addDays(last, 1)) + ': ' + composeDose(on, formIn.value, dose.value) + ', and carrying on.' : 'Say how many to carry on with.')
