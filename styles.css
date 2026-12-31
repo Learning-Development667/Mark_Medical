@@ -690,6 +690,7 @@ body.is-readonly #calls-add, body.is-readonly #calls-edit{ display: none; }
 .wiz-summary { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .wiz-summary button { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); width: 100%; text-align: left; border: 0; border-radius: var(--r-sm); background: var(--surface-sunken); box-shadow: var(--elev-sunken); padding: var(--s-3) 14px; min-height: var(--tap); cursor: pointer; color: var(--text-primary); transition: background var(--t-base) ease; }
 .wiz-summary .k { color: var(--text-secondary); }
+.wiz-summary .wiz-change { margin-left: 10px; color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
 .wiz-summary .v { font-weight: 600; text-align: right; max-width: 55%; overflow-wrap: anywhere; }
 .wiz-summary .v.is-skipped { color: var(--text-secondary); font-weight: 400; font-style: italic; }
 .wiz-summary .v.is-num { font-family: var(--font-head); font-weight: 600; font-size: var(--fs-xl); letter-spacing: -0.01em; }

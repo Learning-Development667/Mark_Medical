@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '630';
+const APP_VERSION = '631';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -15552,14 +15552,14 @@ function openCheckin(slot, initialDay) {
       const doneTime = h('input', { type: 'time', class: 'input', id: 'checkin-time', value: hhmm(doneWhen) });
       const doneField = field('Time you filled it in', doneTime);
       doneField.hidden = true;
-      const doneLine = h('p', { class: 'hint timeline-note checkin-time' }, 'Filled in at ', h('b', { text: whenText(doneWhen) }), ' ',
-        state.readOnly ? '' : h('button', { class: 'btn btn-link btn-small', type: 'button', 'aria-label': 'Change the time you filled it in', onclick: () => { doneLine.hidden = true; doneField.hidden = false; doneTime.focus(); } }, 'Change'));
+      const doneLine = h('button', { type: 'button', class: String(whenText(doneWhen)).length > 14 ? 'is-stack' : null, disabled: state.readOnly, onclick: () => { doneLine.hidden = true; doneField.hidden = false; doneTime.focus(); } },
+        h('span', { class: 'k', text: 'Filled in at' }), h('span', { class: 'v' }, whenText(doneWhen), state.readOnly ? '' : h('span', { class: 'wiz-change', text: 'Change' })));
       doneTime.addEventListener('input', () => {
         if (!doneTime.value || doneTime.value === hhmm(wasDone)) { filledAt = null; return; }
         const late = base === 'evening' && Number(doneTime.value.slice(0, 2)) < 6;
         filledAt = atFromInputs(late ? addDays(day, 1) : day, doneTime.value).getTime();
       });
-      wrap.append(doneLine, doneField);
+      list.prepend(h('li', { class: 'checkin-time' }, doneLine, doneField));
       if (canReadAloud()) wrap.append(readBackButton('Read my answers back to me', () => checkinSpoken(qs, answers, { slot, isToday: day === today,
         own: forP ? (forN === 'you' ? 'your' : forN + "'s") : slot === 'carer' || isCarerDaySlot(slot) ? 'their' : 'your' }), 'btn btn-secondary btn-block'));
       wrap.append(kindNote());
