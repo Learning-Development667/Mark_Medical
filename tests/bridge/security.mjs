@@ -121,5 +121,31 @@ three();
 r = await call('/member-see', { token: as('pat'), body: { uid: 'car', role: 'readonly' } });
 mm = get('households/circleE/members/car');
 ok('only look, everything shown', r.status === 200 && mm.role === 'readonly' && mm.see === undefined, [r, mm]);
+const two = (n) => {
+  reset(); circle('circleF', { pat: { relation: 'patient', name: 'Pat' } }); circle('circleG', { pat: { relation: 'patient', name: 'Pat' } });
+  put('users/pat', { household: 'circleF', circles: ['circleF', 'circleG'], name: 'Pat' });
+  for (let i = 0; i < n; i++) db.set('households/circleF/entries/e' + String(i).padStart(5, '0'), { fields: {}, updateTime: 'x' });
+  put('households/circleG/entries/g1', { type: 'note' });
+};
+const wipe = (h) => H.call('/circle-delete', { body: { confirm: 'DELETE' }, tok: as('pat'), headers: { 'X-Daybook-Circle': h } });
+two(5600);
+r = await wipe('circleF');
+ok('a large delete is cut short', r.json.done === false && get('users/pat').household === 'circleG', r.json);
+r = await wipe('circleF');
+ok('the same screen finishes it and leaves the other circle', r.json.done === true && !get('households/circleF') && Boolean(get('households/circleG/entries/g1')), r.json);
+two(5600); await wipe('circleF'); r = await wipe('circleG');
+ok('deleting the other circle deletes that one too', r.json.done === true && !get('households/circleF') && !get('households/circleG') && ![...db.keys()].some((k) => /^households\/circle[FG]\//.test(k)), [r.json, [...db.keys()].slice(0, 5)]);
+two(3); await wipe('circleF'); r = await wipe('circleF');
+ok('an old screen never deletes another circle', r.status === 409 && Boolean(get('households/circleG/entries/g1')), r.json);
+
+reset(); circle('circleH', { pat: { relation: 'patient', name: 'Pat' } }, { createdAt: days(-30) }); circle('circleI', { kim: { relation: 'patient', name: 'Kim' } }, { createdAt: days(-30) });
+const ask = (uid) => call('/explain', { token: as(uid), body: { kind: 'notes', text: 'a'.repeat(40000) } });
+let answered = 0, last = null; for (let i = 0; i < 20; i++) { last = await ask('pat'); if (last.status === 200) answered++; else break; }
+ok('one circle has a share of the day', answered >= 8 && answered < 20 && last.status === 429 && /allowance for today/.test(last.body.message), [answered, last]);
+r = await ask('kim');
+ok('another circle still can', r.status === 200, r);
+put('users/pat', { household: 'circleI', circles: ['circleH', 'circleI'], name: 'Pat', aiConsent: { version: 2 } }); put('households/circleI/members/pat', { name: 'Pat', role: 'family', relation: 'carer', ai: true });
+r = await ask('pat');
+ok('a second circle is not a second share', r.status === 429, r);
 console.log('passed', pass, 'failed', bad);
 process.exit(bad ? 1 : 0);

@@ -539,6 +539,18 @@ test('a check-in id belongs to its own slot, so nobody can sit on the patient\'s
   await assertFails(updateDoc(doc(as(ALEX), p('e-note-pat')), { type: 'mood', value: 1 }));
   await assertFails(write(ALEX, p('e-mood-x'), { type: 'mood', value: 1, day }));
   await assertSucceeds(write(ALEX, p('e-mood-y'), { type: 'mood', value: 1, day, view: 'carer', uid: ALEX }));
+  await assertFails(write(ALEX, p('e-mood-z'), { type: 'mood', value: 1, day, addedBy: 'Pat', uid: ALEX }));
+  await assertSucceeds(write(PAT, p('e-mood-w'), { type: 'mood', value: 5, day, uid: PAT }));
+  await assertFails(write(ALEX, p(day + '_carermorning_' + ALEX + '_part'), { type: 'checkinpart', slot: 'morning', day, uid: ALEX }));
+  await assertSucceeds(write(ALEX, p(day + '_carermorning_' + ALEX + '_part'), { type: 'checkinpart', slot: 'carermorning', day, uid: ALEX }));
+  await assertFails(write(ALEX, p(day + '_evening_fx_1'), { type: 'mood', value: 1, day, view: 'carer' }));
+  const part = `households/${A}/profileParts/readings`, main = `households/${A}/profile/main`, lim = { temp: { amber: 37.5 } };
+  await assertFails(write(ALEX, part, { limits: lim }));
+  await assertSucceeds(write(ALEX, part, { hideExercise: true }));
+  await assertSucceeds(write(PAT, main, { limits: lim }));
+  await assertSucceeds(write(ALEX, part, { limits: lim, hideExercise: true }));
+  await assertFails(write(ALEX, part, { limits: { temp: { amber: 41 } } }));
+  await assertSucceeds(write(PAT, part, { limits: { temp: { amber: 38 } } }));
 });
 
 test('figures are figures and notes stay a sensible size', async () => {

@@ -144,6 +144,21 @@ circle('circleFail1', { pat: { relation: 'patient', name: 'Pat' }, car: { relati
 for (const mm of ['00', '01', '02', '03']) await run('2027-01-05T06:' + mm + ':00Z');
 refuse = 'pf'; const f1 = await run('2027-01-05T08:01:00Z'); const f2 = await run('2027-01-05T08:02:00Z'); refuse = ''; const f3 = await run('2027-01-05T08:03:00Z'); const f4 = await run('2027-01-05T08:04:00Z');
 ok('only the phone that failed is tried again', f1.join() === 'cf,pf' && f2.join() === 'pf' && f3.join() === 'pf' && !f4.length, [f1, f2, f3, f4]);
+for (const first of [true, false]) {
+  reset(); clock('2027-01-05T06:00:00Z'); circle('circlePair1', { pat: { relation: 'patient', name: 'Pat' } }); phone('circlePair1', 'pp', 'pat'); med('circlePair1', 'm1', ['08:00']);
+  for (const mm of ['00', '01', '02', '03']) await run('2027-01-05T06:' + mm + ':00Z');
+  if (!first) put('households/circlePair1/bridge/reminderLog', { day: '2027-01-05', sent: {} });
+  clock('2027-01-05T08:01:00Z'); sentTo = []; const jobs = [];
+  for (let i = 0; i < 2; i++) H.worker.default.scheduled({}, env, { waitUntil: (p) => jobs.push(p) });
+  await Promise.all(jobs);
+  ok('two runs at once send one reminder, ' + (first ? 'no log yet' : 'log there'), sentTo.length === 1, sentTo);
+  ok('and none after', !(await run('2027-01-05T08:02:00Z')).length);
+}
+reset(); clock('2027-01-05T06:00:00Z'); circle('circleStop1', { pat: { relation: 'patient', name: 'Pat' } }); phone('circleStop1', 'ps', 'pat'); med('circleStop1', 'm1', ['08:00']);
+for (const mm of ['00', '01', '02', '03']) await run('2027-01-05T06:' + mm + ':00Z');
+put('households/circleStop1/bridge/reminderLog', { day: '2027-01-05', sent: {}, claim: new Date('2027-01-05T08:00:30Z') });
+const s1 = await run('2027-01-05T08:02:00Z'), s2 = await run('2027-01-05T08:05:30Z');
+ok('a run that stopped half way is picked up by the next', !s1.length && s2.join() === 'ps', [s1, s2]);
 globalThis.Date = Real;
 console.log('errors logged', errs.length, errs.slice(0, 5));
 console.log('passed', pass, 'failed', bad);

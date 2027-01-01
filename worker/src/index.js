@@ -369,6 +369,13 @@ async function firestore(env) {
       if (!r.ok) throw new Error('Firestore merge ' + path + ': ' + r.status + ' ' + await r.text());
       return true;
     },
+    async claim(path, fields, updateTime) {
+      const r = await fetch(base.replace(/\/$/, '') + ':commit', { method: 'POST', headers, body: JSON.stringify({ writes: [{ update: { name: this.docName(path), fields }, updateMask: { fieldPaths: Object.keys(fields) }, currentDocument: updateTime ? { updateTime } : { exists: false } }] }) });
+      if (r.ok) return true;
+      const t = await r.text();
+      if (/FAILED_PRECONDITION|ABORTED|ALREADY_EXISTS|NOT_FOUND/.test(t)) return false;
+      throw new Error('Firestore claim ' + r.status + ' ' + t.slice(0, 200));
+    },
     async mergePaths(path, fields, paths, mustExist) {
       const mask = paths.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&') + (mustExist ? '&currentDocument.exists=true' : '');
       const r = await fetch(base + path + '?' + mask, { method: 'PATCH', headers, body: JSON.stringify({ fields }) });
@@ -890,6 +897,7 @@ async function readReminderHealth(fs, days = 14) {
     return { day: f(F, 'day') || r.id, sent: Number(f(F, 'sent') || 0), gone: Number(f(F, 'gone') || 0), failed: Number(f(F, 'failed') || 0), failures: fl.slice(0, 50) };
   });
 }
+const RUN_CLAIM_MS = 4 * 60000;
 async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
   let now = nowIn || withJump(londonNow());
   const plan = entry || await buildPlanEntry(fs, hid, now.day);
@@ -923,7 +931,18 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
     return dosesCover([...times.filter((y) => y >= 180), ...times.map((y) => y + 1440)], [...minutesOf(nightDoses, medId, shiftDay(yesterday, -1)), ...taken.map((n) => n + 1440)]).has(t + 1440);
   };
   const out = [];
+  let claim = null;
+  const claimed = () => {
+    if (!claim) claim = (async () => {
+      const at = Date.parse(f(lf, 'claim') || '');
+      if (Number.isFinite(at) && Date.now() - at >= 0 && Date.now() - at < RUN_CLAIM_MS) return false;
+      try { return await fs.claim(hp(hid, 'bridge/reminderLog'), { claim: nowTs() }, logDoc ? logDoc.updateTime : null); }
+      catch (e) { console.error('reminder claim', e && e.message); return true; }
+    })();
+    return claim;
+  };
   const send = async (key, payload, privateBody, only) => {
+    if (!(await claimed())) return false;
     const results = [];
     const all = await phones(), chosen = only ? all.filter(only) : all;
     const got = (sub) => key + '|got|' + sub.id, retry = (x) => pushOutcome(x).kind === 'failed' && /^(push service|fcm) (429|5\d\d)|^error/.test(x);
@@ -1012,9 +1031,13 @@ async function runHouseholdReminders(env, fs, hid, entry, nowIn) {
       await fs.merge(hp(hid, 'reminders/' + r.id), { sent: { booleanValue: true } });
     }
   }
-  if (sentSet.size !== sentBefore || (logDoc && f(lf, 'day') !== now.day && sentSet.size)) {
+  const lost = claim && !(await claim);
+  if (!lost && (claim || sentSet.size !== sentBefore || (logDoc && f(lf, 'day') !== now.day && sentSet.size))) {
     const save = () => fs.set(hp(hid, 'bridge/reminderLog'), { day: strVal(now.day), at: { timestampValue: new Date().toISOString() }, sent: { mapValue: { fields: Object.fromEntries([...sentSet].map((k) => [k, { booleanValue: true }])) } } });
-    await save().catch(() => new Promise((r) => setTimeout(r, 400)).then(save));
+    for (const wait of [400, 2000, 6000, 0]) {
+      try { await save(); break; }
+      catch (e) { if (!wait) throw e; await new Promise((r) => setTimeout(r, wait)); }
+    }
   }
   return { day: now.day, minutes: now.minutes, phones: plan.phones, due: timesDue.length, sent: out, oneOffsPending, rxSent };
 }
@@ -1148,7 +1171,7 @@ const EXPLAIN_LIMIT_MONTH = 100;
 const EXPLAIN_REPORTS_MONTH = 60;
 const SPEND_DOC = 'bridge/spend';
 const SPEND_DAY_MAX = 10e6, SPEND_MONTH_MAX = 100e6, SPEND_HOLD = 6e5;
-const SPEND_IN = 5, SPEND_OUT = 25, SPEND_NEW_SHARE = 0.8;
+const SPEND_IN = 5, SPEND_OUT = 25, SPEND_NEW_SHARE = 0.8, SPEND_ONE_MAX = 2.5e6;
 const spendKeys = (day) => ['day_' + day.replace(/-/g, ''), 'month_' + day.slice(0, 7).replace('-', '')];
 const spendHold = (pages, chars) => Math.min(SPEND_HOLD, Math.round((3000 + pages * 5000 + chars / 2) * SPEND_IN + EXPLAIN_MAX_TOKENS * SPEND_OUT));
 async function holdSpend(env, fs, day, hold, share = 1) {
@@ -1695,7 +1718,7 @@ async function deleteSignIn(sa, uid) {
   const token = await accessToken(sa, 'https://www.googleapis.com/auth/cloud-platform');
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/projects/' + encodeURIComponent(sa.project_id) + '/accounts:delete', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: uid }) });
-  if (!r.ok) throw new Error('accounts:delete ' + r.status);
+  if (!r.ok && !/USER_NOT_FOUND/.test(await r.text().catch(() => ''))) throw new Error('accounts:delete ' + r.status);
 }
 async function otherCircles(fs, uid, exceptHid) {
   const out = [];
@@ -1758,6 +1781,13 @@ async function handleCircleDelete(request, env) {
   const mark = await fs.get(markPath);
   let hid = mark ? f(mark.fields, 'household') : null;
   if (hid && circleList(await fs.get('users/' + who.uid)).includes(hid)) hid = null;
+  if (hid && fs.onScreen && fs.onScreen !== hid) {
+    const before = await wipeCircle(fs, hid);
+    if (!before.done) return json({ ok: true, done: false, deleted: before.deleted });
+    await dropFeedback(fs, { field: { fieldPath: 'household' }, op: 'EQUAL', value: strVal(hid) });
+    await fs.deleteMany([fs.docName('households/' + hid), fs.docName(markPath)]);
+    hid = null;
+  }
   if (!hid) {
     const me = await memberOf(fs, who.uid);
     if (!me.hid || !me.role) return json({ error: 'unauthorised', message: 'This sign-in is not in a care circle.' }, 403);
@@ -3049,7 +3079,14 @@ async function handleExplain(request, env) {
   if (pool && !(await take(fs, LIMITS, 'explainNew', day, EXPLAIN_LIMIT_POOL))) { await back(); return full; }
   if (!(await take(fs, LIMITS, 'explain', day, EXPLAIN_LIMIT_ALL))) { await back(); if (pool) await give(fs, LIMITS, 'explainNew', day); return full; }
   const hold = spendHold(pages.length, text.length);
-  const spent = await holdSpend(env, fs, day, hold, pool ? SPEND_NEW_SHARE : 1);
+  const byOne = 'bridge/verify-' + who.uid, ones = demo ? [] : [mine, byOne].map((p) => [p, 'spend_' + day.replace(/-/g, '')]);
+  if (!demo) await take(fs, byOne, 'ai', day, EXPLAIN_LIMIT_ALL);
+  const settleOnes = (cost) => Promise.all(ones.map(([p, k]) => fs.add(p, k, Math.round(cost) - hold).catch((e) => console.error('spend', e && e.message))));
+  const held = await Promise.all(ones.map(([p, k]) => fs.add(p, k, hold)));
+  const overOne = held.some((x) => x > SPEND_ONE_MAX);
+  const spent = overOne ? 'one' : await holdSpend(env, fs, day, hold, pool ? SPEND_NEW_SHARE : 1);
+  if (spent) await settleOnes(0);
+  if (spent === 'one') { await back(); await give(fs, LIMITS, 'explain', day); if (pool) await give(fs, LIMITS, 'explainNew', day); return json({ error: 'limit', message: 'You have used Daybook Assistant\'s allowance for today. Long letters and photos use more of it. Try again tomorrow.' }, 429); }
   if (spent) {
     await back(); await give(fs, LIMITS, 'explain', day); if (pool) await give(fs, LIMITS, 'explainNew', day);
     return spent === 'month' ? json({ error: 'limit', message: 'Daybook Assistant has done all it can for this month. It starts again on the 1st' + (fresh ? ', or once your care circle is a week old' : '') + '. Everything else in Daybook still works.' }, 429) : full;
@@ -3079,14 +3116,14 @@ async function handleExplain(request, env) {
   try { reply = await askClaude(env, EXPLAIN_SYSTEM[kind] + ' ' + EXPLAIN_ONLY_READ, content); }
   catch (e) {
     console.error('explain', e && e.message);
-    await settleSpend(fs, day, e && (e.name === 'TimeoutError' || e.name === 'SyntaxError') ? hold / 4 : 0, hold);
+    { const cost = e && (e.name === 'TimeoutError' || e.name === 'SyntaxError') ? hold / 4 : 0; await settleSpend(fs, day, cost, hold); await settleOnes(cost); }
     await give(fs, LIMITS, 'explain', day);
     if (pool) await give(fs, LIMITS, 'explainNew', day);
     await fs.bump('bridge/global', { explain: -1 }).catch(() => {});
     if (!demo && !(e && e.status === 400)) { await back(); await fs.bump(hp(hid, 'bridge/explainLog'), { real: -1, ...(reportKind ? { monthReports: -1 } : { monthReal: -1 }), ['monthKinds.' + kind]: -1 }).catch(() => {}); }
     return json({ error: 'ai', status: e && e.status || 0, message: aiErrorMessage(e && e.status, e && (e.apiMessage || e.message)) }, 502);
   }
-  await settleSpend(fs, day, reply.usage.input * SPEND_IN + reply.usage.output * SPEND_OUT, hold);
+  { const cost = reply.usage.input * SPEND_IN + reply.usage.output * SPEND_OUT; await settleSpend(fs, day, cost, hold); await settleOnes(cost); }
   if (reply.refused) return json({ error: 'refused', message: 'Daybook Assistant declined this one. Nothing was changed.' }, 422);
   await fs.merge(hp(hid, 'bridge/explainLog'), { tokensIn: { integerValue: String(n('tokensIn') + reply.usage.input) }, tokensOut: { integerValue: String(n('tokensOut') + reply.usage.output) }, monthTokensIn: { integerValue: String(monthTokIn + reply.usage.input) }, monthTokensOut: { integerValue: String(monthTokOut + reply.usage.output) } }).catch(() => {});
   return json({ text: reply.text, cut: reply.cut });

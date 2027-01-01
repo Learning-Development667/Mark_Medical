@@ -28,6 +28,7 @@ const QUALITY = 0.8;
   const settle = async (ms) => { await pass(800); await page.waitForTimeout(ms || 450); };
   async function shot(caption, tap, extra) {
     if (!wanted(topic)) { await settle(150); return; }
+    await page.evaluate(() => document.getElementById('sheet').classList.remove('has-toast'));
     await settle();
     let ring = null;
     if (tap) {
@@ -37,6 +38,7 @@ const QUALITY = 0.8;
       if (!box) console.error('no ring for', String(tap));
       if (box) ring = { x: Math.round(((box.x + box.width / 2) / 390) * 1000) / 1000, y: Math.round(((box.y + box.height / 2) / 844) * 1000) / 1000 };
     }
+    await page.evaluate(() => { const a = document.activeElement; if (a && a.matches('button, a, [tabindex]')) a.blur(); });
     const png = await page.screenshot({ type: 'png' });
     const dataUrl = 'data:image/png;base64,' + png.toString('base64');
     const webp = await conv.evaluate(([src, q]) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); res(c.toDataURL('image/webp', q)); }; im.onerror = rej; im.src = src; }), [dataUrl, QUALITY]);
@@ -64,7 +66,7 @@ const QUALITY = 0.8;
   await shot('Type the readings you have. Any box can be left empty, and the time is filled in for you.', '#sheet-body .bigvalue input');
   await page.fill('#sheet-body .bigvalue input', '37.6');
   await page.fill('#sheet-body .field:has-text("Oxygen") input', '97');
-  await shot('37.6 and 97 typed. For a reading taken earlier, change the time or the date, then tap Save.', '#sheet-body .btn-primary');
+  await shot('With the readings typed, check the date and time below them, and change them for a reading taken earlier. Then tap Save.', '#sheet-body .btn-primary');
   await page.click('#sheet-body .btn-primary'); await settle(700);
   await shot('Saved. It is on the timeline for the day, coloured if it is raised, and the Reports charts have it too. The three dots on an entry edit or delete it.');
 
@@ -119,7 +121,7 @@ const QUALITY = 0.8;
   await shot('The arrows at the foot of an open card, or holding the name for a second and sliding it, put the list in your own order.', '#meds-scheduled .med-order');
   await shot('Manage medicines adds one, changes a dose or the times it is taken. Reminders arrive as notifications once they are switched on under More, Reminders.', '#meds-manage');
   await page.click('#meds-manage'); await page.waitForSelector('#sheet:not([hidden])');
-  await shot('Add a medicine sits at the top, then Sort by: scheduled first, your own order, A to Z or what it is for. Finished courses and stopped medicines always go to the bottom.', '#sheet-body .medrow:has-text("Diazepam") button');
+  await shot('Add a medicine sits at the top, then Sort by: scheduled first, your own order, A to Z or what it is for. Finished courses and stopped medicines always go to the bottom.', '#sheet-body .medlist-add');
   await page.click('#sheet-body .medrow:has-text("Diazepam") button'); await settle(700);
   await shot('Edit says whether it is regular or when needed, then how it is taken (tablets, gel in pumps and the rest), how many each time and the strength, so Log now records the right amount.', '#sheet-body [aria-label="Regular or when needed?"]');
   await closeSheet();
@@ -326,9 +328,9 @@ const QUALITY = 0.8;
   await shot('Send to the team emails the PDF to the nurse, the dietitian or the oncologist, with a copy to you.', '#send-go, #sheet-body .btn-primary');
   await closeSheet();
 
-  begin('tour', 'A tour of Daybook', 'A minute across the six tabs. Shown once when you start, and here any time.', 'One line for each tab. Skip it any time; it is here again under Help.');
+  begin('tour', 'A tour of Daybook', 'A minute across the tabs. Shown once when you start, and here any time.', 'One line for each tab. Skip it any time; it is here again under Help.');
   await tab('today');
-  await shot('This is Daybook. Six tabs along the bottom. This tour takes a minute, and you can skip it any time.', '#tabs');
+  await shot('This is Daybook. The tabs are along the bottom. This tour takes a minute, and you can skip it any time.', '#tabs');
   await shot('Today is where most things happen. The morning and evening check-ins, the tiles for a reading, a drink, food or a note, and the day\'s timeline underneath.', '.quickadd');
   await shot('Track anything of your own, like fatigue or a period, with a tile of its own: tap Add under the tiles, then Add something to track. The Guide shows how.', '#today-tracks-change');
   await tab('meds');
@@ -509,6 +511,15 @@ const QUALITY = 0.8;
   await shot('Delete my account is under it. Daybook says exactly what goes before anything is deleted, and it cannot be brought back, so download a copy first if you may want one.', '#more-delete');
   await tab('today');
 
+  begin('screens', 'Your screens', 'Show or hide the Exercise tab, choose your tiles, and find the food and report settings.', 'Everything that changes how Daybook looks for your care circle is in one place, under More.');
+  await tab('more');
+  await shot('On More, tap Your screens.', '#more-screens');
+  await page.click('#more-screens'); await settle(700);
+  await shot('Untick Show the Exercise tab if exercise is not part of the routine. It goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.', '#screens-exercise-tab');
+  await shot('Choose tiles sets the tiles and the three figures at the top of Today. Things I track adds your own, like fatigue.', '#screens-tiles');
+  await shot('Food settings holds your targets and saved meals. Report details holds your name on reports, and the day your week ends.', '#screens-reports');
+  await tab('today');
+
   begin('lock', 'Lock Daybook, and make it easier to read', 'Face, fingerprint or passcode, and the size of the words.', 'The lock is in the Daybook app on your phone. The size and colours work everywhere. Each phone has its own.');
   await tab('more');
   await page.evaluate(() => { document.getElementById('more-lock').hidden = false; document.getElementById('more-lock-sub').textContent = 'Ask for your face, fingerprint or phone passcode. Off'; });
@@ -549,7 +560,7 @@ const QUALITY = 0.8;
   };
   await make().catch((e) => { if (e.message !== 'all made') throw e; });
 
-  const ORDER = ['reading', 'limits', 'owntrack', 'checkin', 'meds', 'mistake', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'letters', 'exercise', 'health', 'contacts', 'whosees', 'lock', 'records', 'carer', 'story'];
+  const ORDER = ['reading', 'limits', 'owntrack', 'checkin', 'meds', 'mistake', 'question', 'treatment', 'week', 'reports', 'morereports', 'ibd', 'letters', 'exercise', 'health', 'contacts', 'whosees', 'screens', 'lock', 'records', 'carer', 'story'];
   topics.splice(0, topics.length, ...topics.filter(wanted));
   topics.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
 

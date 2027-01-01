@@ -518,8 +518,8 @@ function moodTrend(c, labels) {
   return s + '</svg>';
 }
 function dayBars(o) {
-  const D = o.days, n = D.length, W = reading ? 104 : 186, two = reading && n <= 7, H = reading ? Math.max(o.H, 46) + (two ? 4 : 0) : o.H, L = reading ? 11 : 10, T = reading ? 8 : 6, B = two ? 12 : 8, pw = W - L, ph = H - T - B, bw = Math.min(pw / Math.max(1, n) * 0.64, 12), few = n <= 21, wide = D.some((d) => String(o.get(d) == null ? '' : o.fmt ? o.fmt(o.get(d)) : o.get(d)).length > 4);
-  const x = (i) => L + (i + 0.5) * pw / n, slot = pw / Math.max(1, n), y = (v) => T + ph * (1 - Math.min(v, o.max) / o.max);
+  const D = o.days, n = D.length, W = reading ? 104 : 186, two = reading && n <= 7, H = reading ? Math.max(o.H, 46) + (two ? 4 : 0) : o.H, L = reading ? 11 : 10, T = reading ? 8 : 6, B = two ? 12 : 8, pw = W - L, ph = H - T - B, bw = Math.min(pw / Math.max(1, n) * 0.64, 12), few = n <= 21, said = (v) => String(o.fmt ? o.fmt(v) : v), broad = (v, f) => [...said(v)].reduce((t, c) => t + (/[,.]/.test(c) ? 0.3 : 0.62), 0) * f, wide = D.some((d) => String(o.get(d) == null ? '' : o.fmt ? o.fmt(o.get(d)) : o.get(d)).length > 4);
+  const x = (i) => L + (i + 0.5) * pw / n, slot = pw / Math.max(1, n), room = D.every((d) => o.get(d) == null || broad(o.get(d), 3.7) + 0.6 < slot), y = (v) => T + ph * (1 - Math.min(v, o.max) / o.max);
   let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Inter,sans-serif" role="img" aria-label="${esc(o.label)}">`;
   [0, o.max / 2, o.max].forEach((v) => { s += `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E9EE" stroke-width=".25"/><text x="${L - 1.4}" y="${(y(v) + 1).toFixed(1)}" font-size="${reading ? 3.7 : 2.6}" fill="${C.slate}" text-anchor="end">${Math.round(v * 10) / 10}</text>`; });
   if (!D.some((d) => o.get(d) != null)) return s + `<text x="${W / 2}" y="${H / 2}" font-size="${reading ? 4.2 : 3.2}" fill="${C.slate}" text-anchor="middle">${esc(o.empty)}</text></svg>`;
@@ -532,8 +532,11 @@ function dayBars(o) {
     if (reading) {
       const t = String(o.fmt ? o.fmt(v) : v);
       const over = y(v) - 1.4, near = o.line && over > y(o.line.v) - 1 && over - 3 < y(o.line.v) + 1;
-      if (few && t.length * 2.3 + 0.8 < slot) s += `<text x="${x(i).toFixed(1)}" y="${(near && tall > 6 ? y(v) + 4.6 : over).toFixed(1)}" font-size="3.7" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="middle">${esc(t)}</text>`;
-    } else if (few) s += `<text x="${x(i).toFixed(1)}" y="${(tall > 6 ? y(0) - 2 : y(v) - 1.2).toFixed(1)}" font-size="${n > 14 ? 2.3 : wide && n > 10 ? 2.4 : 3}" font-weight="600" fill="${tall > 6 && !(o.hatch && o.hatch(d)) ? '#fff' : C.ink}" ${o.hatch && o.hatch(d) ? 'stroke="#fff" stroke-width="1.4" paint-order="stroke"' : ''} text-anchor="middle">${esc(o.fmt ? o.fmt(v) : v)}</text>`;
+      if (few && room) s += `<text x="${x(i).toFixed(1)}" y="${(near && tall > 6 ? y(v) + 4.6 : over).toFixed(1)}" font-size="3.7" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="middle">${esc(t)}</text>`;
+    } else if (few) {
+      const f = n > 14 ? 2.3 : wide && n > 10 ? 2.4 : 3, inside = tall > 6 && broad(v, f) < bw - 0.4, striped = o.hatch && o.hatch(d);
+      s += `<text x="${x(i).toFixed(1)}" y="${(inside ? y(0) - 2 : y(v) - 1.2).toFixed(1)}" font-size="${f}" font-weight="600" fill="${inside && !striped ? '#fff' : C.ink}" ${!inside || striped ? 'stroke="#fff" stroke-width="1" paint-order="stroke"' : ''} text-anchor="middle">${esc(said(v))}</text>`;
+    }
   });
   if (o.line) s += `<line x1="${L}" x2="${W}" y1="${y(o.line.v).toFixed(1)}" y2="${y(o.line.v).toFixed(1)}" stroke="${C.ink}" stroke-width=".4" stroke-dasharray="1.4 1"/><text x="${W}" y="${(y(o.line.v) - 1).toFixed(1)}" font-size="${reading ? 3.7 : 2.8}" font-weight="600" fill="${C.ink}" stroke="#fff" stroke-width="1" paint-order="stroke" text-anchor="end">${esc(o.line.t)}</text>`;
   if (o.ref) {
@@ -777,9 +780,9 @@ table,thead,tbody,tr,td,th{display:block;width:auto!important}
 colgroup,thead{display:none}
 table tbody tr{padding:12px 0;border-bottom:1px solid var(--line);background:none!important}table tbody tr:last-child{border-bottom:0}
 .flow table.w td,.mtable td,.ltable td,.gt td,.mtab td{padding:3px 0!important;border:0;font-size:1.0625rem;line-height:1.45;background:none}
-.flow table.w td.low{background:none}.flow table.w td.low .in{background:var(--amber-soft);border-radius:6px;padding:1px 8px;justify-self:start}
+.flow table.w td.low{background:none}.flow table.w td.low .in{background:var(--amber-soft);border-radius:6px;padding:1px 8px;flex:0 1 auto}
 .ltable.hosp td{background:none}
-td.rl{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr);gap:10px}
+td.rl{display:flex;flex-wrap:wrap;gap:2px 10px}td.rl>.l{flex:0 1 7em}td.rl>.in{flex:1 1 9em}
 td.rl>.l{color:var(--slate);font-size:0.9062rem;font-weight:400;padding-top:2px}
 td.gone{display:none}
 .in{min-width:0;overflow-wrap:anywhere}
@@ -803,7 +806,7 @@ td.gone{display:none}
 .wl{font-size:1.0625rem}.wl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.wl div:last-child{border:0}.wl span{color:var(--slate)}
 .fxr{padding:10px 0;border-bottom:1px solid var(--line);font-size:1.0625rem}.fxr b{display:block;font-weight:600;margin-bottom:6px}
 .fxr div{display:flex;flex-wrap:wrap;gap:6px}.fxr i{font-style:normal;font-size:0.9375rem;line-height:1.35;padding:5px 10px;border-radius:8px;background:var(--mist)}
-.fxr i small{display:block;font-size:0.8438rem;color:var(--slate)}.fxr i.mild{background:#FBF3DC}.fxr i.mod{background:#F6DFA8}.fxr i.sev{background:var(--red-soft);color:#8E2A22}.fxr i.sev small{color:#8E2A22}
+.fxr i small{display:block;font-size:0.8438rem;color:var(--slate)}.fxr i.mild{background:#FBF3DC}.fxr i.mod{background:#F6DFA8}.fxr i.mod small{color:#4A5866}.fxr i.sev{background:var(--red-soft);color:#8E2A22}.fxr i.sev small{color:#8E2A22}
 .fxs-h,.flow .fxs-h{display:block;font-size:1.125rem;margin-bottom:4px}.fxs-h span,.flow .fxs-h span{display:block;font-size:0.9062rem}
 .fxsub{font-size:0.9062rem;color:var(--slate);font-weight:600;padding-top:14px}
 .flow .fxsess{margin:0 0 20px}

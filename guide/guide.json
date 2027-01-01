@@ -6,12 +6,12 @@
   {
    "key": "tour",
    "title": "A tour of Daybook",
-   "sub": "A minute across the six tabs. Shown once when you start, and here any time.",
+   "sub": "A minute across the tabs. Shown once when you start, and here any time.",
    "intro": "One line for each tab. Skip it any time; it is here again under Help.",
    "steps": [
     {
      "file": "tour-1.webp",
-     "caption": "This is Daybook. Six tabs along the bottom. This tour takes a minute, and you can skip it any time.",
+     "caption": "This is Daybook. The tabs are along the bottom. This tour takes a minute, and you can skip it any time.",
      "tap": {
       "x": 0.5,
       "y": 0.955
@@ -98,7 +98,7 @@
      "caption": "Type what was eaten, or tap one of your saved meals.",
      "tap": {
       "x": 0.5,
-      "y": 0.732
+      "y": 0.761
      }
     },
     {
@@ -106,7 +106,7 @@
      "caption": "My recipes keeps the dishes you cook, made for the whole pot.",
      "tap": {
       "x": 0.5,
-      "y": 0.596
+      "y": 0.625
      }
     },
     {
@@ -150,7 +150,7 @@
    "intro": "Mood is 1 to 10, with your own words if you want them. The team sees the chart; the words stay yours unless you share them.",
    "steps": [
     {
-     "file": "mood-1.webp",
+     "file": "tour-2.webp",
      "caption": "Mood is asked morning and evening in the check-ins, 1 to 10. For any other time, tap Mood.",
      "tap": {
       "x": 0.813,
@@ -231,7 +231,7 @@
     },
     {
      "file": "reading-3.webp",
-     "caption": "37.6 and 97 typed. For a reading taken earlier, change the time or the date, then tap Save.",
+     "caption": "With the readings typed, check the date and time below them, and change them for a reading taken earlier. Then tap Save.",
      "tap": {
       "x": 0.5,
       "y": 0.505
@@ -505,8 +505,8 @@
      "file": "meds-7.webp",
      "caption": "Add a medicine sits at the top, then Sort by: scheduled first, your own order, A to Z or what it is for. Finished courses and stopped medicines always go to the bottom.",
      "tap": {
-      "x": 0.164,
-      "y": 0.55
+      "x": 0.5,
+      "y": 0.221
      }
     },
     {
@@ -922,7 +922,7 @@
      "caption": "The Treatment tab: your flare plan, flare days shaded on the calendar, injections or infusions with the next one due, and any steroid course.",
      "tap": {
       "x": 0.5,
-      "y": 0.278
+      "y": 0.292
      }
     },
     {
@@ -982,7 +982,7 @@
    "intro": "Everything on the Exercise tab is optional. Check any exercise with your team before you start.",
    "steps": [
     {
-     "file": "exercise-1.webp",
+     "file": "tour-6.webp",
      "caption": "The Exercise tab shows the day's steps and what you have done. Tap Log steps to type them in yourself.",
      "tap": {
       "x": 0.5,
@@ -1179,6 +1179,46 @@
      "tap": {
       "x": 0.5,
       "y": 0.697
+     }
+    }
+   ]
+  },
+  {
+   "key": "screens",
+   "title": "Your screens",
+   "sub": "Show or hide the Exercise tab, choose your tiles, and find the food and report settings.",
+   "intro": "Everything that changes how Daybook looks for your care circle is in one place, under More.",
+   "steps": [
+    {
+     "file": "whosees-1.webp",
+     "caption": "On More, tap Your screens.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.616
+     }
+    },
+    {
+     "file": "screens-2.webp",
+     "caption": "Untick Show the Exercise tab if exercise is not part of the routine. It goes for everyone in the care circle. Nothing is deleted, and ticking it brings it back.",
+     "tap": {
+      "x": 0.126,
+      "y": 0.198
+     }
+    },
+    {
+     "file": "screens-2.webp",
+     "caption": "Choose tiles sets the tiles and the three figures at the top of Today. Things I track adds your own, like fatigue.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.442
+     }
+    },
+    {
+     "file": "screens-2.webp",
+     "caption": "Food settings holds your targets and saved meals. Report details holds your name on reports, and the day your week ends.",
+     "tap": {
+      "x": 0.5,
+      "y": 0.759
      }
     }
    ]

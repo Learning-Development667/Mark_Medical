@@ -73,6 +73,10 @@ async function fakeFirestore(url, init) {
   const body = init && init.body ? JSON.parse(init.body) : null;
   stats.calls.push(method + ' ' + path);
   if (path.endsWith(':commit')) {
+    for (const w of body.writes) {
+      const c = w.currentDocument, now = c && db.get((w.delete || w.update.name).split('/documents/')[1]);
+      if (c && ((c.updateTime && (!now || now.updateTime !== c.updateTime)) || (c.exists === false && now) || (c.exists === true && !now))) return J({ error: { code: 400, status: 'FAILED_PRECONDITION' } }, 400);
+    }
     const wr = []; for (const w of body.writes) { const tr = []; wr.push({ transformResults: tr });
       if (w.delete) { db.delete(w.delete.split('/documents/')[1]); stats.deletes++; continue; }
       const p = w.update.name.split('/documents/')[1];
