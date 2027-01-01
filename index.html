@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=633">
+  <link rel="stylesheet" href="styles.css?v=634">
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
@@ -996,6 +996,11 @@
             <span class="checkin-main"><span class="checkin-title">What Daybook is for</span><span class="checkin-sub" id="more-packs-sub"></span></span>
             <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
           </button>
+          <button id="more-screens" class="checkin-row menu-row" type="button">
+            <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-edit"/></svg>
+            <span class="checkin-main"><span class="checkin-title">Your screens</span><span class="checkin-sub">The Exercise tab, tiles, food and reports</span></span>
+            <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
           <button id="more-limits" class="checkin-row menu-row" type="button">
             <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-vitals"/></svg>
             <span class="checkin-main"><span class="checkin-title">Your limits</span><span class="checkin-sub" id="more-limits-sub"></span></span>
@@ -1130,6 +1135,35 @@
             <button id="more-setup" class="checkin-row menu-row" type="button">
               <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-check"/></svg>
               <span class="checkin-main"><span class="checkin-title">Run the set-up again</span><span id="more-setup-sub" class="checkin-sub">What Daybook is for, your name on reports, who to contact, the Home Screen</span></span>
+              <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-group-view" data-group="screens" hidden>
+          <div class="card settings-group">
+            <label class="check settings-toggle"><input id="screens-exercise-tab" type="checkbox"><span>Show the Exercise tab</span></label>
+            <p class="hint">Untick it if exercise is not part of the routine. The tab goes for everyone in the care circle; nothing is deleted, and ticking it brings it back.</p>
+          </div>
+          <div class="menu settings-menu">
+            <button id="screens-tiles" class="checkin-row menu-row" type="button">
+              <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-star-line"/></svg>
+              <span class="checkin-main"><span class="checkin-title">Choose tiles</span><span class="checkin-sub">The tiles and the three figures at the top of Today</span></span>
+              <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+            <button id="screens-tracks" class="checkin-row menu-row" type="button">
+              <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-trend"/></svg>
+              <span class="checkin-main"><span class="checkin-title">Things I track</span><span class="checkin-sub">Your own things, like fatigue</span></span>
+              <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+            <button id="screens-food" class="checkin-row menu-row" type="button">
+              <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-food"/></svg>
+              <span class="checkin-main"><span class="checkin-title">Food settings</span><span class="checkin-sub">Targets, saved meals and my foods</span></span>
+              <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+            <button id="screens-reports" class="checkin-row menu-row" type="button">
+              <svg class="icon checkin-icon" aria-hidden="true"><use href="#i-list"/></svg>
+              <span class="checkin-main"><span class="checkin-title">Report details</span><span class="checkin-sub">Your name on reports, and the day your week ends</span></span>
               <svg class="icon checkin-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
             </button>
           </div>
@@ -1333,9 +1367,16 @@
             </label>
             <p class="hint" id="settings-rem-pause-hint"></p>
           </div>
+          <div id="rem-nudge-card" class="card settings-group">
+            <label class="check settings-toggle">
+              <input id="rem-stretch-nudge" type="checkbox">
+              <span>Gentle exercise nudge at 10:00 if nothing is logged</span>
+            </label>
+            <p class="hint">One notification, no pressure. Shared by the whole circle; needs reminders on for at least one phone.</p>
+          </div>
           <p class="hint" id="settings-rem-uk">Reminders go by UK time, wherever this phone is.</p>
-          <p class="hint">The times are set on each medicine, under Meds. The gentle exercise nudge is on the Exercise tab.</p>
-          <div class="way-row"><button id="rem-to-meds" class="btn btn-link way" type="button">Go to Meds</button><button id="rem-to-exercise" class="btn btn-link way" type="button">Go to Exercise</button></div>
+          <p class="hint">The times are set on each medicine, under Meds.</p>
+          <div class="way-row"><button id="rem-to-meds" class="btn btn-link way" type="button">Go to Meds</button></div>
         </div>
 
         <div class="settings-group-view" data-group="circle" hidden>
@@ -1596,7 +1637,7 @@
 
   <p id="said" class="sr-only" role="status" aria-live="polite"></p>
 
-  <script src="config.js?v=633"></script>
-  <script type="module" src="scripts.js?v=633"></script>
+  <script src="config.js?v=634"></script>
+  <script type="module" src="scripts.js?v=634"></script>
 </body>
 </html>

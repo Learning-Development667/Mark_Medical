@@ -1,5 +1,5 @@
 {
- "made": "2026-12-31",
+ "made": "2027-01-01",
  "width": 390,
  "height": 844,
  "topics": [
@@ -254,7 +254,7 @@
      "caption": "On More, tap Your limits.",
      "tap": {
       "x": 0.5,
-      "y": 0.616
+      "y": 0.739
      }
     },
     {
@@ -1030,7 +1030,7 @@
      "caption": "In the Daybook app on your phone, open More and tap the health row.",
      "tap": {
       "x": 0.5,
-      "y": 0.814
+      "y": 0.435
      }
     },
     {
@@ -1194,7 +1194,7 @@
      "caption": "In the Daybook app, tap Lock Daybook on More.",
      "tap": {
       "x": 0.5,
-      "y": 0.434
+      "y": 0.435
      }
     },
     {
@@ -1210,7 +1210,7 @@
      "caption": "Light or dark, and text size, is on More too.",
      "tap": {
       "x": 0.5,
-      "y": 0.811
+      "y": 0.435
      }
     },
     {

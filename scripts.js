@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '633';
+const APP_VERSION = '634';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -469,7 +469,7 @@ function wayTo(text, go) {
 }
 function wayToSettings(name) {
   const view = document.querySelector('.view:not([hidden])'), from = view ? view.id.slice(5) : 'more', open = document.querySelector('#view-settings .settings-group-view:not([hidden])');
-  openSettingsGroup(name, from !== 'settings' ? from : open && open.dataset.group === 'tiles' ? 'tiles' : 'more');
+  openSettingsGroup(name, from !== 'settings' ? from : open && SETTINGS_HUBS.includes(open.dataset.group) ? open.dataset.group : 'more');
 }
 const remindersPausedSay = () => toast('Reminders are paused. Turn them back on first, under More, Reminders.', { label: 'Go to Reminders', onClick: () => { if ($('sheet').hidden) wayToSettings('reminders'); else leaveSheet(() => wayToSettings('reminders')); } });
 function leaveSheet(then) {
@@ -1438,6 +1438,7 @@ async function loadAccount(user) {
   return { error: true };
 }
 
+const SETTINGS_HUBS = ['tiles', 'screens'], settingsFrom = {};
 const state = {
   user: null,
   account: null,
@@ -2283,17 +2284,17 @@ function syncExerciseTab() {
   const tab = document.querySelector('.tab[data-tab="exercise"]');
   if (tab && !viewer) tab.hidden = off;
   $('tabs').classList.toggle('tabs-5', off && !viewer);
-  const box = $('settings-exercise-tab');
-  if (box) { box.checked = !off; box.disabled = Boolean(state.readOnly || state.viewer); }
+  ['settings-exercise-tab', 'screens-exercise-tab'].forEach((id) => { const box = $(id); box.checked = !off; box.disabled = Boolean(state.readOnly || state.viewer); });
+  $('rem-nudge-card').hidden = off;
   if (off && document.body.dataset.page === 'exercise') showTab('today');
 }
-$('settings-exercise-tab').addEventListener('change', async (ev) => {
-  const show = ev.target.checked;
+['settings-exercise-tab', 'screens-exercise-tab'].forEach((id) => $(id).addEventListener('change', async (ev) => {
+  const show = ev.target.checked, said = show ? 'Exercise tab shown' : 'Exercise tab hidden. To bring it back: More, Your screens.';
   const data = show ? { hideExercise: false } : { hideExercise: true, stretchNudge: false };
-  if (state.demo) { state.profile = { ...state.profile, ...data }; syncExerciseTab(); toast(show ? 'Exercise tab shown' : 'Exercise tab hidden'); return; }
-  try { await soon(setDoc(hdoc('profile', 'main'), data, { merge: true })); if (!show) touchReminderPlan(); toast(show ? 'Exercise tab shown' : 'Exercise tab hidden'); }
+  if (state.demo) { state.profile = { ...state.profile, ...data }; syncExerciseTab(); toast(said); return; }
+  try { await soon(setDoc(hdoc('profile', 'main'), data, { merge: true })); if (!show) touchReminderPlan(); toast(said); }
   catch (e) { console.error(e); toast('Could not save the setting'); ev.target.checked = !show; }
-});
+}));
 
 function setReadOnlyMode(on) {
   document.body.classList.toggle('is-readonly', on);
@@ -3384,8 +3385,7 @@ function syncSettings() {
   syncRecordsCard();
   renderPacksCard();
   renderSetupRow();
-  const nudge = $('settings-stretch-nudge');
-  if (nudge) { const on = !!(state.profile && state.profile.stretchNudge); if (nudge.checked !== on) nudge.checked = on; nudge.disabled = state.readOnly || state.demo; }
+  ['settings-stretch-nudge', 'rem-stretch-nudge'].forEach((id) => { const nudge = $(id), on = !!(state.profile && state.profile.stretchNudge); if (nudge.checked !== on) nudge.checked = on; nudge.disabled = state.readOnly || state.demo; });
   renderMoreRows.ready = true;
   renderMoreRows();
 }
@@ -4093,12 +4093,12 @@ function openSetup(kind) {
 $('more-setup').addEventListener('click', () => openSetup('full'));
 $('more-rename').addEventListener('click', () => openRename());
 
-$('settings-stretch-nudge').addEventListener('change', async (ev) => {
+['settings-stretch-nudge', 'rem-stretch-nudge'].forEach((id) => $(id).addEventListener('change', async (ev) => {
   const on = ev.target.checked;
   if (state.demo) { state.profile = { ...state.profile, stretchNudge: on }; return; }
   try { await soon(setDoc(hdoc('profile', 'main'), { stretchNudge: on }, { merge: true })); touchReminderPlan(); toast(on ? 'Nudge on, at ' + showClock('10:00') : 'Nudge off'); }
   catch (e) { console.error(e); ev.target.checked = !on; toast('Could not change this setting'); }
-});
+}));
 
 function runsCircle(owner) {
   const me = state.user ? state.user.uid : '';
@@ -5547,7 +5547,7 @@ function setBrand(page) {
 function showTab(name) {
   let highlight = name;
   if (name === 'docs') highlight = state.docsReturn || 'more';
-  if (name === 'settings') highlight = state.settingsReturn || 'more';
+  if (name === 'settings') { highlight = state.settingsReturn || 'more'; for (let i = 0; i < 3 && SETTINGS_HUBS.includes(highlight); i++) highlight = settingsFrom[highlight] || 'more'; }
   if (name === 'guide' || name === 'usage') highlight = 'more';
   if (highlight === 'food' || highlight === 'notes' || highlight === 'mood' || highlight === 'pain' || highlight === 'results' || highlight === 'ibd' || highlight === 'exrep') highlight = state.reportReturn || 'vitals';
   document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.tab === highlight; b.classList.toggle('is-active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -6398,6 +6398,10 @@ function fbRead(what, fallback) { try { const v = JSON.parse(localStorage.getIte
 function fbWrite(what, v) { try { if (v == null) localStorage.removeItem(fbKey(what)); else localStorage.setItem(fbKey(what), JSON.stringify(v)); } catch (e) {  } }
 
 const WHATS_NEW = [
+  { id: '2027-01-01', items: [
+    { tag: 'new', text: 'Your screens, under More: show or hide the Exercise tab, choose your tiles, and find the food and report settings in one place.' },
+    { tag: 'improved', text: 'The gentle exercise nudge can now be turned on or off under More, Reminders.' }
+  ] },
   { id: '2026-12-31', items: [
     { tag: 'new', text: 'Each medicine card now shows the dose and time without opening it.' },
     { tag: 'new', text: 'If a dose from earlier today is not logged, Today says so. Tap it to go to that medicine.' },
@@ -9469,7 +9473,7 @@ function foodsChanged() { renderToday(); }
 $('more-myfoods').addEventListener('click', openMyFoods);
 if ($('settings-track-add')) $('settings-track-add').addEventListener('click', () => openTrackSheet(null));
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SETTINGS_GROUP_TITLES = { limits: 'Your limits', country: 'Country', look: 'Light or dark', lock: 'Lock Daybook', voice: 'Reading aloud', packs: 'What Daybook is for', tiles: 'Choose tiles', tracks: 'Things I track', food: 'Food settings', reports: 'Report details', reminders: 'Reminders', circle: 'Your care circle', records: 'Your records', health: 'Apple Health', about: 'Privacy, terms and version' };
+const SETTINGS_GROUP_TITLES = { limits: 'Your limits', country: 'Country', look: 'Light or dark', lock: 'Lock Daybook', voice: 'Reading aloud', packs: 'What Daybook is for', screens: 'Your screens', tiles: 'Choose tiles', tracks: 'Things I track', food: 'Food settings', reports: 'Report details', reminders: 'Reminders', circle: 'Your care circle', records: 'Your records', health: 'Apple Health', about: 'Privacy, terms and version' };
 const LOOK_KEY = 'daybook.look';
 function lookChoice() { try { const v = localStorage.getItem(LOOK_KEY); return v === 'light' || v === 'dark' ? v : 'system'; } catch (e) { return 'system'; } }
 function applyLook() {
@@ -9604,12 +9608,11 @@ document.querySelectorAll('input[name="look"]').forEach((r) => r.addEventListene
   if (state.profile) renderMoreRows();
 }));
 function openSettingsGroup(name, returnTab) {
-  state.settingsReturn = returnTab || 'more';
-  state.settingsScroll = window.scrollY || 0;
-  if (!$('view-settings').hidden) window.scrollTo(0, 0);
-  if (name === 'reminders') $('rem-to-exercise').hidden = !exerciseTabOn();
+  state.settingsReturn = settingsFrom[name] = returnTab || 'more';
+  if ($('view-settings').hidden) state.settingsScroll = window.scrollY || 0;
+  else window.scrollTo(0, 0);
   document.querySelectorAll('#view-settings .settings-group-view').forEach((g) => { g.hidden = g.dataset.group !== name; });
-  $('settings-back').textContent = '\u2039 Back to ' + (state.settingsReturn === 'tiles' ? 'Choose tiles' : PAGE_TITLES[state.settingsReturn] || 'More');
+  $('settings-back').textContent = '\u2039 Back to ' + (SETTINGS_HUBS.includes(state.settingsReturn) ? SETTINGS_GROUP_TITLES[state.settingsReturn] : PAGE_TITLES[state.settingsReturn] || 'More');
   showTab('settings');
   setBrand(SETTINGS_GROUP_TITLES[name] || 'Settings');
   if (name === 'reports') syncWeekSetting();
@@ -9628,11 +9631,11 @@ $('more-delete').addEventListener('click', async (ev) => { const b = ev.currentT
 { const tb = document.querySelector('.topbar');
   const setH = () => document.documentElement.style.setProperty('--topbar-h', Math.round(tb.getBoundingClientRect().height) + 'px');
   if (tb) { setH(); if (window.ResizeObserver) new ResizeObserver(setH).observe(tb); } }
-$('settings-back').addEventListener('click', () => { stopReadBack(); if (state.settingsReturn === 'tiles') { openSettingsGroup('tiles', 'today'); return; } showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); });
-[['more-packs', 'packs'], ['more-limits', 'limits'], ['more-country', 'country'], ['more-look', 'look'], ['more-lock', 'lock'],['more-voice', 'voice'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
+$('settings-back').addEventListener('click', () => { stopReadBack(); if (SETTINGS_HUBS.includes(state.settingsReturn)) { openSettingsGroup(state.settingsReturn, settingsFrom[state.settingsReturn]); return; } showTab(state.settingsReturn || 'more'); const y = state.settingsScroll || 0; if (y) setTimeout(() => window.scrollTo(0, y), 120); });
+['tiles', 'tracks', 'food', 'reports'].forEach((name) => $('screens-' + name).addEventListener('click', () => openSettingsGroup(name, 'screens')));
+[['more-packs', 'packs'], ['more-screens', 'screens'], ['more-limits', 'limits'], ['more-country', 'country'], ['more-look', 'look'], ['more-lock', 'lock'],['more-voice', 'voice'], ['more-reminders', 'reminders'], ['more-health', 'health'], ['more-circle', 'circle'], ['more-records', 'records'], ['more-about', 'about']]
   .forEach(([id, group]) => $(id).addEventListener('click', () => openSettingsGroup(group, 'more')));
 $('rem-to-meds').addEventListener('click', () => showTab('meds'));
-$('rem-to-exercise').addEventListener('click', () => showTab('exercise'));
 $('today-tiles').addEventListener('click', () => openSettingsGroup('tiles', 'today'));
 $('today-tracks-change').addEventListener('click', () => openSettingsGroup('tracks', 'today'));
 $('ex-health').addEventListener('click', () => openSettingsGroup('health', 'exercise'));
@@ -9645,6 +9648,7 @@ function renderMoreRows() {
   const names = PACKS.filter((k) => on[k.key]).map((k) => k.key === 'general' && p.condition ? p.condition : k.name);
   $('more-limits-sub').textContent = limitsSub();
   $('more-limits').hidden = Boolean(state.viewer);
+  $('more-screens').hidden = Boolean(state.readOnly || state.viewer);
   $('more-packs').hidden = Boolean(state.seeTypes);
   $('more-packs-sub').textContent = names.length ? names.join(', ') + (state.demo || setupDone() ? '' : '. Set-up not finished yet') : 'Not set yet';
   const demo = state.demo || state.demoLive;
