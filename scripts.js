@@ -12,7 +12,7 @@ import {
   terminate, clearIndexedDbPersistence, waitForPendingWrites
 } from './vendor/firebase-10.12.2/firebase-firestore.js';
 
-const APP_VERSION = '635';
+const APP_VERSION = '636';
 const PUBLIC_VERSION = '1.0';
 function versionText() { return 'Version ' + PUBLIC_VERSION; }
 function hideWebOnly() {
@@ -376,7 +376,7 @@ function toast(text, action) {
   if (/^Could not save\b[^.]*$/.test(String(text))) text += '. Check the signal, then try again.';
   if (!action && /^(Could not|That was not saved)/.test(String(text))) action = { label: 'OK', onClick() {} };
   clearTimeout(toastSay);
-  t.hidden = false; t.style.transform = ''; t.style.opacity = ''; t.classList.remove('at-foot');
+  t.hidden = false; t.style.transform = ''; t.style.opacity = ''; t.classList.remove('at-foot'); $('sheet').classList.remove('has-toast');
   $('toast-text').textContent = '';
   toastSay = setTimeout(() => { $('toast-text').textContent = text; if (t.classList.contains('at-foot')) toastRoom(); }, 30);
   if (action) {
@@ -392,7 +392,7 @@ function toast(text, action) {
   toastTimer = setTimeout(hideToast, action ? Math.min(20000, Math.max(15000, 5000 + long * 70)) : Math.min(12000, Math.max(4000, 1500 + long * 60)));
 }
 function toastRoom() { $('sheet').style.setProperty('--toast-room', $('toast').offsetHeight + 16 + 'px'); }
-function hideToast() { const t = $('toast'); t.hidden = true; t.style.transform = ''; t.style.opacity = ''; t.style.transition = ''; }
+function hideToast() { const t = $('toast'); t.hidden = true; $('sheet').classList.remove('has-toast');t.style.transform = ''; t.style.opacity = ''; t.style.transition = ''; }
 (function flickToast() {
   const t = $('toast');
   let from = null, dx = 0, dy = 0;
